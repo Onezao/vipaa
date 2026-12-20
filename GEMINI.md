@@ -23,7 +23,7 @@
 | 目标路径 | 执行方式 | 强制规范 / 技能 |
 |---|---|---|
 | `docs/prd/**.md` | 主会话内联 | 必须声明【已激活 write-prd 规范】；AC 可量化、禁技术/SQL/代码、业务闭环 |
-| `prototype/**.html` | `invoke_subagent` 派发 `Prototype-Designer` | 高质感、100% Tailwind、真实 Mock、390×812、`DESIGN.md`；完成后 Node.js VM 语法校验并交付 |
+| `prototype/**.html` | `invoke_subagent` 派发 `Prototype-Designer` | 高质感、100% Tailwind、真实 Mock、390×812、`DESIGN.md` + `ui-ux-pro-max`；**严禁依赖 Google 静态资源，外部 CDN 仅允许 `https://cdn.tailwindcss.com` 与 `https://unpkg.com/lucide@latest`**；完成后 Node.js VM 语法校验并交付 |
 | `docs/guides/**` | 自动 | `docs/USER_GUIDE_STANDARDS.md` + `writing-documentation-with-diataxis` (`write-guide`)；`.html` 同步 `frontend-design`，单文件零服务器 |
 | `docs/tdd/**/*.md` | 自动 | `docs/TDD_STANDARDS.md` + `technical-design-doc-creator`；禁止私自替换选型；文末附自检表 |
 | 业务源码 / 迁移脚本 | 自动 | `subagent-driven-development`（读 `SKILL.md`、实施 + Reviewer 复核、补/改单测、`npm test` + `npm run build`、架构自检）；仍受 §3 Git 门禁约束 |
@@ -75,7 +75,8 @@
 ## 5. 全局 Skills 映射
 
 - **design / tdd** → `technical-design-doc-creator`
-- **prototype** → `prototype`（强制管辖 `prototype/`）
+- **prototype** → `prototype` + `ui-ux-pro-max`（强制管辖 `prototype/`）
+- **ui / ux** → `ui-ux-pro-max`（辅助 `DESIGN.md` 配色、排版、交互与可访问性设计）
 - **implement** → `subagent-driven-development`（多子代理 TDD、单测与复核；受 §1 源码路由约束）
 - **write-guide** → `writing-documentation-with-diataxis`
 

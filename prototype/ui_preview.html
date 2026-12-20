@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vipaa UI 设计规范总览 — 方案 A（Soft UI Evolution + Indigo）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"PingFang SC"', '"Hiragino Sans GB"', '"Microsoft YaHei"', 'system-ui', '-apple-system', 'sans-serif']
+          },
+          boxShadow: {
+            card: '0 4px 16px -4px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04)',
+            float: '0 10px 28px -6px rgba(15, 23, 42, 0.14), 0 4px 10px -4px rgba(15, 23, 42, 0.06)',
+            modal: '0 24px 48px -12px rgba(15, 23, 42, 0.22)'
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans antialiased min-h-screen">
+
+  <!-- z-20 吸顶统一通栏（柔和品牌渐变） -->
+  <header class="sticky top-0 z-20 h-16 bg-gradient-to-r from-indigo-600 to-indigo-500 text-white shadow-sm px-4 sm:px-6 flex items-center">
+    <div class="w-full max-w-6xl mx-auto flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white border border-white/20">
+          <i data-lucide="layers" class="w-4 h-4"></i>
+        </span>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-semibold tracking-tight text-white truncate">
+            Vipaa 正式视觉与组件规范总览（方案 A）
+          </h1>
+          <p class="text-[11px] text-indigo-100 truncate">
+            Soft UI Evolution × Indigo #4F46E5 · Vue 3 + TDesign / Tailwind 唯一基准（对齐 DESIGN.md）
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" id="btn-toast-demo" class="hidden sm:inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/20 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 transition">
+          <i data-lucide="bell" class="w-3.5 h-3.5"></i>
+          <span>触发 Toast</span>
+        </button>
+        <button type="button" id="btn-open-modal" class="inline-flex h-9 items-center gap-1.5 rounded-xl bg-white px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 transition">
+          <i data-lucide="square" class="w-3.5 h-3.5"></i>
+          <span>弹窗预览</span>
+        </button>
+        <button type="button" id="btn-open-drawer" class="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/20 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 transition">
+          <i data-lucide="panel-bottom" class="w-3.5 h-3.5"></i>
+          <span>抽屉预览</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-8 pb-20">
+
+    <!-- 0. 速览色板与圆角尺标 -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div class="lg:col-span-2 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold text-slate-900">1. 核心色板与背景层次（禁用低对比浅灰）</h2>
+          <span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700">Light Only</span>
+        </div>
+        <div class="grid grid-cols-4 sm:grid-cols-8 gap-2 text-center text-[10px]">
+          <div class="space-y-1"><div class="h-10 rounded-xl bg-indigo-600 shadow-sm"></div><div class="font-semibold text-slate-800">Primary</div><div class="font-mono text-slate-500">#4F46E5</div></div>
+          <div class="space-y-1"><div class="h-10 rounded-xl bg-indigo-700"></div><div class="font-semibold text-slate-800">Hover</div><div class="font-mono text-slate-500">#4338CA</div></div>
+          <div class="space-y-1"><div class="h-10 rounded-xl bg-indigo-50 border border-indigo-200"></div><div class="font-semibold text-slate-800">Tint</div><div class="font-mono text-slate-500">#EEF2FF</div></div>
+          <div class="space-y-1"><div class="h-10 rounded-xl bg-emerald-600"></div><div class="font-semibold text-slate-800">Success</div><div class="font-mono text-slate-500">#059669</div></div>
+          <div class="space-y-1"><div class="h-10 rounded-xl bg-amber-500"></div><div class="font-semibold text-slate-800">Warning</div><div class="font-mono text-slate-500">#F59E0B</div></div>
+          <div class="space-y-1"><div class="h-10 rounded-xl bg-rose-600"></div><div class="font-semibold text-slate-800">Error</div><div class="font-mono text-slate-500">#E11D48</div></div>
+          <div class="space-y-1"><div class="h-10 rounded-xl bg-sky-600"></div><div class="font-semibold text-slate-800">Info</div><div class="font-mono text-slate-500">#0284C7</div></div>
+          <div class="space-y-1"><div class="h-10 rounded-xl bg-slate-50 border border-slate-200"></div><div class="font-semibold text-slate-800">Page BG</div><div class="font-mono text-slate-500">#F8FAFC</div></div>
+        </div>
+        <div class="flex flex-wrap items-center gap-4 pt-2 border-t border-slate-100 text-xs">
+          <span class="text-slate-900 font-semibold">主文字 slate-900</span>
+          <span class="text-slate-600">次级文字 slate-600</span>
+          <span class="text-slate-500">辅助/禁用最低 slate-500（WCAG AA 合规）</span>
+        </div>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card space-y-3">
+        <h2 class="text-sm font-semibold text-slate-900">2. 圆角尺标（Radius Scale）</h2>
+        <div class="space-y-2.5 text-xs">
+          <div class="flex items-center justify-between gap-3"><span class="h-7 w-16 rounded-lg bg-indigo-100 border border-indigo-200"></span><span class="flex-1 text-slate-700 font-medium">rounded-lg (8px)</span><span class="text-slate-500">小色块 / 轨道</span></div>
+          <div class="flex items-center justify-between gap-3"><span class="h-7 w-16 rounded-xl bg-indigo-100 border border-indigo-200"></span><span class="flex-1 text-slate-700 font-medium">rounded-xl (12px)</span><span class="text-slate-500">按钮 / 输入框 / 菜单</span></div>
+          <div class="flex items-center justify-between gap-3"><span class="h-7 w-16 rounded-2xl bg-indigo-100 border border-indigo-200"></span><span class="flex-1 text-slate-700 font-medium">rounded-2xl (16px)</span><span class="text-slate-500">卡片 / 列表容器 / 弹窗</span></div>
+          <div class="flex items-center justify-between gap-3"><span class="h-7 w-16 rounded-t-3xl bg-indigo-100 border border-indigo-200"></span><span class="flex-1 text-slate-700 font-medium">rounded-t-3xl (24px)</span><span class="text-slate-500">底部抽屉</span></div>
+          <div class="flex items-center justify-between gap-3"><span class="h-7 w-16 rounded-full bg-indigo-100 border border-indigo-200"></span><span class="flex-1 text-slate-700 font-medium">rounded-full</span><span class="text-slate-500">胶囊 / 徽章 / 头像</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 统一顶部通栏 & 底部导航预览 -->
+    <section class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-sm font-semibold text-slate-900">3. 应用外壳：统一顶部通栏（56–64px）与隔离底部导航（≤4 项）</h2>
+        <span class="text-xs text-slate-500">手机全宽 / 平板竖屏 640–720px 居中</span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- 一级主 Tab 通栏 + 学生 4 Tab -->
+        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3 space-y-3">
+          <div class="text-[11px] font-medium text-slate-600 px-1">学生端 · 一级主 Tab（无返回图标 + 右侧 ? 帮助）</div>
+          <div class="h-14 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 text-white px-4 flex items-center justify-between shadow-sm">
+            <span class="text-base font-semibold tracking-tight text-white">今日</span>
+            <button type="button" aria-label="帮助" class="inline-flex h-9 w-9 items-center justify-center rounded-xl text-white/90 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 transition">
+              <i data-lucide="help-circle" class="w-5 h-5"></i>
+            </button>
+          </div>
+          <div class="h-16 rounded-xl bg-white border border-slate-200 grid grid-cols-4 px-1">
+            <button type="button" class="flex flex-col items-center justify-center gap-1 text-[11px] font-semibold text-indigo-600"><i data-lucide="sun" class="w-5 h-5"></i><span>今日</span></button>
+            <button type="button" class="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-800"><i data-lucide="book-open" class="w-5 h-5"></i><span>任务库</span></button>
+            <button type="button" class="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-800"><i data-lucide="calendar" class="w-5 h-5"></i><span>记录</span></button>
+            <button type="button" class="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-800"><i data-lucide="user" class="w-5 h-5"></i><span>我的</span></button>
+          </div>
+        </div>
+
+        <!-- 二级子页通栏 + 工作台 3 Tab -->
+        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3 space-y-3">
+          <div class="text-[11px] font-medium text-slate-600 px-1">内部子页通栏（左侧 &lt; 返回） / 创作工作台 3 Tab</div>
+          <div class="h-14 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 text-white px-3 flex items-center justify-between shadow-sm">
+            <div class="flex items-center gap-1">
+              <button type="button" aria-label="返回" class="inline-flex h-9 w-9 items-center justify-center rounded-xl text-white/90 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 transition">
+                <i data-lucide="chevron-left" class="w-5 h-5"></i>
+              </button>
+              <span class="text-base font-semibold tracking-tight text-white">督学绑定</span>
+            </div>
+            <button type="button" aria-label="帮助" class="inline-flex h-9 w-9 items-center justify-center rounded-xl text-white/90 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 transition">
+              <i data-lucide="help-circle" class="w-5 h-5"></i>
+            </button>
+          </div>
+          <div class="h-16 rounded-xl bg-white border border-slate-200 grid grid-cols-3 px-2">
+            <button type="button" class="flex flex-col items-center justify-center gap-1 text-[11px] font-semibold text-indigo-600"><i data-lucide="layers" class="w-5 h-5"></i><span>创作台</span></button>
+            <button type="button" class="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-800"><i data-lucide="share-2" class="w-5 h-5"></i><span>分发</span></button>
+            <button type="button" class="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-800"><i data-lucide="arrow-left-circle" class="w-5 h-5"></i><span>返回学习端</span></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 按钮状态矩阵 -->
+    <section class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-sm font-semibold text-slate-900">4. 按钮体系与交互状态（悬停 / 按压 / 聚焦 / 禁用 / 加载）</h2>
+        <span class="text-xs text-slate-500">主按钮统一 h-11 (44px) · 相邻间距 ≥ 8px (gap-2)</span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+        <button type="button" class="h-11 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 transition inline-flex items-center justify-center gap-2">
+          <i data-lucide="mic" class="w-4 h-4"></i><span>主按钮（悬停变深）</span>
+        </button>
+        <button type="button" class="h-11 rounded-xl border border-indigo-200 bg-indigo-50 px-4 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 transition inline-flex items-center justify-center gap-2">
+          <i data-lucide="check" class="w-4 h-4"></i><span>次按钮（浅底强调）</span>
+        </button>
+        <button type="button" class="h-11 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-400 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 transition inline-flex items-center justify-center gap-2">
+          <i data-lucide="sliders-horizontal" class="w-4 h-4"></i><span>轮廓按钮（通用）</span>
+        </button>
+        <button type="button" class="h-11 rounded-xl border border-rose-200 bg-white px-4 text-sm font-semibold text-rose-600 hover:bg-rose-50 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 transition inline-flex items-center justify-center gap-2">
+          <i data-lucide="trash-2" class="w-4 h-4"></i><span>危险按钮（解绑/删除）</span>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+        <button type="button" disabled class="h-11 rounded-xl bg-slate-200 px-4 text-sm font-semibold text-slate-500 cursor-not-allowed inline-flex items-center justify-center gap-2">
+          <i data-lucide="ban" class="w-4 h-4"></i><span>禁用态（slate-200 / slate-500）</span>
+        </button>
+        <button type="button" id="btn-loading-demo" class="h-11 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 transition inline-flex items-center justify-center gap-2">
+          <i data-lucide="loader-circle" class="w-4 h-4 animate-spin"></i><span>提交中…（点击切换演示）</span>
+        </button>
+        <div class="flex items-center gap-2">
+          <button type="button" aria-label="刷新" class="h-11 w-11 shrink-0 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 inline-flex items-center justify-center transition">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+          </button>
+          <button type="button" class="h-9 rounded-lg bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition">紧凑 h-9</button>
+          <button type="button" class="h-10 rounded-xl bg-indigo-600 px-3.5 text-xs font-semibold text-white hover:bg-indigo-700 transition">卡片内 h-10</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. 表单、输入框、校验提示与下拉菜单 -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold text-slate-900">5. 表单控件（统一 h-11 / 44px）与校验提示</h2>
+          <span class="text-xs text-slate-500">提交不预禁用 · 失败保留输入</span>
+        </div>
+
+        <form id="demo-form" class="space-y-3.5" novalidate>
+          <!-- 正常态 -->
+          <div class="space-y-1">
+            <label for="f-name" class="block text-xs font-semibold text-slate-700">孩子昵称（正常态）</label>
+            <input id="f-name" type="text" value="小宇" placeholder="1–20 字符" class="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-500 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100 transition" />
+          </div>
+
+          <!-- 警告态 -->
+          <div class="space-y-1">
+            <label for="f-warn" class="block text-xs font-semibold text-slate-700">登录用户名（警告提示态）</label>
+            <input id="f-warn" type="text" value="xiaoyu_07" class="h-11 w-full rounded-xl border border-amber-400 bg-amber-50/40 px-3.5 text-sm text-slate-900 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-100 transition" />
+            <p class="flex items-center gap-1 text-xs text-amber-800"><i data-lucide="alert-triangle" class="w-3.5 h-3.5 shrink-0"></i><span>创建后登录用户名不可修改，请确认拼写。</span></p>
+          </div>
+
+          <!-- 错误态 -->
+          <div class="space-y-1">
+            <label for="f-code" class="block text-xs font-semibold text-slate-700">8 位订阅码（可点提交实时校验）</label>
+            <input id="f-code" type="text" value="VIP8K4" placeholder="如 VIP8K4M2" class="h-11 w-full rounded-xl border border-rose-400 bg-rose-50/40 px-3.5 font-mono text-sm uppercase tracking-wider text-slate-900 focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-100 transition" />
+            <p id="f-code-msg" class="flex items-center gap-1 text-xs text-rose-700"><i data-lucide="circle-alert" class="w-3.5 h-3.5 shrink-0"></i><span>请输入完整的 8 位订阅码（已保留你的输入）。</span></p>
+          </div>
+
+          <!-- 禁用态 + 自定义下拉菜单 -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="space-y-1">
+              <label class="block text-xs font-semibold text-slate-700">绑定邮箱（禁用只读态）</label>
+              <input type="text" disabled value="lin***@example.com" class="h-11 w-full rounded-xl border border-slate-200 bg-slate-100 px-3.5 text-sm text-slate-500 cursor-not-allowed" />
+            </div>
+
+            <div class="space-y-1 relative">
+              <label class="block text-xs font-semibold text-slate-700">年级选择（下拉浮层 z-30）</label>
+              <button type="button" id="btn-dropdown" aria-expanded="false" class="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 flex items-center justify-between hover:border-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-100 focus-visible:border-indigo-600 transition">
+                <span id="dropdown-value">七年级</span>
+                <i data-lucide="chevron-down" class="w-4 h-4 text-slate-500"></i>
+              </button>
+              <div id="dropdown-menu" class="hidden absolute inset-x-0 top-[74px] z-30 rounded-xl border border-slate-200 bg-white p-1.5 shadow-float space-y-0.5">
+                <button type="button" data-dd-opt="五年级" class="w-full rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">五年级</button>
+                <button type="button" data-dd-opt="六年级" class="w-full rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">六年级</button>
+                <button type="button" data-dd-opt="七年级" class="w-full rounded-lg px-3 py-2 text-left text-sm font-semibold bg-indigo-50 text-indigo-700 transition">七年级</button>
+                <button type="button" data-dd-opt="八年级" class="w-full rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">八年级</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="pt-1 flex items-center gap-2">
+            <button type="submit" class="h-11 flex-1 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 active:scale-[0.98] transition">提交校验（不预禁用）</button>
+            <button type="button" id="btn-fill-valid" class="h-11 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition">填入合法码</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- 6. 列表行高 + 卡片 + 浮起感层级图 -->
+      <div class="space-y-4">
+        <div class="rounded-2xl border border-slate-200/80 bg-white shadow-card overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-slate-900">6. 列表行高（min-h-[52px] 舒适呼吸感）</h2>
+            <span class="text-[11px] text-slate-500">py-3 px-4</span>
+          </div>
+          <div class="divide-y divide-slate-100">
+            <button type="button" class="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition">
+              <div class="flex items-center gap-3"><i data-lucide="sliders" class="w-4 h-4 text-slate-600"></i><span class="text-sm font-medium text-slate-900">学习设置</span></div>
+              <div class="flex items-center gap-1.5 text-xs text-slate-500"><span>2 新学 + 5 复习</span><i data-lucide="chevron-right" class="w-4 h-4"></i></div>
+            </button>
+            <button type="button" class="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition">
+              <div class="flex items-center gap-3"><i data-lucide="shield-check" class="w-4 h-4 text-slate-600"></i><span class="text-sm font-medium text-slate-900">督学绑定</span></div>
+              <div class="flex items-center gap-1.5"><span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">已绑 2 人</span><i data-lucide="chevron-right" class="w-4 h-4 text-slate-500"></i></div>
+            </button>
+            <div class="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3"><i data-lucide="key-round" class="w-4 h-4 text-slate-600"></i><span class="text-sm font-medium text-slate-900">允许本机免密切换</span></div>
+              <button type="button" id="demo-switch" aria-pressed="true" class="relative inline-flex h-6 w-11 items-center rounded-full bg-indigo-600 transition-colors">
+                <span id="demo-switch-knob" class="inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform translate-x-5"></span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 浮起感与遮挡顺序 z-index -->
+        <div class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card space-y-2.5">
+          <h2 class="text-sm font-semibold text-slate-900">7. 浮起感与遮挡顺序（z-index Hierarchy）</h2>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5"><div class="font-mono font-semibold text-slate-900">z-0</div><div class="text-slate-600">基础页面与卡片</div></div>
+            <div class="rounded-xl bg-white border border-slate-200 p-2.5 shadow-sm"><div class="font-mono font-semibold text-slate-900">z-20</div><div class="text-slate-600">吸顶顶栏 / 固定底栏</div></div>
+            <div class="rounded-xl bg-white border border-slate-200 p-2.5 shadow-float"><div class="font-mono font-semibold text-slate-900">z-30</div><div class="text-slate-600">下拉菜单 / 气泡提示</div></div>
+            <div class="rounded-xl bg-slate-200/70 border border-slate-300 p-2.5"><div class="font-mono font-semibold text-slate-900">z-40</div><div class="text-slate-700">弹窗 / 抽屉遮罩层</div></div>
+            <div class="rounded-xl bg-white border border-indigo-200 p-2.5 shadow-float"><div class="font-mono font-semibold text-indigo-700">z-50</div><div class="text-slate-600">弹窗 / 底部抽屉主体</div></div>
+            <div class="rounded-xl bg-slate-900 text-white p-2.5 shadow-float"><div class="font-mono font-semibold">z-[60]</div><div class="text-slate-200">Toast 轻提示</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. 堆叠卡片列表（手机 / Pad 竖屏通用，禁用多列表格） -->
+    <section class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-900">8. 堆叠卡片列表规范（手机 / Pad 竖屏通用，暂不用表格）</h2>
+          <p class="text-xs text-slate-500">每条数据 1 张 rounded-2xl 卡片 · 标题 + 状态徽章 + 关键信息 + 直达操作 · 零横向滚动</p>
+        </div>
+        <button type="button" class="inline-flex h-9 items-center gap-1 rounded-xl bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700 transition">
+          <i data-lucide="plus" class="w-3.5 h-3.5"></i><span>生成订阅码</span>
+        </button>
+      </div>
+      <div class="space-y-3">
+        <article class="rounded-2xl border border-slate-200 bg-white p-4 space-y-3 hover:border-indigo-200 transition">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">生效中</span>
+                <span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700">班级码</span>
+              </div>
+              <div class="mt-2 font-mono text-base font-semibold tracking-wider text-slate-900">VIP8K4M2</div>
+              <p class="mt-0.5 text-xs text-slate-600 truncate">七年级上册古诗文必背 · 已兑 18 / 45 次</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" class="inline-flex h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 text-xs font-semibold text-white hover:bg-indigo-700 transition">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i><span>复制</span>
+            </button>
+            <button type="button" class="inline-flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 text-xs font-medium text-rose-600 hover:bg-rose-50 transition">
+              <i data-lucide="ban" class="w-3.5 h-3.5"></i><span>作废</span>
+            </button>
+          </div>
+        </article>
+
+        <article class="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 space-y-3">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">已满额</span>
+                <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">单人码</span>
+              </div>
+              <div class="mt-2 font-mono text-base font-semibold tracking-wider text-slate-700">CLS9T3Q7</div>
+              <p class="mt-0.5 text-xs text-slate-500 truncate">经典英文短文精读 · 已兑 1 / 1 次</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" disabled class="inline-flex h-9 items-center gap-1.5 rounded-xl bg-slate-200 px-3.5 text-xs font-semibold text-slate-500 cursor-not-allowed">
+              <span>已满额</span>
+            </button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- 8B. 筛选胶囊统一标准（参考 Dream v15 规范，高对比 bg-slate-900 激活态） -->
+    <section class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-900">8B. 筛选胶囊统一标准（md / sm / 一行等分 / 抽屉触发器）</h2>
+          <p class="text-xs text-slate-500">激活态唯一 bg-slate-900 text-white（不与 Indigo 主按钮抢重心）· 未选态 bg-slate-100 text-slate-600</p>
+        </div>
+        <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600" id="pill-summary-badge">全部 · 全部 · 全部</span>
+      </div>
+
+      <!-- 1. md 标准列表胶囊 -->
+      <div class="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-slate-900">① md 标准列表胶囊（常规列表顶部筛选）</span>
+          <span class="rounded-full bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600 border border-slate-200">h-8 px-3 text-xs</span>
+        </div>
+        <div class="flex items-center gap-1.5 overflow-x-auto py-0.5">
+          <button type="button" data-pill-group="subject" data-pill-val="全部" class="pill-btn h-8 px-3 text-xs rounded-full border-0 shrink-0 whitespace-nowrap transition bg-slate-900 text-white font-semibold">全部</button>
+          <button type="button" data-pill-group="subject" data-pill-val="语文" class="pill-btn h-8 px-3 text-xs rounded-full border-0 shrink-0 whitespace-nowrap transition bg-slate-100 hover:bg-slate-200/80 text-slate-600 font-medium">语文</button>
+          <button type="button" data-pill-group="subject" data-pill-val="英语" class="pill-btn h-8 px-3 text-xs rounded-full border-0 shrink-0 whitespace-nowrap transition bg-slate-100 hover:bg-slate-200/80 text-slate-600 font-medium">英语</button>
+          <button type="button" data-pill-group="subject" data-pill-val="历史" class="pill-btn h-8 px-3 text-xs rounded-full border-0 shrink-0 whitespace-nowrap transition bg-slate-100 hover:bg-slate-200/80 text-slate-600 font-medium">历史</button>
+        </div>
+      </div>
+
+      <!-- 2. sm 高密度微胶囊 + flex-1 一行等分 -->
+      <div class="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-slate-900">② sm 高密度微胶囊（多维条 / 一行等分 flex-1）</span>
+          <span class="rounded-full bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600 border border-slate-200">h-6 px-2.5 text-[11px]</span>
+        </div>
+        <div class="flex w-full items-center gap-1">
+          <button type="button" data-pill-group="recStatus" data-pill-val="全部" class="pill-btn flex-1 h-6 px-2.5 text-[11px] rounded-full border-0 whitespace-nowrap transition bg-slate-900 text-white font-semibold">全部</button>
+          <button type="button" data-pill-group="recStatus" data-pill-val="有错字" class="pill-btn flex-1 h-6 px-2.5 text-[11px] rounded-full border-0 whitespace-nowrap transition bg-slate-100 hover:bg-slate-200/80 text-slate-600 font-medium">有错字</button>
+          <button type="button" data-pill-group="recStatus" data-pill-val="人工通过" class="pill-btn flex-1 h-6 px-2.5 text-[11px] rounded-full border-0 whitespace-nowrap transition bg-slate-100 hover:bg-slate-200/80 text-slate-600 font-medium">人工通过</button>
+          <button type="button" data-pill-group="recStatus" data-pill-val="自查" class="pill-btn flex-1 h-6 px-2.5 text-[11px] rounded-full border-0 whitespace-nowrap transition bg-slate-100 hover:bg-slate-200/80 text-slate-600 font-medium">自查</button>
+        </div>
+      </div>
+
+      <!-- 3. 抽屉筛选触发器（选项 > 4 或选人/选组） -->
+      <div class="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-slate-900">③ 筛选与选择触发器（点击从底部滑出半屏抽屉）</span>
+          <span class="text-[11px] text-slate-500">选项 &gt; 4 禁用悬浮下拉</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" id="btn-group-trigger" class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">
+            <span id="group-trigger-label">任务组：全部</span>
+            <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-500"></i>
+          </button>
+          <button type="button" id="btn-group-reset" class="hidden text-xs font-semibold text-indigo-600 hover:underline">重置</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8C. 4 类业务卡片与卡内动作分场景（参考 Dream v15 规范） -->
+    <section class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card space-y-3.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-900">8C. 4 类业务卡片风格（卡内动作分场景：状态变更用 h-7 按钮，纯跳转用文字链）</h2>
+          <p class="text-xs text-slate-500">统一 box-border w-full rounded-2xl p-3.5 · 零投影高对比 · 手机/Pad 竖屏直接复用</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <!-- ① 浅红紧急卡 -->
+        <article class="box-border w-full rounded-2xl border border-rose-200 border-l-4 border-l-rose-600 bg-rose-50/80 p-3.5">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="h-2 w-2 shrink-0 rounded-full bg-rose-600"></span>
+              <span class="text-sm font-semibold text-slate-900">① 浅红紧急卡 · 逾期/驳回重练</span>
+            </div>
+            <span class="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-rose-700 border border-rose-200 shrink-0">逾期 2 天</span>
+          </div>
+          <p class="mt-1.5 text-xs font-medium text-slate-700">《观沧海》· 第 2 轮复习未达标（82%），需重新背诵</p>
+          <div class="mt-3 flex items-center justify-between gap-2">
+            <span class="text-xs text-slate-600">七年级上册古诗文</span>
+            <button type="button" data-card-toast="进入《观沧海》立即重练" class="h-7 rounded-lg border border-rose-200 bg-white px-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 whitespace-nowrap transition">立即重练</button>
+          </div>
+        </article>
+
+        <!-- ② 浅黄提醒卡 -->
+        <article class="box-border w-full rounded-2xl border border-amber-300 bg-amber-50/50 p-3.5">
+          <div class="flex items-start justify-between gap-2">
+            <span class="text-sm font-semibold text-slate-900">② 浅黄提醒卡 · 待点亮/待复核</span>
+            <span class="rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 shrink-0">差 1 分钟</span>
+          </div>
+          <p class="mt-1.5 text-xs font-medium text-slate-700">今日已学 2 分钟，再有效学习 1 分钟即可点亮热力图并延续连续打卡</p>
+          <div class="mt-3 flex items-center justify-between gap-2">
+            <span class="text-xs text-slate-600">当前 AI 语音配额剩 3 分钟</span>
+            <button type="button" data-card-toast="打开今日待办首位任务" class="h-7 rounded-lg border border-amber-300 bg-white px-2.5 text-xs font-semibold text-amber-900 hover:bg-amber-50 whitespace-nowrap transition">去完成</button>
+          </div>
+        </article>
+
+        <!-- ③ 中性操作卡 -->
+        <article class="box-border w-full rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="text-sm font-semibold text-slate-900 truncate">③ 中性操作卡 · 《天净沙·秋思》</span>
+            </div>
+            <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 shrink-0">今日新学</span>
+          </div>
+          <p class="mt-1.5 text-xs text-slate-600">枯藤老树昏鸦，小桥流水人家…… · 预计 3 分钟</p>
+          <div class="mt-3 flex items-center justify-between gap-2">
+            <span class="text-xs text-slate-600">语音背诵 · 置顶组</span>
+            <button type="button" data-card-toast="进入《天净沙·秋思》背诵页" class="h-7 rounded-lg border border-indigo-200 bg-indigo-50/80 px-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100/70 whitespace-nowrap transition">开练</button>
+          </div>
+        </article>
+
+        <!-- ④ 虚线失效/归档卡 -->
+        <article class="box-border w-full rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-3.5">
+          <div class="flex items-start justify-between gap-2">
+            <span class="text-sm font-semibold text-slate-700">④ 虚线失效/归档卡 · 暑期古诗文预热组</span>
+            <span class="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 shrink-0">已归档</span>
+          </div>
+          <p class="mt-1.5 text-xs text-slate-500">已作废订阅码、已下架/归档任务组或已过期记录（保留历史，不可编辑）</p>
+          <div class="mt-3 flex items-center justify-between gap-2">
+            <span class="text-xs text-slate-500">2026-09-01 归档</span>
+            <button type="button" data-card-toast="只读跳转：查看已归档任务组历史" class="inline-flex items-center gap-0.5 text-xs font-semibold text-slate-600 hover:text-slate-900 hover:underline whitespace-nowrap">查看详情 →</button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- 9. Vipaa 专属业务组件：热力图 4 档 + 逐字 Diff + 评级徽章 -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold text-slate-900">9. 学习热力图 4 档色阶（≥3 分钟点亮）</h2>
+          <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">连续 12 天</span>
+        </div>
+        <div class="grid grid-cols-4 gap-2 text-center text-xs">
+          <div class="space-y-1.5"><div class="h-8 rounded-lg bg-slate-200"></div><div class="font-medium text-slate-700">&lt; 3 分钟</div><div class="text-[11px] text-slate-500">未点亮</div></div>
+          <div class="space-y-1.5"><div class="h-8 rounded-lg bg-emerald-200"></div><div class="font-medium text-slate-700">3–5 分钟</div><div class="text-[11px] text-slate-500">浅绿点亮</div></div>
+          <div class="space-y-1.5"><div class="h-8 rounded-lg bg-emerald-400"></div><div class="font-medium text-slate-700">6–15 分钟</div><div class="text-[11px] text-slate-500">中绿</div></div>
+          <div class="space-y-1.5"><div class="h-8 rounded-lg bg-emerald-600"></div><div class="font-medium text-slate-700">&gt; 15 分钟</div><div class="text-[11px] text-slate-500">深绿</div></div>
+        </div>
+        <div class="flex items-center gap-2 pt-2 border-t border-slate-100 text-xs">
+          <span class="text-slate-600">书写评级徽章：</span>
+          <span class="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 font-semibold text-emerald-700">A 优秀</span>
+          <span class="rounded-full bg-sky-50 border border-sky-200 px-2.5 py-0.5 font-semibold text-sky-700">B 良好</span>
+          <span class="rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 font-semibold text-amber-800">C 一般</span>
+          <span class="rounded-full bg-rose-50 border border-rose-200 px-2.5 py-0.5 font-semibold text-rose-700">D 需改进</span>
+        </div>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card space-y-3">
+        <h2 class="text-sm font-semibold text-slate-900">10. 语音背诵逐字 Diff（非颜色冗余标注）</h2>
+        <p class="text-base leading-[1.85] text-slate-900 rounded-xl bg-slate-50 border border-slate-200/70 px-4 py-3">
+          东临碣石，以观沧海。水何
+          <span class="rounded bg-rose-100 px-1 text-rose-700 underline decoration-rose-400">淡淡</span>，
+          山岛
+          <span class="rounded bg-amber-100 px-1 text-amber-800 line-through">竦峙</span>。
+          树木丛生，百草
+          <span class="rounded bg-sky-100 px-1 text-sky-700">丰茂啊</span>。
+        </p>
+        <div class="flex flex-wrap gap-3 text-[11px] text-slate-600">
+          <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-rose-300"></span>错字（底色+下划线）</span>
+          <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-amber-300"></span>漏背（底色+删除线）</span>
+          <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-sky-300"></span>多读（底色）</span>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- z-40 / z-50 居中弹窗预览 -->
+  <div id="modal-root" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4" aria-hidden="true">
+    <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-[1px]" data-close-modal="1"></div>
+    <div role="dialog" aria-modal="true" aria-label="居中弹窗预览" class="relative z-50 w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-modal space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h3 class="text-base font-semibold text-slate-900">确认切换至家长账号？</h3>
+          <p class="mt-1 text-xs text-slate-600 leading-relaxed">该弹窗位于 z-50，遮罩层位于 z-40；圆角统一 rounded-2xl (16px)。</p>
+        </div>
+        <button type="button" data-close-modal="1" aria-label="关闭弹窗" class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <input type="password" placeholder="请输入登录密码（演示）" class="h-11 w-full rounded-xl border border-slate-300 px-3.5 text-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
+      <div class="flex items-center justify-end gap-2">
+        <button type="button" data-close-modal="1" class="h-10 rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition">取消</button>
+        <button type="button" id="btn-modal-confirm" class="h-10 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-700 transition">确认验证</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- z-40 / z-50 底部抽屉预览 -->
+  <div id="drawer-root" class="hidden fixed inset-0 z-40" aria-hidden="true">
+    <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-[1px]" data-close-drawer="1"></div>
+    <div role="dialog" aria-modal="true" aria-label="底部抽屉预览" class="absolute inset-x-0 bottom-0 z-50 mx-auto max-w-[440px] rounded-t-3xl border-t border-slate-200 bg-white shadow-modal p-5 pb-8 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-semibold text-slate-900">本机快捷切换账号（底部抽屉）</h3>
+        <button type="button" data-close-drawer="1" aria-label="关闭抽屉" class="inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="space-y-2">
+        <div class="rounded-2xl border border-indigo-600 bg-indigo-50/50 p-3.5 flex items-center justify-between">
+          <div class="flex items-center gap-3"><span class="h-9 w-9 rounded-full bg-indigo-100 text-indigo-700 text-xs font-semibold inline-flex items-center justify-center">宇</span><div><div class="text-sm font-semibold text-slate-900">小宇 · 七年级</div><div class="text-xs text-slate-500">@xiaoyu_07 · 免密切换</div></div></div>
+          <span class="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-medium text-white">当前</span>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-white p-3.5 flex items-center justify-between hover:bg-slate-50 transition">
+          <div class="flex items-center gap-3"><span class="h-9 w-9 rounded-full bg-amber-100 text-amber-800 text-xs font-semibold inline-flex items-center justify-center">林</span><div><div class="text-sm font-semibold text-slate-900">林妈妈 · 家长 / 创作者</div><div class="text-xs text-slate-500">lin***@example.com · 需密码验证</div></div></div>
+          <span class="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">需密码</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- z-[60] Toast 轻提示 -->
+  <div id="toast-root" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] pointer-events-none flex flex-col gap-2 items-center"></div>
+
+  <script>
+    function showToast(msg) {
+      const root = document.getElementById('toast-root');
+      const el = document.createElement('div');
+      el.className = 'pointer-events-auto rounded-xl bg-slate-900/95 px-4 py-2.5 text-xs font-medium text-white shadow-float transition-opacity duration-200';
+      el.textContent = msg;
+      root.appendChild(el);
+      setTimeout(() => {
+        el.classList.add('opacity-0');
+        setTimeout(() => el.remove(), 220);
+      }, 2200);
+    }
+
+    const modalRoot = document.getElementById('modal-root');
+    const drawerRoot = document.getElementById('drawer-root');
+    const ddBtn = document.getElementById('btn-dropdown');
+    const ddMenu = document.getElementById('dropdown-menu');
+
+    function closeAllOverlays() {
+      modalRoot.classList.add('hidden');
+      modalRoot.setAttribute('aria-hidden', 'true');
+      drawerRoot.classList.add('hidden');
+      drawerRoot.setAttribute('aria-hidden', 'true');
+      ddMenu.classList.add('hidden');
+      ddBtn.setAttribute('aria-expanded', 'false');
+    }
+
+    document.getElementById('btn-open-modal').addEventListener('click', () => {
+      modalRoot.classList.remove('hidden');
+      modalRoot.setAttribute('aria-hidden', 'false');
+    });
+    document.getElementById('btn-open-drawer').addEventListener('click', () => {
+      drawerRoot.classList.remove('hidden');
+      drawerRoot.setAttribute('aria-hidden', 'false');
+    });
+    document.getElementById('btn-toast-demo').addEventListener('click', () => {
+      showToast('Toast 轻提示位于 z-[60]，始终浮于弹窗之上');
+    });
+    document.getElementById('btn-modal-confirm').addEventListener('click', () => {
+      closeAllOverlays();
+      showToast('验证成功（演示）');
+    });
+
+    // 下拉菜单交互
+    ddBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = ddMenu.classList.contains('hidden');
+      ddMenu.classList.toggle('hidden', !willOpen);
+      ddBtn.setAttribute('aria-expanded', String(willOpen));
+    });
+    ddMenu.addEventListener('click', (e) => {
+      const opt = e.target.closest('[data-dd-opt]');
+      if (!opt) return;
+      document.getElementById('dropdown-value').textContent = opt.dataset.ddOpt;
+      ddMenu.classList.add('hidden');
+      ddBtn.setAttribute('aria-expanded', 'false');
+      showToast(`已选择年级：${opt.dataset.ddOpt}`);
+    });
+
+    // 开关演示
+    const sw = document.getElementById('demo-switch');
+    const swKnob = document.getElementById('demo-switch-knob');
+    sw.addEventListener('click', () => {
+      const next = sw.getAttribute('aria-pressed') !== 'true';
+      sw.setAttribute('aria-pressed', String(next));
+      sw.classList.toggle('bg-indigo-600', next);
+      sw.classList.toggle('bg-slate-300', !next);
+      swKnob.classList.toggle('translate-x-5', next);
+      swKnob.classList.toggle('translate-x-0.5', !next);
+    });
+
+    // 表单校验演示（不预禁用，失败保留输入）
+    const codeInput = document.getElementById('f-code');
+    const codeMsg = document.getElementById('f-code-msg');
+    document.getElementById('btn-fill-valid').addEventListener('click', () => {
+      codeInput.value = 'VIP8K4M2';
+      codeInput.className = 'h-11 w-full rounded-xl border border-emerald-400 bg-emerald-50/40 px-3.5 font-mono text-sm uppercase tracking-wider text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100 transition';
+      codeMsg.className = 'flex items-center gap-1 text-xs text-emerald-700';
+      codeMsg.innerHTML = '<i data-lucide="check-circle-2" class="w-3.5 h-3.5 shrink-0"></i><span>格式正确，可提交兑换。</span>';
+      window.lucide?.createIcons();
+    });
+    document.getElementById('demo-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = codeInput.value.replace(/\s+/g, '').toUpperCase();
+      if (!/^[A-HJ-NP-Z2-9]{8}$/.test(val)) {
+        codeInput.className = 'h-11 w-full rounded-xl border border-rose-400 bg-rose-50/40 px-3.5 font-mono text-sm uppercase tracking-wider text-slate-900 focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-100 transition';
+        codeMsg.className = 'flex items-center gap-1 text-xs text-rose-700';
+        codeMsg.innerHTML = '<i data-lucide="circle-alert" class="w-3.5 h-3.5 shrink-0"></i><span>请输入完整的 8 位订阅码（已保留你的输入）。</span>';
+        showToast('校验未通过：已标红提示并保留全部输入内容');
+      } else {
+        codeInput.className = 'h-11 w-full rounded-xl border border-emerald-400 bg-emerald-50/40 px-3.5 font-mono text-sm uppercase tracking-wider text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100 transition';
+        codeMsg.className = 'flex items-center gap-1 text-xs text-emerald-700';
+        codeMsg.innerHTML = '<i data-lucide="check-circle-2" class="w-3.5 h-3.5 shrink-0"></i><span>校验通过！提交成功。</span>';
+        showToast('校验通过（演示）');
+      }
+      window.lucide?.createIcons();
+    });
+
+    // 筛选胶囊联动与 4 类卡片提示
+    const pillState = { subject: '全部', recStatus: '全部', group: '全部' };
+    function updatePillSummary() {
+      document.getElementById('pill-summary-badge').textContent = `${pillState.subject} · ${pillState.recStatus} · ${pillState.group}`;
+    }
+    document.addEventListener('click', (e) => {
+      const pill = e.target.closest('[data-pill-group]');
+      if (pill) {
+        const g = pill.dataset.pillGroup;
+        const v = pill.dataset.pillVal;
+        pillState[g] = v;
+        document.querySelectorAll(`[data-pill-group="${g}"]`).forEach(el => {
+          const active = el.dataset.pillVal === v;
+          const isSm = el.classList.contains('h-6');
+          const flex = el.classList.contains('flex-1') ? 'flex-1 ' : '';
+          el.className = `pill-btn ${flex}${isSm ? 'h-6 px-2.5 text-[11px]' : 'h-8 px-3 text-xs'} rounded-full border-0 shrink-0 whitespace-nowrap transition ${active ? 'bg-slate-900 text-white font-semibold' : 'bg-slate-100 hover:bg-slate-200/80 text-slate-600 font-medium'}`;
+        });
+        updatePillSummary();
+        return;
+      }
+      const cardBtn = e.target.closest('[data-card-toast]');
+      if (cardBtn) {
+        showToast(cardBtn.dataset.cardToast);
+        return;
+      }
+      if (e.target.closest('#btn-group-trigger')) {
+        drawerRoot.classList.remove('hidden');
+        drawerRoot.setAttribute('aria-hidden', 'false');
+        showToast('已从底部滑出抽屉选择器（选项 > 4 规范）');
+        return;
+      }
+    });
+
+    // 加载按钮演示
+    document.getElementById('btn-loading-demo').addEventListener('click', (e) => {
+      const b = e.currentTarget;
+      const busy = b.dataset.busy === '1';
+      b.dataset.busy = busy ? '0' : '1';
+      b.innerHTML = busy
+        ? '<i data-lucide="loader-circle" class="w-4 h-4 animate-spin"></i><span>提交中…（点击切换演示）</span>'
+        : '<i data-lucide="check-circle-2" class="w-4 h-4"></i><span>已保存（点击恢复加载态）</span>';
+      window.lucide?.createIcons();
+    });
+
+    // 全局关闭遮罩与 Esc
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('[data-close-modal]') || e.target.closest('[data-close-drawer]')) {
+        closeAllOverlays();
+        return;
+      }
+      if (!e.target.closest('#btn-dropdown') && !e.target.closest('#dropdown-menu')) {
+        ddMenu.classList.add('hidden');
+        ddBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeAllOverlays();
+    });
+
+    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+      window.lucide.createIcons();
+    }
+  </script>
+</body>
+</html>

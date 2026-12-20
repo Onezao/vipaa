@@ -4,26 +4,56 @@
 
 ## 1. 核心交互架构与角色工作台隔离 (Interaction Architecture)
 
+- **单 PWA 与统一模板原则**：全站为单一 PWA 应用，仅支持**手机与 Pad 竖屏**，**统一使用 1 套视觉模板**（配色、字体、组件体系一致），均采用**底部导航（Bottom Navigation，≤4 项：学生端 4 Tab，工作台一期 3 Tab / 二期 4 Tab）**，仅按角色权限与屏幕宽度适度调整布局与信息密度。
 - **工作台划分**：
-  - **学生学习端（Student Workspace）**：聚焦“今日待办 → 沉浸式背诵/默写/练习 → AI 批改与人工覆写 → 热力图与错题本”。移动端优先（390×812 基准），单手可操作。
+  - **学生学习端（Student Workspace）**：聚焦“今日待办 → 沉浸式背诵/默写/练习 → AI 批改与人工覆写 → 热力图与错题本”。手机竖屏基准 `390×812`，Pad 竖屏适度放宽居中容器与留白。
   - **督学与内容生产端（Guardian / Teacher Studio）**：聚焦“任务组 JSON/YAML 导入与沙盒预览、订阅码生成、学生原声/手写原图回溯、OpenAPI Key 管理”。
   - **平台治理端（Admin Console）**：白名单创作者审核、公开任务组上下架、全站 AI 配额与成本熔断监控。
 - **物理路由隔离**：不同角色工作台采用独立路由前缀与导航骨架，严禁在同一导航栏混排无关角色入口。
 
 ## 2. 设计令牌体系 (Design Tokens)
 
-- **视觉风格**：清爽、克制、低干扰的“专注学习”风格，避免过度装饰与刺眼高饱和色块。
+> **正式选定方案（唯一 SSOT）**：**方案 A — `Soft UI Evolution`（柔和现代进化风）× `Language Learning App`（Indigo 靛青主色）**。原型（Tailwind）与正式页面（Vue 3 + TDesign / Tailwind）均以此文档为唯一基准，**不再另行引入 `tokens.css`**。
+
+- **视觉风格（面向 10 岁以上用户，去幼稚化）**：采用**柔和现代卡片风（Soft UI Evolution）**——清晰对比、柔和多层轻阴影与克制微动效（`150–250ms ease-out`），首期**仅支持浅色模式（Light Only）**。
 - **核心色板（Tailwind 语义映射）**：
-  - 主品牌色：`indigo-600`（主按钮、激活态）、`indigo-50` / `indigo-700`（浅色标签与高亮）。
-  - 语义状态色：通过/掌握 `emerald-600`、警告/边界复核 `amber-600`、错误/漏背/错字 `rose-600`、信息/人工覆写 `sky-600`。
-  - 中性文本与背景：主文字 `slate-900`、次级文字 `slate-600`、辅助说明 `slate-500`、页面底色 `slate-50`、卡片底色 `white`、分割线 `slate-200`。
-- **对比度红线**：**严禁使用 `text-slate-400`** 作为可读正文或次级标签色（WCAG AA 对比度不足），最低使用 `text-slate-500`。
+  - 主品牌色：`indigo-600`（`#4F46E5`，主按钮、激活态）、`indigo-700`（悬停态）、`indigo-50` / `indigo-100` / `indigo-200`（浅色标签、高亮背景与描边）、`indigo-950`（`#312E81`，强调标题）。
+  - 语义状态色：通过/掌握 `emerald-600`（底 `emerald-50` / 框 `emerald-200`）、警告/漏背/边界复核 `amber-600`（文字 `amber-800` / 底 `amber-50` / 框 `amber-200`）、错误/错字 `rose-600`（文字 `rose-700` / 底 `rose-50` / 框 `rose-200`）、信息/人工覆写 `sky-600`（文字 `sky-700` / 底 `sky-50` / 框 `sky-200`）。
+  - 中性文本与背景：主文字 `slate-900`、次级文字 `slate-600`、辅助说明 `slate-500`、页面底色 `slate-50`（或极浅 `indigo-50/40` 氛围层）、卡片底色 `white`、分割线 `slate-200`。
+- **圆角体系（Radius Scale）**：
+  - **页面级卡片 / 列表容器**：`rounded-2xl`（`16px`）
+  - **弹窗 / 底部抽屉**：顶部 `rounded-t-3xl`（`24px`，底部抽屉）或 `rounded-2xl`（`16px`，居中弹窗）
+  - **按钮 / 输入框 / 下拉菜单**：`rounded-xl`（`12px`）
+  - **内嵌小色块 / 进度条轨道 / 轻量按钮**：`rounded-lg`（`8px`）
+  - **状态徽章 / 筛选胶囊 / 头像**：`rounded-full`
+- **浮起感与遮挡顺序（Elevation & z-index Layering）**：
+  - `z-0` **基础内容层**：页面底色与卡片（`border border-slate-200/80 shadow-[0_4px_16px_-4px_rgba(15,23,42,0.06),0_1px_3px_rgba(15,23,42,0.04)]`）
+  - `z-20` **吸顶顶栏 & 固定底栏**：吸顶顶栏采用品牌柔和渐变 **`bg-gradient-to-r from-indigo-600 to-indigo-500 text-white shadow-sm`**（左返回/标题、右 `?` 帮助图标均为高对比纯白）；固定底栏保持 `bg-white/95 backdrop-blur border-t border-slate-200`（轻顶影）。
+  - `z-30` **下拉菜单 / 气泡提示 / 悬浮工具条**：`shadow-[0_10px_28px_-6px_rgba(15,23,42,0.14),0_4px_10px_-4px_rgba(15,23,42,0.06)] border border-slate-200`
+  - `z-40` **弹窗与底部抽屉遮罩层**：`bg-slate-900/40 backdrop-blur-[1px]`
+  - `z-50` **居中弹窗 / 底部抽屉主体**：`bg-white shadow-2xl border border-slate-200`
+  - `z-[60]` **Toast 轻提示**：始终浮于弹窗之上，自动淡出
+- **尺寸与舒适节奏（Sizing & Density）**：
+  - **顶部通栏**：`56–64px`（`h-14` / `h-16`）；**底部导航栏**：`64px`（`h-16`）+ 安全区。
+  - **按钮高度**：主/表单提交按钮 `h-11`（`44px`，满足移动端触控热区）；卡片内次按钮 / 筛选动作 `h-9`–`h-10`（`36–40px`），相邻按钮间距至少 `gap-2`（`8px`）。
+  - **表单输入框高度**：全站统一 **`h-11`（`44px`）**、`px-3.5`（紧凑筛选搜索框允许 `h-10` `40px`）；禁用混用随机高度。
+  - **列表行高与容器策略（仅手机 / Pad 竖屏，暂不考虑桌面版）**：**全站禁止在手机与 Pad 竖屏使用多列 `<table>` 数据表**，统一采用 **堆叠卡片列表（Card List）**（`rounded-2xl p-4 space-y-2.5`，标题 + 状态徽章 + 2–3 个关键信息 + 底部/右侧直达按钮，零横向滚动）；「我的」设置行 / 轻量选择行 `min-h-[52px]`（`py-3 px-4`）。
+  - **页面与卡片间距**：手机左右页边距 `px-4`（`16px`），卡片内边距 `p-4`（`16px`），卡片间距 `space-y-3` 或 `space-y-4`。
+- **交互状态矩阵（Interactive States）**：
+  - **主按钮**：默认 `bg-indigo-600 text-white` → 悬停 `hover:bg-indigo-700` → 按压 `active:scale-[0.98]` → 聚焦 `focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2` → 禁用 `disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed`（严禁用 `text-slate-400`）
+  - **次按钮**：默认 `bg-indigo-50 text-indigo-700 border border-indigo-200` → 悬停 `hover:bg-indigo-100` → 按压 `active:scale-[0.98]`
+  - **幽灵/轮廓按钮**：默认 `bg-white text-slate-700 border border-slate-300` → 悬停 `hover:bg-slate-50 hover:border-slate-400`
+  - **危险按钮**：默认 `bg-white text-rose-600 border border-rose-200` → 悬停 `hover:bg-rose-50`（确认型主危按钮用 `bg-rose-600 text-white hover:bg-rose-700`）
+  - **表单校验态**：正常 `border-slate-300 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100`；警告 `border-amber-400 bg-amber-50/40 text-amber-800` + 图标与说明；错误 `border-rose-400 bg-rose-50/40 text-rose-700` + 就地文案；成功 `border-emerald-400 bg-emerald-50/30 text-emerald-700`。
+  - **表单提交规则（`ui-ux-pro-max`）**：不要把主提交按钮在校验通过前预禁用（会让用户不知道漏了哪项）；保持可点、点击时就地标红提示并**保留全部已填内容**；仅在请求发送期间禁用并显示加载状态。
+- **排版与图标**：中英文统一使用**系统无衬线字体栈**（`PingFang SC` / `Hiragino Sans GB` / `Microsoft YaHei` / `system-ui` / `-apple-system`），不依赖外部 Google Fonts；正文基准 `16px`、行高 `1.5–1.75`（背诵原文与逐字 Diff 视图行高 `1.8`）。**严禁使用 Emoji 充当 UI 图标**，统一使用线性 SVG 图标（`Lucide` / `Heroicons`）；仅图标按钮必须提供 `aria-label`。
+- **对比度红线**：**严禁使用 `text-slate-400`** 作为可读正文、禁用态或次级标签色（WCAG AA 对比度不足），最低使用 `text-slate-500`。
 
 ## 3. 近 100 天学习热力图与批改标注视觉规范 (Heatmap & Grading Colors)
 
 - **学习热力图 4 档色阶**（按当日有效学习时长）：
-  - `0 分钟`：`bg-slate-200`（未打卡）
-  - `1 ~ 5 分钟`：`bg-emerald-200`（浅绿，低门槛点亮防挫败）
+  - `0 ~ <3 分钟`：`bg-slate-200`（未点亮）
+  - `3 ~ 5 分钟`：`bg-emerald-200`（浅绿，点亮门槛 `>= 3` 分钟）
   - `6 ~ 15 分钟`：`bg-emerald-400`（中绿）
   - `> 15 分钟`：`bg-emerald-600`（深绿）
 - **语音背诵逐字 Diff 高亮**：
@@ -32,15 +62,22 @@
   - `delete`（漏背）：`bg-amber-100 text-amber-800 line-through`
   - `insert`（多读）：`bg-sky-100 text-sky-700`
 - **书写工整度评级徽章**：`A` (`emerald`)、`B` (`sky`)、`C` (`amber`)、`D` (`rose`)。
+- **无障碍非颜色冗余**：Diff 状态与热力图除颜色区分外，必须同时配合下划线 / 删除线 / 文字角标 / 图标等非颜色特征，避免仅靠色彩传递语义。
 
 ## 4. UI 组件库搭配与 100% Tailwind 铁律
 
-- **组件选型**：移动端基础控件采用 `tdesign-mobile-vue`，桌面后台采用 `tdesign-vue-next`；所有弹窗、底部抽屉、选择器与表单输入必须封装在 `vipaa-frontend/src/components/ui/` 中统一复用。
+- **组件选型（Vue 3 + TDesign / Tailwind）**：移动端/Pad 竖屏基础控件统一采用 `tdesign-mobile-vue`（暂不引入桌面版页面与多列表格）；所有弹窗、底部抽屉、下拉选择器与表单输入必须在 `vipaa-frontend/src/components/ui/` 中封装统一尺寸（`h-11` 输入框 / `rounded-xl` 控件 / `rounded-2xl` 容器 / §2 z-index 层级）并复用，原型阶段纯用 Tailwind 等价实现。
 - **100% Tailwind 铁律**：
   - **严禁**在 `.vue` 文件中编写 `<style>` / `<style scoped>` 块。
   - **严禁**新建独立 `.css` 文件或在组件中引入非白名单 CSS（仅允许入口 `./style.css`、`tdesign-*/*.css` 与 `vue-cropper/dist/index.css`）。
   - **严禁**使用原生 `<select>`，统一使用封装抽屉选择器组件。
   - **严禁**在 `src/views/**` 中手写 `fixed inset-0` 遮罩层，统一使用 `components/ui/` 容器组件。
+- **HTML 原型外部依赖白名单（`prototype/*.html`）**：
+  - 严禁依赖任何 Google 静态资源（禁止 Google Fonts、`fonts.googleapis.com`、`fonts.gstatic.com` 等）。
+  - 外部脚本域名**仅允许**以下两项：
+    - `<script src="https://cdn.tailwindcss.com"></script>`
+    - `<script src="https://unpkg.com/lucide@latest"></script>`
+  - 字体统一使用系统无衬线字体栈（`PingFang SC` / `Hiragino Sans GB` / `Microsoft YaHei` / `system-ui` / `-apple-system`）。
 
 ## 5. PWA 与端侧离线缓存策略 (PWA & Offline Caching)
 
@@ -60,6 +97,25 @@
 
 ## 8. 交互容器、按钮筛选与页面骨架规范 (Containers, Controls & Page Skeletons)
 
-- **安全区与移动端适配**：固定底栏与底部抽屉必须兼容 iOS PWA 安全区（`pb-[env(safe-area-inset-bottom)]`）。
+- **统一顶部通栏（`56–64px`，柔和品牌渐变背景）**：
+  - 统一使用 `bg-gradient-to-r from-indigo-600 to-indigo-500 text-white shadow-sm`，图标与标题保持纯白高对比（悬停态 `hover:bg-white/15`）。
+  - **一级主 Tab 页**（`今日 / 任务库 / 记录 / 我的`、`创作台 / 分发`）：左侧展示当前页面真实标题（不放 `< 返回` 图标、不放空壳消息铃铛），右侧统一预留**帮助图标（`?`，`help-circle`）**。
+  - **二级 / 内部子页面**（如学习设置、督学绑定、学生只读记录、修改密码、绑定/换绑邮箱、沉浸学习页等）：左侧固定 **`< 返回` 图标（`chevron-left`）** + 当前页面标题，右侧同样统一预留**帮助图标（`?`）**。
+- **安全区与移动端适配**：固定底栏（手机与 Pad 竖屏均使用底部导航）与底部抽屉必须兼容 iOS PWA 安全区（`pb-[env(safe-area-inset-bottom)]`），并预留 `scroll-padding-bottom` 避免遮挡焦点。
+- **触控与反馈基线（参考 `ui-ux-pro-max`）**：
+  - 主操作按钮与底部导航热区满足 iOS `≥ 44pt` / Android `≥ 48dp`，相邻按钮间距至少 `8px`（`gap-2`）。
+  - 背诵录音页、拍图预览页与原图缩放抽屉设置 `overscroll-behavior: contain`，防止下滑误触发下拉刷新。
+  - AI 批改等待期间使用稳定骨架屏 / 阶段进度提示 + `aria-busy`，严禁空白卡死；示范音频提供显式播放/暂停按钮，页面隐藏时自动暂停且不自动播放。
+  - 仅在关键节点（开始/结束录音、达标推进、点亮热力图）按需使用轻量触觉反馈（`navigator.vibrate(10)`），并强制尊重 `prefers-reduced-motion`。
+  - 弹窗/底部抽屉打开时将焦点移入内部、支持 `Escape` 关闭并在关闭后归还焦点至触发元素。
 - **状态完备性**：所有数据页面必须具备 `Loading`（骨架屏）、`Empty`（空态引导）、`Error`（可重试错误态）三种状态。
+- **筛选胶囊统一标准（仅手机 / Pad 竖屏）**：
+  - **激活态唯一**：`bg-slate-900 text-white font-semibold border-0 rounded-full whitespace-nowrap`（避免与主按钮 Indigo 抢视觉重心）；**未选态唯一**：`bg-slate-100 hover:bg-slate-200/80 text-slate-600 font-medium border-0 rounded-full`。
+  - **两档尺寸**：`md` 标准列表胶囊（`h-8 px-3 text-xs`）用于常规列表顶部筛选；`sm` 高密度微胶囊（`h-6 px-2.5 text-[11px]`）用于多维筛选条或 `≤ 5` 项 `flex-1` 一行等分。
+  - **触发器与选择器**：选项 `> 4` 或需选人/选任务组时使用圆角触发器（未选 `border-slate-200 bg-white text-slate-700`，已选 `border-indigo-500 bg-indigo-50/50 text-indigo-700 font-semibold`），点击统一从**底部滑出半屏抽屉**，严禁原生 `<select>` 或桌面悬浮下拉。
+- **4 类业务卡片与卡内动作分场景（`box-border w-full rounded-2xl p-3.5`）**：
+  - **① 浅红紧急卡**：`border-rose-200 border-l-4 border-l-rose-600 bg-rose-50/80`（逾期未复背、督学驳回重练）→ 右下 `h-7 rounded-lg` 玫瑰边框白底紧凑按钮。
+  - **② 浅黄提醒卡**：`border-amber-300 bg-amber-50/50`（未满 3 分钟待点亮、AI 配额将满、边界待复核）→ 右下 `h-7 rounded-lg` 琥珀边框白底紧凑按钮。
+  - **③ 中性操作卡**：`border-slate-200/80 bg-white` 或 `bg-slate-50/70`（今日新学/复习待办、可操作项）→ 右下 `h-7 rounded-lg` Indigo 浅底边框紧凑按钮。
+  - **④ 虚线失效/归档卡**：`border border-dashed border-slate-300 bg-slate-50/70`（已作废订阅码、已下架/归档任务组、已过期记录）→ 右下仅放弱化状态文字或 `text-slate-600 hover:underline` 只读文字链（`查看详情 →`，严禁放置高亮主操作按钮）。
 - **合规审计**：每次修改 `vipaa-frontend/src/**` 后，必须通过 `npm run audit:ui --workspace=@topeetop/vipaa-frontend`。

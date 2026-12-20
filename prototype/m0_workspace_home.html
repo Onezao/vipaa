@@ -1,0 +1,2350 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Vipaa — 应用外壳与核心主页原型</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"PingFang SC"', '"Hiragino Sans GB"', '"Microsoft YaHei"', 'system-ui', '-apple-system', 'sans-serif']
+          },
+          boxShadow: {
+            soft: '0 2px 12px -2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.04)',
+            float: '0 10px 30px -6px rgba(15, 23, 42, 0.14), 0 4px 10px -4px rgba(15, 23, 42, 0.06)'
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="bg-slate-100 text-slate-900 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Prototype 演示工具栏（仅用于原型审阅，非真实应用界面） -->
+  <header id="proto-toolbar" class="sticky top-0 z-50 bg-slate-900 text-white border-b border-slate-800 px-3 py-2">
+    <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2">
+        <span class="inline-flex items-center gap-1.5 font-semibold tracking-tight text-white">
+          <span class="w-2 h-2 rounded-full bg-indigo-400"></span>
+          <span id="proto-badge-label">Vipaa 原型控制台</span>
+        </span>
+        <span class="hidden sm:inline text-slate-300">|</span>
+        <span id="proto-hint-label" class="hidden sm:inline text-slate-300">点击切换视口、语言与页面演示状态</span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5">
+        <!-- 语言切换 -->
+        <button id="btn-proto-lang" type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-medium transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <path d="M2 12h20"></path>
+            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+          </svg>
+          <span id="proto-lang-text">EN / 中文</span>
+        </button>
+
+        <!-- 视口切换：手机 390 / 平板 720 -->
+        <div class="inline-flex rounded-lg bg-slate-800 p-0.5" role="group" aria-label="Viewport size">
+          <button id="btn-vp-mobile" type="button" class="px-2 py-1 rounded-md font-medium transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-indigo-400">手机 390</button>
+          <button id="btn-vp-tablet" type="button" class="px-2 py-1 rounded-md font-medium transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-indigo-400">平板 720</button>
+        </div>
+
+        <!-- 今日状态：正常 / 空库 / 清零 -->
+        <div class="inline-flex rounded-lg bg-slate-800 p-0.5" role="group" aria-label="Today page state">
+          <button id="btn-state-normal" type="button" class="px-2 py-1 rounded-md font-medium transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-indigo-400">正常</button>
+          <button id="btn-state-empty" type="button" class="px-2 py-1 rounded-md font-medium transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-indigo-400">空库</button>
+          <button id="btn-state-cleared" type="button" class="px-2 py-1 rounded-md font-medium transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-indigo-400">清零</button>
+        </div>
+
+        <!-- 点亮状态：未满3分 / 已点亮 -->
+        <div class="inline-flex rounded-lg bg-slate-800 p-0.5" role="group" aria-label="Heatmap lighting state">
+          <button id="btn-light-under" type="button" class="px-2 py-1 rounded-md font-medium transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-indigo-400">未满3分</button>
+          <button id="btn-light-done" type="button" class="px-2 py-1 rounded-md font-medium transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-indigo-400">已点亮</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 视口外框容器：居中展示手机 390px 或平板竖屏 720px -->
+  <div class="flex-1 flex justify-center items-start py-0 sm:py-5 px-0 sm:px-4">
+    <div id="app-frame" class="w-full max-w-[390px] min-h-[calc(100vh-44px)] sm:min-h-[812px] bg-[#F8FAFC] sm:rounded-[28px] sm:shadow-float sm:border sm:border-slate-200/90 flex flex-col relative overflow-x-clip transition-all duration-200">
+
+      <!-- 统一顶栏：56px–64px，一级 Tab 页无返回箭头、无空壳消息铃铛 -->
+      <header id="app-topbar" class="sticky top-0 z-20 h-[60px] bg-gradient-to-r from-indigo-600 to-indigo-500 text-white shadow-sm px-4 flex items-center justify-between gap-2 shrink-0 sm:rounded-t-[28px]"></header>
+
+      <!-- 主内容挂载点 -->
+      <main id="app-main" class="flex-1 w-full px-4 pt-4 pb-24 focus:outline-none" tabindex="-1"></main>
+
+      <!-- 固定底部导航挂载点（预留安全区 pb-[env(safe-area-inset-bottom)]） -->
+      <nav id="app-tabbar" class="sticky bottom-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200/80 pb-[env(safe-area-inset-bottom)] shrink-0 sm:rounded-b-[28px]" aria-label="Primary navigation"></nav>
+
+    </div>
+  </div>
+
+  <!-- 通用抽屉 / 弹窗挂载点 -->
+  <div id="drawer-root" class="fixed inset-0 z-50 hidden" aria-hidden="true"></div>
+
+  <!-- Toast 轻提示挂载点 -->
+  <div id="toast-root" class="fixed top-16 left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center gap-2 pointer-events-none w-full max-w-[360px] px-4" aria-live="polite"></div>
+
+  <script>
+    /* =====================================================================
+     * Vipaa M0 应用外壳与核心主页交互原型
+     * 纯 Tailwind CSS · 零 Emoji · 双语 zh-CN / en-US · 严格对齐 PRD
+     * ===================================================================== */
+
+    // ---------- 线性 SVG 图标库（Lucide 风格，统一 stroke-width="1.75"） ----------
+    const ICONS = {
+      sun: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>',
+      bookOpen: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>',
+      calendar: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>',
+      user: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>',
+      key: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"></circle><path d="m21 2-9.6 9.6"></path><path d="m15.5 7.5 3 3L22 7l-3-3"></path></svg>',
+      compass: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>',
+      alertCircle: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>',
+      chevronDown: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>',
+      chevronRight: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>',
+      chevronLeft: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>',
+      plus: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>',
+      play: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>',
+      flame: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"></path></svg>',
+      clock: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>',
+      check: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>',
+      checkCircle: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>',
+      pin: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="17" x2="12" y2="22"></line><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"></path></svg>',
+      trash: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>',
+      x: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>',
+      layers: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>',
+      share: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>',
+      arrowLeftCircle: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 8 8 12 12 16"></polyline><line x1="16" y1="12" x2="8" y2="12"></line></svg>',
+      arrowRightLeft: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 4 4-4 4"></path><path d="M20 7H4"></path><path d="m8 21-4-4 4-4"></path><path d="M4 17h16"></path></svg>',
+      users: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>',
+      sliders: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg>',
+      shield: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>',
+      lock: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>',
+      mail: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>',
+      globe: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M2 12h20"></path><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>',
+      smartphone: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>',
+      refresh: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"></path><path d="M8 16H3v5"></path></svg>',
+      logOut: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>',
+      copy: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>',
+      mic: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="22"></line></svg>',
+      sparkles: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"></path></svg>',
+      fileText: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>',
+      ban: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line></svg>',
+      helpCircle: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>',
+      userPlus: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><line x1="19" y1="8" x2="19" y2="14"></line><line x1="22" y1="11" x2="16" y2="11"></line></svg>',
+      eye: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>',
+      camera: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"></path><circle cx="12" cy="13" r="3"></circle></svg>',
+      keyRound: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 18v3c0 .6.4 1 1 1h4v-3h3v-3h2l1.4-1.4a6.5 6.5 0 1 0-4-4Z"></path><circle cx="16.5" cy="7.5" r=".5"></circle></svg>'
+    };
+
+    // ---------- 双语字典（zh-CN / en-US，零研发黑话） ----------
+    const I18N = {
+      'zh-CN': {
+        protoBadge: 'Vipaa 原型控制台',
+        protoHint: '点击切换视口、语言与页面演示状态',
+        vpMobile: '手机 390',
+        vpTablet: '平板 720',
+        stateNormal: '正常',
+        stateEmpty: '空库',
+        stateCleared: '清零',
+        lightUnder: '未满3分',
+        lightDone: '已点亮',
+        langToggle: 'EN / 中文',
+        // 底栏 Tab
+        tabToday: '今日',
+        tabLibrary: '任务库',
+        tabRecords: '记录',
+        tabMe: '我的',
+        tabStudio: '创作台',
+        tabDistribute: '分发',
+        tabBackStudy: '返回学习端',
+        // 今日页
+        addCodeBtn: '订阅码',
+        todayProgressLabel: '今日完成进度',
+        effectiveMinLabel: '今日有效时长',
+        minUnit: '分钟',
+        streakLabel: '连续打卡',
+        daysUnit: '天',
+        miniHeatmapTitle: '近 14 天学习热力',
+        miniHeatmapHint: '查看 100 天日历',
+        underLightTip: (remain) => `再学 ${remain} 分钟即可点亮今日热力图并延续连续打卡`,
+        litTip: '今日热力图已点亮，连续打卡已延续',
+        ctaStartNext: '开始下一项',
+        ctaPracticeMore: '加练一组',
+        ctaBrowseStarter: '浏览官方体验组',
+        // 4 格金刚位（单行短标题，零副标题，无角标）
+        gridRedeem: '输入订阅码',
+        gridPractice: '自由练习',
+        gridMistakes: '错题回顾',
+        gridCalendar: '学习日历',
+        // 今日待办
+        reviewSection: '待复习',
+        newSection: '今日新学',
+        pinnedBadge: '置顶优先',
+        overflowNote: '还有 3 项逾期复习已自动延后至明日，保持每天轻松节奏。',
+        dueBadge: '待巩固',
+        newBadge: '新篇目',
+        startItem: '开背',
+        clearedTitle: '今日待办已全部清空',
+        clearedDesc: '专注力很棒，明天按复习节奏再见。如果想继续巩固，可以加练一组。',
+        emptyTitle: '你的任务库还是空的',
+        emptyDesc: '输入老师或家长分享的 8 位订阅码，或先从下面的官方免费体验组开始。',
+        starterTag: '官方体验',
+        starterJoinBtn: '一键加入并开练',
+        // 任务库
+        libraryTitle: '任务库',
+        allSubjects: '全部',
+        pinnedAction: '置顶优先',
+        unpinAction: '取消置顶',
+        removeGroup: '移出',
+        enterPractice: '去练习',
+        itemsCount: (done, total) => `已掌握 ${done} / ${total} 项`,
+        emptyLibraryDesc: '当前没有已订阅的任务组，点击右上角输入 8 位订阅码或添加官方体验组。',
+        // 记录
+        recordsTitle: '记录',
+        heatmapTitle: '近 100 天学习热力图',
+        heatmapLess: '未满3分',
+        heatmapMore: '超过15分',
+        legendTiers: ['<3分', '3~5分', '6~15分', '>15分'],
+        selectedDatePrefix: '筛选日期：',
+        clearDateFilter: '清除日期',
+        filterAll: '全部记录',
+        filterMistakes: '错题回顾 (去重)',
+        filterOverride: '人工通过',
+        filterSelfCheck: '自查打卡',
+        mistakesNote: '已按任务去重汇总近 90 天内未达标或存在错字的篇目',
+        recordEmpty: '当前筛选条件下暂无学习记录',
+        badgeOverride: '人工通过',
+        badgeSelfCheck: '自查打卡',
+        badgeMistake: '有错字',
+        badgePassed: '已达标',
+        // 我的（严格 4 组分区）
+        meTitle: '我的',
+        installBannerTitle: '安装 Vipaa 到桌面',
+        installBannerDesc: '像原生应用一样秒开，全屏背诵更专注',
+        installViewBtn: '查看方法',
+        installDismissBtn: '暂不',
+        meGroupAccount: '账号与工作台',
+        meSwitchAccountBtn: '切换账号',
+        meNoEmailBadge: '免邮箱子账号',
+        meUsernamePrefix: '用户名：',
+        meSwitchStudio: '切换至家长 / 创作工作台',
+        meSwitchStudioDesc: '创建任务组与生成 8 位订阅码',
+        meGroupLearning: '学习与督学',
+        meStudySettings: '学习设置',
+        meStudySettingsDesc: (n, r) => `每日 ${n} 新学 + ${r} 复习 · 模糊音容错`,
+        meSupervision: '督学绑定',
+        meSupervisionDesc: '6 位绑定码 · 创建孩子独立账号 · 只读记录',
+        meGroupSecurity: '安全与系统设置',
+        meQuickSwitchRow: '允许本机免密切换',
+        meQuickSwitchSub: '仅限家庭共用设备，开启需校验当前密码',
+        meChangePassword: '修改登录密码',
+        meBindEmail: '绑定邮箱',
+        meBindEmailSub: '绑定后可自主找回密码与解除最后一条督学绑定',
+        meChangeEmail: '安全换绑邮箱',
+        meLanguage: '系统语言',
+        meInstallRow: '安装到桌面',
+        meInstallStatus: '未安装',
+        meInstalledStatus: '已安装',
+        meCheckUpdate: '检查更新',
+        meClearOffline: '清理离线数据',
+        meClearOfflineSub: '保留当前登录账号与学习进度',
+        meLogout: '退出登录',
+        meDeleteAccount: '注销账号',
+        // 今日配额条
+        quotaLabel: '今日 AI 配额',
+        quotaVoice: (u, m) => `语音 ${u}/${m} 分钟`,
+        quotaPhoto: (u, m) => `拍图 ${u}/${m} 张`,
+        // 账号切换抽屉与密码校验
+        accountSwitchTitle: '切换本机账号',
+        accountSwitchDesc: '一人一账号独立隔离：待办、任务库、热力图与每日配额互不影响（本机最多保存 5 个账号）',
+        badgeQuickFree: '免密',
+        badgeNeedPwd: '需密码',
+        pwdModalTitle: '请输入登录密码',
+        pwdModalDesc: (name) => `切回「${name}」需要验证密码以保护家长/创作者权限`,
+        pwdEnableQuickDesc: '开启「允许本机免密切换」前，请先验证当前账号密码',
+        pwdPlaceholder: '请输入密码（演示密码：123456）',
+        pwdHint: '演示密码：123456',
+        pwdWrong: '密码错误，请输入演示密码 123456',
+        pwdConfirmBtn: '验证并继续',
+        // 督学绑定二级页
+        supMySupervisorsTitle: '我的督学人',
+        supMySupervisorsDesc: '督学人仅可只读查看你的学习热力图与打卡记录，无法修改你的进度',
+        supBindCodeTitle: '我的 6 位绑定码（24 小时一次性有效）',
+        supRefreshCode: '刷新绑定码',
+        supNoSupervisors: '暂未绑定任何督学人',
+        supBoundBadge: 'BOUND',
+        supUnbindBtn: '解除绑定',
+        supLastBindTip: '孩子补绑个人邮箱前不可解除最后一条绑定',
+        supMyStudentsTitle: '我督学的学生',
+        supEnterBindCodeBtn: '输入 6 位绑定码',
+        supCreateChildBtn: '为孩子创建独立账号（免邮箱）',
+        supViewRecordsBtn: '查看记录',
+        supResetPwdBtn: '协助重置密码',
+        supNoStudents: '暂未督学任何学生，可输入 6 位绑定码或为孩子创建独立账号',
+        supEnterCodeTitle: '输入 6 位绑定码',
+        supEnterCodeDesc: '输入学生端生成的 6 位绑定码，立即建立只读督学关系',
+        supEnterCodePlaceholder: '例如：839201',
+        supEnterCodeHint: '演示可用码：任意 6 位数字（如 839201）',
+        supEnterCodeInvalid: '请输入 6 位数字绑定码',
+        supCreateChildTitle: '为孩子创建独立账号（免邮箱）',
+        supCreateChildDesc: '创建后自动与当前账号建立督学绑定（BOUND），并加入本机快捷切换列表',
+        supChildNickname: '孩子昵称',
+        supChildNicknamePh: '例如：小乐',
+        supChildUsername: '登录用户名（4–24 位，不含 @）',
+        supChildUsernamePh: '例如：xiaole_06',
+        supChildPassword: '初始登录密码（至少 6 位）',
+        supChildPasswordPh: '例如：123456',
+        supChildGrade: '所在年级',
+        supCreateChildSubmit: '创建并自动绑定',
+        supChildErrNickname: '请填写孩子昵称',
+        supChildErrUsername: '用户名需为 4–24 位字母、数字或下划线，且不能包含 @',
+        supChildErrDup: '该用户名已存在，请换一个',
+        supChildErrPwd: '初始密码至少 6 位',
+        supResetPwdTitle: '协助重置孩子登录密码',
+        supResetPwdDesc: (name, uname) => `为「${name}」（@${uname}）设置新的登录密码`,
+        supResetPwdPh: '输入新密码（至少 6 位）',
+        supResetPwdSubmit: '确认重置',
+        // 二级子页标题
+        subPageReadonlyRecords: (name) => `${name}的学习记录（只读）`,
+        subPageChangePwdTitle: '修改登录密码',
+        subPageBindEmailTitle: '绑定个人邮箱',
+        subPageChangeEmailTitle: '安全换绑邮箱',
+        readonlyBanner: '只读督学视图：仅可查看该学生的热力图、连续打卡与历史记录，不可代操作或修改进度。',
+        // 帮助弹窗
+        helpTitle: '页面帮助',
+        helpBtnLabel: '页面帮助说明',
+        backBtnLabel: '返回上一页',
+        // 创作台
+        studioTitle: '创作台',
+        studioNewBtn: '新建任务组',
+        studioAll: '全部',
+        studioPublished: '已发布',
+        studioDraft: '草稿',
+        studioArchived: '已下架',
+        studioItems: (n) => `${n} 篇任务`,
+        studioPublish: '发布',
+        studioUnpublish: '下架',
+        studioManageItems: '题目管理',
+        // 分发
+        distributeTitle: '分发',
+        distributeDesc: '生成或管理 8 位订阅码，方便学生一键加入任务组',
+        distributeNewCode: '生成新订阅码',
+        distributeCopy: '复制',
+        distributeRevoke: '作废',
+        distributeRevoked: '已作废',
+        distributeActive: '生效中',
+        distributeUses: (u, m) => `已兑 ${u} / ${m} 次`,
+        distributeTypeSingle: '单人码',
+        distributeTypeClass: '班级码',
+        // 抽屉通用
+        close: '关闭',
+        confirm: '确认',
+        cancel: '取消',
+        save: '保存',
+        currentTag: '当前',
+        redeemTitle: '输入 8 位订阅码',
+        redeemDesc: '输入老师、家长或官方分享的 8 位订阅码，立即加入任务库',
+        redeemPlaceholder: '例如：VIP8K4M2',
+        redeemHint: '演示可用码：VIP8K4M2 或 CLS9T3Q7',
+        redeemSubmit: '确认兑换',
+        redeemInvalid: '请输入有效的 8 位字母数字订阅码',
+        recordDetailTitle: '打卡记录详情',
+        installGuideTitle: '安装到桌面方法',
+        studySettingsTitle: '学习设置',
+        supervisionTitle: '督学绑定',
+        createGroupTitle: '新建任务组',
+        tabForm: '表单新建',
+        tabImport: '文本导入',
+        studyPreviewTitle: '沉浸背诵预览',
+        toastSwitchedAccount: (name) => `已切换至账号「${name}」`,
+        toastAddedStarter: (title) => `已加入「${title}」，正在打开第 1 题`,
+        toastRedeemOk: '兑换成功，任务组已加入任务库',
+        toastCopied: (code) => `已复制订阅码 ${code}`,
+        toastRevoked: (code) => `订阅码 ${code} 已作废`,
+        toastGenerated: (code) => `已生成新订阅码 ${code}`,
+        toastClearedOffline: '已清理离线数据，当前账号与学习进度已保留',
+        toastUpdated: '当前已是最新版本 v1.2.4',
+        toastInstalledDismiss: '已隐藏 7 天，之后仍可在「我的」页找到入口',
+        toastLangChanged: '已切换界面语言',
+        toastPracticeMore: '已从待复习库中抽取 2 项加练任务',
+        toastPinned: '已设为置顶优先',
+        toastUnpinned: '已取消置顶',
+        toastRemovedGroup: '已从任务库移出',
+        toastQuickSwitchOn: '已开启本机免密切换',
+        toastQuickSwitchOff: '已关闭本机免密切换，切回本账号将需要密码',
+        toastChildCreated: (name) => `已创建独立账号「${name}」，自动绑定并加入本机快捷切换`,
+        toastBindSuccess: (name) => `已成功绑定学生「${name}」`,
+        toastResetPwdOk: (name) => `已为「${name}」重置登录密码`,
+        toastUnbound: '已解除督学绑定',
+        toastCodeRefreshed: '已刷新 6 位绑定码',
+        toastPwdSaved: '登录密码已更新',
+        toastEmailSaved: (email) => `邮箱已更新为 ${email}`
+      },
+      'en-US': {
+        protoBadge: 'Vipaa Prototype Console',
+        protoHint: 'Switch viewport, language, and preview states',
+        vpMobile: 'Phone 390',
+        vpTablet: 'Tablet 720',
+        stateNormal: 'Normal',
+        stateEmpty: 'Empty',
+        stateCleared: 'Cleared',
+        lightUnder: '< 3 min',
+        lightDone: 'Lit',
+        langToggle: '中文 / EN',
+        // Bottom Tabs
+        tabToday: 'Today',
+        tabLibrary: 'Library',
+        tabRecords: 'Records',
+        tabMe: 'Me',
+        tabStudio: 'Studio',
+        tabDistribute: 'Distribute',
+        tabBackStudy: 'Back to Study',
+        // Today
+        addCodeBtn: 'Code',
+        todayProgressLabel: 'Today progress',
+        effectiveMinLabel: 'Active time',
+        minUnit: 'min',
+        streakLabel: 'Streak',
+        daysUnit: 'days',
+        miniHeatmapTitle: 'Last 14 days',
+        miniHeatmapHint: 'View 100-day calendar',
+        underLightTip: (remain) => `Study ${remain} more min to light up today and keep your streak`,
+        litTip: 'Today is lit up and your streak continues',
+        ctaStartNext: 'Start next item',
+        ctaPracticeMore: 'Practice one more set',
+        ctaBrowseStarter: 'Browse starter packs',
+        // Quick Grid (single-line, no subtitle, no badge)
+        gridRedeem: 'Redeem Code',
+        gridPractice: 'Free Practice',
+        gridMistakes: 'Mistakes',
+        gridCalendar: 'Calendar',
+        // Todo
+        reviewSection: 'Due for review',
+        newSection: 'New today',
+        pinnedBadge: 'Pinned',
+        overflowNote: '3 overdue reviews were gently moved to tomorrow to keep a calm pace.',
+        dueBadge: 'Review',
+        newBadge: 'New',
+        startItem: 'Start',
+        clearedTitle: 'All done for today',
+        clearedDesc: 'Great focus. We will see you tomorrow, or practice one more set now.',
+        emptyTitle: 'Your library is empty',
+        emptyDesc: 'Enter an 8-character code shared by a teacher or parent, or start with an official pack below.',
+        starterTag: 'Starter Pack',
+        starterJoinBtn: 'Add & start now',
+        // Library
+        libraryTitle: 'Library',
+        allSubjects: 'All',
+        pinnedAction: 'Pin first',
+        unpinAction: 'Unpin',
+        removeGroup: 'Remove',
+        enterPractice: 'Practice',
+        itemsCount: (done, total) => `${done} / ${total} mastered`,
+        emptyLibraryDesc: 'No subscribed task groups yet. Redeem an 8-character code or add a starter pack.',
+        // Records
+        recordsTitle: 'Records',
+        heatmapTitle: 'Last 100 days heatmap',
+        heatmapLess: '<3m',
+        heatmapMore: '>15m',
+        legendTiers: ['<3m', '3–5m', '6–15m', '>15m'],
+        selectedDatePrefix: 'Date: ',
+        clearDateFilter: 'Clear date',
+        filterAll: 'All',
+        filterMistakes: 'Mistakes (unique)',
+        filterOverride: 'Manual pass',
+        filterSelfCheck: 'Self-check',
+        mistakesNote: 'Unique tasks from the past 90 days that need another try',
+        recordEmpty: 'No records match this filter',
+        badgeOverride: 'Manual pass',
+        badgeSelfCheck: 'Self-check',
+        badgeMistake: 'Mistakes',
+        badgePassed: 'Passed',
+        // Me (4 strict groups)
+        meTitle: 'Me',
+        installBannerTitle: 'Add Vipaa to Home Screen',
+        installBannerDesc: 'Open instantly in full screen for focused practice',
+        installViewBtn: 'How to',
+        installDismissBtn: 'Not now',
+        meGroupAccount: 'Account & Workspace',
+        meSwitchAccountBtn: 'Switch Account',
+        meNoEmailBadge: 'Email-free Child Account',
+        meUsernamePrefix: 'Username: ',
+        meSwitchStudio: 'Switch to Parent / Creator Studio',
+        meSwitchStudioDesc: 'Create task groups & 8-character codes',
+        meGroupLearning: 'Learning & Supervision',
+        meStudySettings: 'Study settings',
+        meStudySettingsDesc: (n, r) => `Daily ${n} new + ${r} review · Fuzzy tone`,
+        meSupervision: 'Supervision link',
+        meSupervisionDesc: '6-digit code · Create child account · Read-only records',
+        meGroupSecurity: 'Security & System',
+        meQuickSwitchRow: 'Allow quick switch on this device',
+        meQuickSwitchSub: 'For shared family devices; password required to enable',
+        meChangePassword: 'Change password',
+        meBindEmail: 'Bind email address',
+        meBindEmailSub: 'Enables self-service recovery and unlinking last supervisor',
+        meChangeEmail: 'Change email address',
+        meLanguage: 'Language',
+        meInstallRow: 'Add to Home Screen',
+        meInstallStatus: 'Not installed',
+        meInstalledStatus: 'Installed',
+        meCheckUpdate: 'Check for updates',
+        meClearOffline: 'Clear offline data',
+        meClearOfflineSub: 'Keeps current account and learning progress',
+        meLogout: 'Sign out',
+        meDeleteAccount: 'Delete account',
+        // Daily Quota
+        quotaLabel: 'Today AI Quota',
+        quotaVoice: (u, m) => `Voice ${u}/${m} min`,
+        quotaPhoto: (u, m) => `Photo ${u}/${m} imgs`,
+        // Account switcher & password modal
+        accountSwitchTitle: 'Switch Device Account',
+        accountSwitchDesc: 'One account per learner: todos, library, heatmap & daily quota stay 100% isolated (up to 5 saved accounts)',
+        badgeQuickFree: 'Instant',
+        badgeNeedPwd: 'Password',
+        pwdModalTitle: 'Enter Password',
+        pwdModalDesc: (name) => `Switching to "${name}" requires password verification to protect parent/creator access`,
+        pwdEnableQuickDesc: 'Verify your current password before enabling passwordless quick switch',
+        pwdPlaceholder: 'Enter password (demo: 123456)',
+        pwdHint: 'Demo password: 123456',
+        pwdWrong: 'Incorrect password. Please use demo password 123456',
+        pwdConfirmBtn: 'Verify & Continue',
+        // Supervision sub-page
+        supMySupervisorsTitle: 'My Supervisors',
+        supMySupervisorsDesc: 'Supervisors can only view your heatmap and records in read-only mode',
+        supBindCodeTitle: 'My 6-digit Bind Code (24h one-time)',
+        supRefreshCode: 'Refresh code',
+        supNoSupervisors: 'No supervisors linked yet',
+        supBoundBadge: 'BOUND',
+        supUnbindBtn: 'Unlink',
+        supLastBindTip: 'Cannot unlink the last supervisor before the child binds a personal email',
+        supMyStudentsTitle: 'Students I Supervise',
+        supEnterBindCodeBtn: 'Enter 6-digit Code',
+        supCreateChildBtn: 'Create Child Account (No Email)',
+        supViewRecordsBtn: 'View Records',
+        supResetPwdBtn: 'Reset Password',
+        supNoStudents: 'No supervised students yet. Enter a 6-digit code or create an email-free child account.',
+        supEnterCodeTitle: 'Enter 6-digit Bind Code',
+        supEnterCodeDesc: 'Enter the 6-digit code generated by a student to establish a read-only supervision link',
+        supEnterCodePlaceholder: 'e.g. 839201',
+        supEnterCodeHint: 'Demo: any 6 digits (e.g. 839201)',
+        supEnterCodeInvalid: 'Please enter a valid 6-digit code',
+        supCreateChildTitle: 'Create Child Account (No Email)',
+        supCreateChildDesc: 'Automatically links as BOUND to your account and adds to this device quick-switch list',
+        supChildNickname: 'Child nickname',
+        supChildNicknamePh: 'e.g. Leo',
+        supChildUsername: 'Username (4–24 chars, no @)',
+        supChildUsernamePh: 'e.g. xiaole_06',
+        supChildPassword: 'Initial password (min 6 chars)',
+        supChildPasswordPh: 'e.g. 123456',
+        supChildGrade: 'Grade',
+        supCreateChildSubmit: 'Create & Bind',
+        supChildErrNickname: 'Please enter a nickname',
+        supChildErrUsername: 'Username must be 4–24 letters, numbers, or underscores without @',
+        supChildErrDup: 'Username already exists',
+        supChildErrPwd: 'Initial password must be at least 6 characters',
+        supResetPwdTitle: 'Help Reset Child Password',
+        supResetPwdDesc: (name, uname) => `Set a new password for "${name}" (@${uname})`,
+        supResetPwdPh: 'New password (min 6 chars)',
+        supResetPwdSubmit: 'Confirm Reset',
+        // Sub-page titles
+        subPageReadonlyRecords: (name) => `${name}'s Records (Read-only)`,
+        subPageChangePwdTitle: 'Change Password',
+        subPageBindEmailTitle: 'Bind Personal Email',
+        subPageChangeEmailTitle: 'Change Email Address',
+        readonlyBanner: 'Read-only supervision view: inspect heatmap, streak, and check-in history without modifying progress.',
+        // Help dialog
+        helpTitle: 'Page Help',
+        helpBtnLabel: 'Page help guide',
+        backBtnLabel: 'Go back',
+        // Studio
+        studioTitle: 'Studio',
+        studioNewBtn: 'New group',
+        studioAll: 'All',
+        studioPublished: 'Published',
+        studioDraft: 'Draft',
+        studioArchived: 'Archived',
+        studioItems: (n) => `${n} items`,
+        studioPublish: 'Publish',
+        studioUnpublish: 'Unpublish',
+        studioManageItems: 'Items',
+        // Distribute
+        distributeTitle: 'Distribute',
+        distributeDesc: 'Generate and manage 8-character codes for students',
+        distributeNewCode: 'New code',
+        distributeCopy: 'Copy',
+        distributeRevoke: 'Revoke',
+        distributeRevoked: 'Revoked',
+        distributeActive: 'Active',
+        distributeUses: (u, m) => `${u} / ${m} used`,
+        distributeTypeSingle: 'Single',
+        distributeTypeClass: 'Class',
+        // Drawers
+        close: 'Close',
+        confirm: 'Confirm',
+        cancel: 'Cancel',
+        save: 'Save',
+        currentTag: 'Active',
+        redeemTitle: 'Enter 8-character code',
+        redeemDesc: 'Enter the code from a teacher, parent, or official pack to add it',
+        redeemPlaceholder: 'e.g. VIP8K4M2',
+        redeemHint: 'Demo codes: VIP8K4M2 or CLS9T3Q7',
+        redeemSubmit: 'Redeem',
+        redeemInvalid: 'Please enter a valid 8-character code',
+        recordDetailTitle: 'Check-in details',
+        installGuideTitle: 'Add to Home Screen',
+        studySettingsTitle: 'Study settings',
+        supervisionTitle: 'Supervision link',
+        createGroupTitle: 'New task group',
+        tabForm: 'Form',
+        tabImport: 'Text import',
+        studyPreviewTitle: 'Study preview',
+        toastSwitchedAccount: (name) => `Switched to account "${name}"`,
+        toastAddedStarter: (title) => `Added "${title}" — opening item 1`,
+        toastRedeemOk: 'Code redeemed and added to your Library',
+        toastCopied: (code) => `Copied code ${code}`,
+        toastRevoked: (code) => `Code ${code} revoked`,
+        toastGenerated: (code) => `Created new code ${code}`,
+        toastClearedOffline: 'Offline data cleared. Current account and progress kept.',
+        toastUpdated: 'You are on the latest version v1.2.4',
+        toastInstalledDismiss: 'Hidden for 7 days. Still available in Me.',
+        toastLangChanged: 'Language updated',
+        toastPracticeMore: 'Added 2 extra review items',
+        toastPinned: 'Pinned to top',
+        toastUnpinned: 'Unpinned',
+        toastRemovedGroup: 'Removed from Library',
+        toastQuickSwitchOn: 'Passwordless quick switch enabled on this device',
+        toastQuickSwitchOff: 'Passwordless quick switch disabled; password required to switch back',
+        toastChildCreated: (name) => `Created account "${name}", linked as BOUND, and added to quick switch`,
+        toastBindSuccess: (name) => `Linked student "${name}" successfully`,
+        toastResetPwdOk: (name) => `Password reset for "${name}"`,
+        toastUnbound: 'Supervision link removed',
+        toastCodeRefreshed: '6-digit bind code refreshed',
+        toastPwdSaved: 'Password updated',
+        toastEmailSaved: (email) => `Email updated to ${email}`
+      }
+    };
+
+    // ---------- 生成近 100 天热力图模拟数据 ----------
+    function buildHeatmapData(seedOffset) {
+      const days = [];
+      const today = new Date();
+      for (let i = 99; i >= 0; i--) {
+        const d = new Date(today);
+        d.setDate(today.getDate() - i);
+        const dateStr = d.toISOString().slice(0, 10);
+        const hash = ((i + 3) * 37 + seedOffset * 19) % 17;
+        let minutes = 0;
+        if (i === 0) {
+          minutes = 2; // 由演示工具栏 lightingState 动态覆盖
+        } else if (hash <= 3) {
+          minutes = 0;
+        } else if (hash <= 5) {
+          minutes = 2;
+        } else if (hash <= 9) {
+          minutes = 4;
+        } else if (hash <= 13) {
+          minutes = 11;
+        } else {
+          minutes = 19;
+        }
+        days.push({ date: dateStr, minutes });
+      }
+      return days;
+    }
+
+    // ---------- 真实 Mock 数据：2 个孩子档案完全隔离 ----------
+    const MOCK_STARTER_PACKS = [
+      {
+        id: 'starter-poems',
+        subject: { 'zh-CN': '语文', 'en-US': 'Chinese' },
+        title: { 'zh-CN': '初中必背古诗文精选', 'en-US': 'Essential Classical Poems' },
+        desc: { 'zh-CN': '涵盖七至九年级高频篇目，带逐字朗读与声调对齐', 'en-US': 'Core middle-school poems with audio & careful checks' },
+        totalItems: 12,
+        level: { 'zh-CN': '10–15 岁', 'en-US': 'Ages 10–15' }
+      },
+      {
+        id: 'starter-english',
+        subject: { 'zh-CN': '英语', 'en-US': 'English' },
+        title: { 'zh-CN': '经典英文短文精读', 'en-US': 'Classic English Short Reads' },
+        desc: { 'zh-CN': '地道短篇与核心句型，适合每日 5 分钟跟读背诵', 'en-US': 'Concise passages ideal for 5-minute daily reading' },
+        totalItems: 10,
+        level: { 'zh-CN': '10–16 岁', 'en-US': 'Ages 10–16' }
+      }
+    ];
+
+    const PAGE_HELP = {
+      today: {
+        'zh-CN': '「今日」汇总当前账号的待复习与今日新学队列（默认 2 新学 + 5 复习），每日有效学习满 3 分钟即点亮热力图并延续连续打卡。点击「输入订阅码」可随时加入新任务组。',
+        'en-US': 'Today shows your active account queue (default 2 new + 5 review). Study 3+ active minutes daily to light up the heatmap and keep your streak.'
+      },
+      library: {
+        'zh-CN': '「任务库」管理当前账号已订阅的全部任务组，支持将重点组「优先置顶」、单篇自由练习或移出书架（移出保留历史打卡记录）。',
+        'en-US': 'Library lists your subscribed task groups. Pin priority groups, start free practice, or remove a group while keeping past history.'
+      },
+      records: {
+        'zh-CN': '「记录」展示近 100 天学习热力图与历史打卡明细。点击热力图任意日期或状态胶囊可快速筛选；「错题回顾」按任务自动去重展示近 90 天最近 1 条错题。',
+        'en-US': 'Records displays your 100-day heatmap and check-in log. Filter by date or status; Mistakes shows the latest 1 error per task from the past 90 days.'
+      },
+      me: {
+        'zh-CN': 'Vipaa 采用「一人一账号」独立隔离模型。家庭共用平板时可在顶部「切换账号」秒切孩子账号，切回家长/创作者账号默认需验证密码保护。',
+        'en-US': 'Vipaa uses one account per learner. On shared tablets, use Switch Account; returning to parent/creator accounts requires a password by default.'
+      },
+      studio: {
+        'zh-CN': '「创作台」用于创建、热更新与发布任务组，支持表单逐题添加或 JSON/YAML 粘贴导入；修改错别字默认保留学生既有复习进度。',
+        'en-US': 'Studio lets you create, hot-update, and publish task groups via form or text import while preserving student progress.'
+      },
+      distribute: {
+        'zh-CN': '「分发」用于生成、复制或作废 8 位单人/班级订阅码（仅复制纯 8 位码），方便学生一键加入任务库。',
+        'en-US': 'Distribute generates, copies, or revokes 8-character single or class codes for students to redeem.'
+      },
+      supervision: {
+        'zh-CN': '家长可通过「输入 6 位绑定码」或「为孩子创建独立账号（免邮箱）」建立督学关系；一期点击学生即可只读查看其热力图与打卡记录。',
+        'en-US': 'Parents can link via a 6-digit code or create an email-free child account. Tap any linked student to view read-only records.'
+      },
+      'study-settings': {
+        'zh-CN': '学习设置按当前登录账号独立生效，可自定义每日新学/复习负荷上限与古诗文模糊音容错开关。',
+        'en-US': 'Study settings apply independently to the active account, including daily new/review limits and fuzzy tone tolerance.'
+      },
+      'readonly-records': {
+        'zh-CN': '当前为督学只读视图，可查看该学生近 100 天热力图、打卡明细及留存期内的原声/原图，不可代为修改进度。',
+        'en-US': 'Read-only supervision view of this student’s heatmap, check-ins, and media evidence.'
+      },
+      security: {
+        'zh-CN': '账号安全操作实时校验身份；未绑定邮箱的孩子子账号补绑个人邮箱后即可升级为完整独立账号并支持自助找回密码。',
+        'en-US': 'Security actions verify your identity. Binding an email upgrades a child account for self-service password recovery.'
+      }
+    };
+
+    // ---------- 真实 Mock 数据：一人一账号（最多保存 5 个本机快捷账号） ----------
+    const INITIAL_ACCOUNTS = [
+      {
+        id: 'acc-xiaoyu',
+        name: { 'zh-CN': '小宇', 'en-US': 'Xiaoyu' },
+        grade: { 'zh-CN': '七年级', 'en-US': 'Grade 7' },
+        initials: '宇',
+        avatarBg: 'bg-indigo-100 text-indigo-700',
+        role: 'child',
+        username: 'xiaoyu_07',
+        email: '',
+        allowQuickSwitch: true,
+        streak: 12,
+        completedToday: 3,
+        targetToday: 7,
+        underMinutes: 2,
+        doneMinutes: 11,
+        voiceUsedMin: 2,
+        voiceMaxMin: 5,
+        photoUsed: 4,
+        photoMax: 12,
+        timezone: 'Asia/Shanghai',
+        dailyNew: 2,
+        dailyReview: 5,
+        fuzzyTone: true,
+        myBindCode: '682419',
+        supervisors: [
+          { id: 'acc-linmom', name: { 'zh-CN': '林妈妈', 'en-US': 'Mom Lin' }, since: '2026-10-01', isCreatorParent: true }
+        ],
+        students: [],
+        heatmap: buildHeatmapData(2),
+        groups: [
+          {
+            id: 'grp-1',
+            subject: { 'zh-CN': '语文', 'en-US': 'Chinese' },
+            title: { 'zh-CN': '七年级上册古诗文必背', 'en-US': 'Grade 7 Classical Poems' },
+            done: 8,
+            total: 12,
+            pinned: true
+          },
+          {
+            id: 'grp-2',
+            subject: { 'zh-CN': '英语', 'en-US': 'English' },
+            title: { 'zh-CN': '经典英文短文精读', 'en-US': 'Classic English Short Reads' },
+            done: 5,
+            total: 10,
+            pinned: false
+          },
+          {
+            id: 'grp-3',
+            subject: { 'zh-CN': '历史', 'en-US': 'History' },
+            title: { 'zh-CN': '中国古代史重要节点', 'en-US': 'Ancient History Milestones' },
+            done: 4,
+            total: 8,
+            pinned: false
+          }
+        ],
+        todos: [
+          { id: 't1', kind: 'review', pinned: true, subject: { 'zh-CN': '语文', 'en-US': 'Chinese' }, group: { 'zh-CN': '七年级上册古诗文必背', 'en-US': 'Grade 7 Classical Poems' }, title: { 'zh-CN': '《次北固山下》', 'en-US': 'Passing Beneath Beigu Mountain' }, snippet: { 'zh-CN': '客路青山外，行舟绿水前……', 'en-US': 'Line 1–8 · Voice recitation' }, stage: { 'zh-CN': '第 3 轮复习', 'en-US': 'Round 3 review' } },
+          { id: 't2', kind: 'review', pinned: true, subject: { 'zh-CN': '语文', 'en-US': 'Chinese' }, group: { 'zh-CN': '七年级上册古诗文必背', 'en-US': 'Grade 7 Classical Poems' }, title: { 'zh-CN': '《观沧海》', 'en-US': 'Viewing the Vast Sea' }, snippet: { 'zh-CN': '东临碣石，以观沧海……', 'en-US': 'Full poem · Check tone marks' }, stage: { 'zh-CN': '第 2 轮复习', 'en-US': 'Round 2 review' } },
+          { id: 't3', kind: 'review', pinned: false, subject: { 'zh-CN': '英语', 'en-US': 'English' }, group: { 'zh-CN': '经典英文短文精读', 'en-US': 'Classic English Short Reads' }, title: { 'zh-CN': 'The Road Not Taken (Stanza 1)', 'en-US': 'The Road Not Taken (Stanza 1)' }, snippet: { 'zh-CN': 'Two roads diverged in a yellow wood...', 'en-US': 'Two roads diverged in a yellow wood...' }, stage: { 'zh-CN': '第 2 轮复习', 'en-US': 'Round 2 review' } },
+          { id: 't4', kind: 'new', pinned: true, subject: { 'zh-CN': '语文', 'en-US': 'Chinese' }, group: { 'zh-CN': '七年级上册古诗文必背', 'en-US': 'Grade 7 Classical Poems' }, title: { 'zh-CN': '《天净沙·秋思》', 'en-US': 'Autumn Thoughts' }, snippet: { 'zh-CN': '枯藤老树昏鸦，小桥流水人家……', 'en-US': 'New poem · ~3 min' }, stage: { 'zh-CN': '今日新学', 'en-US': 'New today' } },
+          { id: 't5', kind: 'new', pinned: false, subject: { 'zh-CN': '历史', 'en-US': 'History' }, group: { 'zh-CN': '中国古代史重要节点', 'en-US': 'Ancient History Milestones' }, title: { 'zh-CN': '百家争鸣核心代表', 'en-US': 'Hundred Schools of Thought' }, snippet: { 'zh-CN': '儒、道、法、墨代表人物与主张', 'en-US': 'Key figures and ideas' }, stage: { 'zh-CN': '今日新学', 'en-US': 'New today' } }
+        ],
+        records: [
+          { id: 'r1', taskId: 't1', dateOffset: 0, time: '18:42', subject: { 'zh-CN': '语文', 'en-US': 'Chinese' }, title: { 'zh-CN': '《闻王昌龄左迁龙标遥有此寄》', 'en-US': 'Sent to Wang Changling' }, mode: 'voice', status: 'passed', durationMin: 2, scoreText: '96%', note: { 'zh-CN': '咬字清晰，停顿自然', 'en-US': 'Clear pacing and accurate lines' } },
+          { id: 'r2', taskId: 't2', dateOffset: 1, time: '20:15', subject: { 'zh-CN': '语文', 'en-US': 'Chinese' }, title: { 'zh-CN': '《观沧海》', 'en-US': 'Viewing the Vast Sea' }, mode: 'voice', status: 'mistake', durationMin: 4, scoreText: '82%', note: { 'zh-CN': '错字提醒：“竦峙”读音需巩固', 'en-US': 'Check pronunciation on line 3' } },
+          { id: 'r3', taskId: 't2', dateOffset: 3, time: '19:08', subject: { 'zh-CN': '语文', 'en-US': 'Chinese' }, title: { 'zh-CN': '《观沧海》', 'en-US': 'Viewing the Vast Sea' }, mode: 'voice', status: 'mistake', durationMin: 3, scoreText: '78%', note: { 'zh-CN': '漏句提醒：“秋风萧瑟，洪波涌起”', 'en-US': 'Skipped one line in the middle' } },
+          { id: 'r4', taskId: 't3', dateOffset: 2, time: '17:55', subject: { 'zh-CN': '英语', 'en-US': 'English' }, title: { 'zh-CN': 'The Road Not Taken (Stanza 1)', 'en-US': 'The Road Not Taken (Stanza 1)' }, mode: 'voice', status: 'override', durationMin: 5, scoreText: '88% → 人工通过', note: { 'zh-CN': '家长核对原声无误，已手动标记已掌握', 'en-US': 'Verified by parent from original audio' } },
+          { id: 'r5', taskId: 't5', dateOffset: 4, time: '21:02', subject: { 'zh-CN': '历史', 'en-US': 'History' }, title: { 'zh-CN': '商鞅变法主要措施', 'en-US': 'Shang Yang Reforms' }, mode: 'self', status: 'self', durationMin: 6, scoreText: '自查通过', note: { 'zh-CN': '对照笔记自查完成', 'en-US': 'Completed with self-check notes' } },
+          { id: 'r6', taskId: 't6', dateOffset: 6, time: '19:30', subject: { 'zh-CN': '语文', 'en-US': 'Chinese' }, title: { 'zh-CN': '《诫子书》节选', 'en-US': 'Advice to My Son (Excerpt)' }, mode: 'voice', status: 'mistake', durationMin: 5, scoreText: '80%', note: { 'zh-CN': '错字提醒：“淫慢则不能励精”', 'en-US': 'Needs review on final clause' } }
+        ]
+      },
+      {
+        id: 'acc-xiaohan',
+        name: { 'zh-CN': '小涵', 'en-US': 'Xiaohan' },
+        grade: { 'zh-CN': '五年级', 'en-US': 'Grade 5' },
+        initials: '涵',
+        avatarBg: 'bg-emerald-100 text-emerald-700',
+        role: 'child',
+        username: 'xiaohan_05',
+        email: '',
+        allowQuickSwitch: true,
+        streak: 5,
+        completedToday: 2,
+        targetToday: 5,
+        underMinutes: 1,
+        doneMinutes: 7,
+        voiceUsedMin: 1,
+        voiceMaxMin: 5,
+        photoUsed: 2,
+        photoMax: 12,
+        timezone: 'Asia/Shanghai',
+        dailyNew: 2,
+        dailyReview: 3,
+        fuzzyTone: true,
+        myBindCode: '519043',
+        supervisors: [
+          { id: 'acc-linmom', name: { 'zh-CN': '林妈妈', 'en-US': 'Mom Lin' }, since: '2026-10-01', isCreatorParent: true }
+        ],
+        students: [],
+        heatmap: buildHeatmapData(7),
+        groups: [
+          {
+            id: 'grp-sq-1',
+            subject: { 'zh-CN': '语文', 'en-US': 'Chinese' },
+            title: { 'zh-CN': '五年级必背古诗 16 首', 'en-US': 'Grade 5 Classic Poems' },
+            done: 6,
+            total: 16,
+            pinned: true
+          },
+          {
+            id: 'grp-sq-2',
+            subject: { 'zh-CN': '英语', 'en-US': 'English' },
+            title: { 'zh-CN': '小学高频口语短句', 'en-US': 'Everyday English Sentences' },
+            done: 9,
+            total: 12,
+            pinned: false
+          }
+        ],
+        todos: [
+          { id: 'sq-t1', kind: 'review', pinned: true, subject: { 'zh-CN': '语文', 'en-US': 'Chinese' }, group: { 'zh-CN': '五年级必背古诗 16 首', 'en-US': 'Grade 5 Classic Poems' }, title: { 'zh-CN': '《暮江吟》', 'en-US': 'Evening Song by the River' }, snippet: { 'zh-CN': '一道残阳铺水中，半江瑟瑟半江红……', 'en-US': 'Four lines · Voice check' }, stage: { 'zh-CN': '第 2 轮复习', 'en-US': 'Round 2 review' } },
+          { id: 'sq-t2', kind: 'new', pinned: true, subject: { 'zh-CN': '语文', 'en-US': 'Chinese' }, group: { 'zh-CN': '五年级必背古诗 16 首', 'en-US': 'Grade 5 Classic Poems' }, title: { 'zh-CN': '《题西林壁》', 'en-US': 'Written on the Wall of Xilin' }, snippet: { 'zh-CN': '横看成岭侧成峰，远近高低各不同……', 'en-US': 'New poem · ~2 min' }, stage: { 'zh-CN': '今日新学', 'en-US': 'New today' } },
+          { id: 'sq-t3', kind: 'new', pinned: false, subject: { 'zh-CN': '英语', 'en-US': 'English' }, group: { 'zh-CN': '小学高频口语短句', 'en-US': 'Everyday English Sentences' }, title: { 'zh-CN': 'At the Library (Set 4)', 'en-US': 'At the Library (Set 4)' }, snippet: { 'zh-CN': 'Could you help me find this book?', 'en-US': 'Could you help me find this book?' }, stage: { 'zh-CN': '今日新学', 'en-US': 'New today' } }
+        ],
+        records: [
+          { id: 'sq-r1', taskId: 'sq-t1', dateOffset: 0, time: '16:20', subject: { 'zh-CN': '语文', 'en-US': 'Chinese' }, title: { 'zh-CN': '《鹿柴》', 'en-US': 'Deer Park' }, mode: 'voice', status: 'passed', durationMin: 3, scoreText: '95%', note: { 'zh-CN': '声调准确', 'en-US': 'Accurate tones and rhythm' } },
+          { id: 'sq-r2', taskId: 'sq-t2', dateOffset: 1, time: '17:10', subject: { 'zh-CN': '英语', 'en-US': 'English' }, title: { 'zh-CN': 'Asking Directions (Set 2)', 'en-US': 'Asking Directions (Set 2)' }, mode: 'self', status: 'self', durationMin: 4, scoreText: '自查通过', note: { 'zh-CN': '跟读两遍后完成', 'en-US': 'Completed after two read-alouds' } },
+          { id: 'sq-r3', taskId: 'sq-t3', dateOffset: 2, time: '18:05', subject: { 'zh-CN': '语文', 'en-US': 'Chinese' }, title: { 'zh-CN': '《望庐山瀑布》', 'en-US': 'Waterfall on Mount Lu' }, mode: 'voice', status: 'mistake', durationMin: 3, scoreText: '84%', note: { 'zh-CN': '错字提醒：“遥看瀑布挂前川”', 'en-US': 'Missed one word in line 2' } }
+        ]
+      },
+      {
+        id: 'acc-linmom',
+        name: { 'zh-CN': '林妈妈', 'en-US': 'Mom Lin' },
+        grade: { 'zh-CN': '家长 / 创作者', 'en-US': 'Parent / Creator' },
+        initials: '林',
+        avatarBg: 'bg-amber-100 text-amber-800',
+        role: 'parent',
+        username: '',
+        email: 'lin***@example.com',
+        allowQuickSwitch: false,
+        streak: 4,
+        completedToday: 1,
+        targetToday: 3,
+        underMinutes: 2,
+        doneMinutes: 6,
+        voiceUsedMin: 0,
+        voiceMaxMin: 5,
+        photoUsed: 0,
+        photoMax: 12,
+        timezone: 'Asia/Shanghai',
+        dailyNew: 2,
+        dailyReview: 5,
+        fuzzyTone: false,
+        myBindCode: '904271',
+        supervisors: [],
+        students: [
+          { accountId: 'acc-xiaoyu', since: '2026-10-01', isCreatorParent: true },
+          { accountId: 'acc-xiaohan', since: '2026-10-01', isCreatorParent: true }
+        ],
+        heatmap: buildHeatmapData(11),
+        groups: [
+          {
+            id: 'grp-lm-1',
+            subject: { 'zh-CN': '英语', 'en-US': 'English' },
+            title: { 'zh-CN': '日常商务英语短句', 'en-US': 'Daily Business English' },
+            done: 3,
+            total: 10,
+            pinned: false
+          }
+        ],
+        todos: [
+          { id: 'lm-t1', kind: 'new', pinned: false, subject: { 'zh-CN': '英语', 'en-US': 'English' }, group: { 'zh-CN': '日常商务英语短句', 'en-US': 'Daily Business English' }, title: { 'zh-CN': 'Weekly Sync Phrases', 'en-US': 'Weekly Sync Phrases' }, snippet: { 'zh-CN': 'Let us align on the key milestones...', 'en-US': 'Let us align on the key milestones...' }, stage: { 'zh-CN': '今日新学', 'en-US': 'New today' } }
+        ],
+        records: [
+          { id: 'lm-r1', taskId: 'lm-t1', dateOffset: 0, time: '08:15', subject: { 'zh-CN': '英语', 'en-US': 'English' }, title: { 'zh-CN': 'Opening Remarks', 'en-US': 'Opening Remarks' }, mode: 'voice', status: 'passed', durationMin: 4, scoreText: '94%', note: { 'zh-CN': '流利自然', 'en-US': 'Fluent and natural' } }
+        ]
+      }
+    ];
+
+    const INITIAL_STUDIO_GROUPS = [
+      { id: 'st-1', status: 'published', subject: { 'zh-CN': '语文', 'en-US': 'Chinese' }, title: { 'zh-CN': '七年级上册古诗文必背', 'en-US': 'Grade 7 Classical Poems' }, items: 12, updatedAt: '2026-12-18' },
+      { id: 'st-2', status: 'published', subject: { 'zh-CN': '英语', 'en-US': 'English' }, title: { 'zh-CN': '经典英文短文精读', 'en-US': 'Classic English Short Reads' }, items: 10, updatedAt: '2026-12-15' },
+      { id: 'st-3', status: 'draft', subject: { 'zh-CN': '历史', 'en-US': 'History' }, title: { 'zh-CN': '期末冲刺时间轴速记', 'en-US': 'Final Exam Timeline Cards' }, items: 6, updatedAt: '2026-12-20' },
+      { id: 'st-4', status: 'archived', subject: { 'zh-CN': '语文', 'en-US': 'Chinese' }, title: { 'zh-CN': '暑期古诗文预热组', 'en-US': 'Summer Preview Poems' }, items: 8, updatedAt: '2026-09-01' }
+    ];
+
+    const INITIAL_DIST_CODES = [
+      { id: 'dc-1', code: 'VIP8K4M2', groupTitle: { 'zh-CN': '七年级上册古诗文必背', 'en-US': 'Grade 7 Classical Poems' }, type: 'class', used: 18, max: 45, status: 'active', expires: '2027-03-31' },
+      { id: 'dc-2', code: 'CLS9T3Q7', groupTitle: { 'zh-CN': '经典英文短文精读', 'en-US': 'Classic English Short Reads' }, type: 'single', used: 1, max: 1, status: 'active', expires: '2027-01-31' },
+      { id: 'dc-3', code: 'OLD4H2P9', groupTitle: { 'zh-CN': '七年级上册古诗文必背', 'en-US': 'Grade 7 Classical Poems' }, type: 'class', used: 32, max: 40, status: 'revoked', expires: '2026-12-01' }
+    ];
+
+    // ---------- 应用状态 ----------
+    const state = {
+      lang: 'zh-CN',
+      viewport: 'mobile',        // 'mobile' | 'tablet'
+      todayDemoState: 'normal',  // 'normal' | 'empty' | 'cleared'
+      lightingState: 'under',    // 'under' | 'done'
+      workspace: 'student',      // 'student' | 'studio'
+      studentTab: 'today',       // 'today' | 'library' | 'records' | 'me'
+      studioTab: 'studio',       // 'studio' | 'distribute'
+      subPage: null,             // null | { type: 'supervision' | 'study-settings' | 'readonly-records' | 'change-pwd' | 'bind-email' | 'change-email', studentId?: string }
+      activeAccountId: 'acc-xiaoyu',
+      librarySubject: 'ALL',
+      recordsFilter: 'all',      // 'all' | 'mistakes' | 'override' | 'self'
+      selectedDate: null,
+      studioFilter: 'all',
+      installDismissed: false,
+      installDone: false,
+      accounts: JSON.parse(JSON.stringify(INITIAL_ACCOUNTS)),
+      studioGroups: JSON.parse(JSON.stringify(INITIAL_STUDIO_GROUPS)),
+      distCodes: JSON.parse(JSON.stringify(INITIAL_DIST_CODES)),
+      drawerOpenerEl: null
+    };
+
+    function t(key) {
+      return I18N[state.lang][key];
+    }
+    function tx(obj) {
+      if (!obj) return '';
+      if (typeof obj === 'string') return obj;
+      return obj[state.lang] || obj['zh-CN'] || '';
+    }
+    function getActiveAccount() {
+      return state.accounts.find(a => a.id === state.activeAccountId) || state.accounts[0];
+    }
+    function getActiveProfile() {
+      return getActiveAccount();
+    }
+    function getAccountById(id) {
+      return state.accounts.find(a => a.id === id);
+    }
+    function dateByOffset(offsetDays) {
+      const d = new Date();
+      d.setDate(d.getDate() - offsetDays);
+      return d.toISOString().slice(0, 10);
+    }
+    function getHeatmapCellClass(min) {
+      if (min <= 0) return 'bg-slate-100 border border-slate-200/70';
+      if (min < 3) return 'bg-slate-200';
+      if (min <= 5) return 'bg-emerald-200';
+      if (min <= 15) return 'bg-emerald-400';
+      return 'bg-emerald-600';
+    }
+    function getTodayMinutes(profile) {
+      return state.lightingState === 'done' ? profile.doneMinutes : profile.underMinutes;
+    }
+    function getSyncedHeatmap(profile) {
+      const mins = getTodayMinutes(profile);
+      return profile.heatmap.map((cell, idx) =>
+        idx === profile.heatmap.length - 1 ? { ...cell, minutes: mins } : cell
+      );
+    }
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showToast(message) {
+      const root = document.getElementById('toast-root');
+      if (!root) return;
+      const el = document.createElement('div');
+      el.className = 'pointer-events-auto rounded-xl bg-slate-900/95 px-3.5 py-2.5 text-xs font-medium text-white shadow-float transition-opacity duration-200';
+      el.textContent = message;
+      root.appendChild(el);
+      setTimeout(() => {
+        el.classList.add('opacity-0');
+        setTimeout(() => el.remove(), 220);
+      }, 2200);
+    }
+
+    function openDrawer(title, bodyHtml, openerEl) {
+      state.drawerOpenerEl = openerEl || document.activeElement;
+      const root = document.getElementById('drawer-root');
+      root.classList.remove('hidden');
+      root.setAttribute('aria-hidden', 'false');
+      root.innerHTML = `
+        <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-[1px]" data-close-drawer="1"></div>
+        <div id="drawer-panel" class="absolute inset-x-0 bottom-0 mx-auto ${state.viewport === 'mobile' ? 'max-w-[390px]' : 'max-w-[720px]'} rounded-t-3xl bg-white shadow-float border-t border-slate-200 flex flex-col max-h-[82vh] pb-[env(safe-area-inset-bottom)]" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}">
+          <div class="flex items-center justify-between px-5 pt-4 pb-3 border-b border-slate-100 shrink-0">
+            <h2 class="text-base font-semibold text-slate-900">${escapeHtml(title)}</h2>
+            <button type="button" data-close-drawer="1" aria-label="${escapeHtml(t('close'))}" class="inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 transition-colors">
+              ${ICONS.x}
+            </button>
+          </div>
+          <div class="overflow-y-auto overscroll-contain px-5 py-4 space-y-4">${bodyHtml}</div>
+        </div>
+      `;
+    }
+
+    function closeDrawer() {
+      const root = document.getElementById('drawer-root');
+      if (!root || root.classList.contains('hidden')) return;
+      root.classList.add('hidden');
+      root.setAttribute('aria-hidden', 'true');
+      root.innerHTML = '';
+      if (state.drawerOpenerEl && typeof state.drawerOpenerEl.focus === 'function') {
+        state.drawerOpenerEl.focus();
+      }
+      state.drawerOpenerEl = null;
+    }
+
+    function updateProtoToolbar() {
+      const badge = document.getElementById('proto-badge-label');
+      const hint = document.getElementById('proto-hint-label');
+      const langText = document.getElementById('proto-lang-text');
+      if (badge) badge.textContent = t('protoBadge');
+      if (hint) hint.textContent = t('protoHint');
+      if (langText) langText.textContent = t('langToggle');
+
+      const mapBtn = [
+        ['btn-vp-mobile', t('vpMobile'), state.viewport === 'mobile'],
+        ['btn-vp-tablet', t('vpTablet'), state.viewport === 'tablet'],
+        ['btn-state-normal', t('stateNormal'), state.todayDemoState === 'normal'],
+        ['btn-state-empty', t('stateEmpty'), state.todayDemoState === 'empty'],
+        ['btn-state-cleared', t('stateCleared'), state.todayDemoState === 'cleared'],
+        ['btn-light-under', t('lightUnder'), state.lightingState === 'under'],
+        ['btn-light-done', t('lightDone'), state.lightingState === 'done']
+      ];
+      mapBtn.forEach(([id, label, active]) => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        btn.textContent = label;
+        btn.className = active
+          ? 'px-2 py-1 rounded-md font-medium bg-indigo-600 text-white transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-indigo-400'
+          : 'px-2 py-1 rounded-md font-medium text-slate-300 hover:text-white transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-indigo-400';
+      });
+
+      const frame = document.getElementById('app-frame');
+      if (frame) {
+        frame.classList.toggle('max-w-[390px]', state.viewport === 'mobile');
+        frame.classList.toggle('max-w-[720px]', state.viewport === 'tablet');
+      }
+      const drawerPanel = document.getElementById('drawer-panel');
+      if (drawerPanel) {
+        drawerPanel.classList.toggle('max-w-[390px]', state.viewport === 'mobile');
+        drawerPanel.classList.toggle('max-w-[720px]', state.viewport === 'tablet');
+      }
+    }
+
+    function getCurrentTopbarMeta() {
+      if (state.subPage) {
+        const sp = state.subPage;
+        if (sp.type === 'supervision') return { title: t('supervisionTitle'), isSub: true, helpKey: 'supervision' };
+        if (sp.type === 'study-settings') return { title: t('studySettingsTitle'), isSub: true, helpKey: 'study-settings' };
+        if (sp.type === 'readonly-records') {
+          const stu = getAccountById(sp.studentId);
+          return { title: t('subPageReadonlyRecords')(stu ? tx(stu.name) : ''), isSub: true, helpKey: 'readonly-records' };
+        }
+        if (sp.type === 'change-pwd') return { title: t('subPageChangePwdTitle'), isSub: true, helpKey: 'security' };
+        if (sp.type === 'bind-email') return { title: t('subPageBindEmailTitle'), isSub: true, helpKey: 'security' };
+        if (sp.type === 'change-email') return { title: t('subPageChangeEmailTitle'), isSub: true, helpKey: 'security' };
+      }
+      if (state.workspace === 'studio') {
+        return state.studioTab === 'studio'
+          ? { title: t('studioTitle'), isSub: false, helpKey: 'studio' }
+          : { title: t('distributeTitle'), isSub: false, helpKey: 'distribute' };
+      }
+      if (state.studentTab === 'today') return { title: t('tabToday'), isSub: false, helpKey: 'today' };
+      if (state.studentTab === 'library') return { title: t('libraryTitle'), isSub: false, helpKey: 'library' };
+      if (state.studentTab === 'records') return { title: t('recordsTitle'), isSub: false, helpKey: 'records' };
+      return { title: t('meTitle'), isSub: false, helpKey: 'me' };
+    }
+
+    function renderTopbar() {
+      const bar = document.getElementById('app-topbar');
+      const meta = getCurrentTopbarMeta();
+      bar.innerHTML = `
+        <div class="flex items-center gap-1.5 min-w-0">
+          ${meta.isSub ? `
+            <button type="button" data-action="subpage-back" aria-label="${escapeHtml(t('backBtnLabel'))}" class="inline-flex h-10 w-10 -ml-2 items-center justify-center rounded-xl text-white/90 hover:bg-white/15 active:scale-95 transition">
+              ${ICONS.chevronLeft}
+            </button>
+          ` : ''}
+          <h1 class="text-lg font-semibold tracking-tight text-white truncate">${escapeHtml(meta.title)}</h1>
+        </div>
+        <button type="button" data-action="open-help" data-help-key="${escapeHtml(meta.helpKey)}" aria-label="${escapeHtml(t('helpBtnLabel'))}" class="inline-flex h-10 w-10 -mr-1 items-center justify-center rounded-xl text-white/90 hover:bg-white/15 active:scale-95 transition">
+          ${ICONS.helpCircle}
+        </button>
+      `;
+    }
+
+    function renderTabbar() {
+      const nav = document.getElementById('app-tabbar');
+      if (state.subPage) {
+        nav.classList.add('hidden');
+        nav.innerHTML = '';
+        return;
+      }
+      nav.classList.remove('hidden');
+      if (state.workspace === 'studio') {
+        const items = [
+          { id: 'studio', label: t('tabStudio'), icon: ICONS.layers },
+          { id: 'distribute', label: t('tabDistribute'), icon: ICONS.share },
+          { id: 'back', label: t('tabBackStudy'), icon: ICONS.arrowLeftCircle }
+        ];
+        nav.innerHTML = `<div class="grid grid-cols-3 h-16 px-2">${items.map(it => {
+          const active = it.id === state.studioTab;
+          return `<button type="button" data-studio-tab="${it.id}" class="flex flex-col items-center justify-center gap-1 min-h-[48px] rounded-xl text-[11px] font-medium transition-colors ${active ? 'text-indigo-600' : 'text-slate-500 hover:text-slate-800'}">
+            ${it.icon}<span>${escapeHtml(it.label)}</span>
+          </button>`;
+        }).join('')}</div>`;
+        return;
+      }
+
+      const items = [
+        { id: 'today', label: t('tabToday'), icon: ICONS.sun },
+        { id: 'library', label: t('tabLibrary'), icon: ICONS.bookOpen },
+        { id: 'records', label: t('tabRecords'), icon: ICONS.calendar },
+        { id: 'me', label: t('tabMe'), icon: ICONS.user }
+      ];
+      nav.innerHTML = `<div class="grid grid-cols-4 h-16 px-1">${items.map(it => {
+        const active = it.id === state.studentTab;
+        return `<button type="button" data-student-tab="${it.id}" class="flex flex-col items-center justify-center gap-1 min-h-[48px] rounded-xl text-[11px] font-medium transition-colors ${active ? 'text-indigo-600' : 'text-slate-500 hover:text-slate-800'}">
+          ${it.icon}<span>${escapeHtml(it.label)}</span>
+        </button>`;
+      }).join('')}</div>`;
+    }
+
+    function renderToday() {
+      const profile = getActiveProfile();
+      const mins = getTodayMinutes(profile);
+      const isUnder = mins < 3;
+      const remain = Math.max(0, 3 - mins);
+      const heatmap14 = getSyncedHeatmap(profile).slice(-14);
+      const done = state.todayDemoState === 'cleared' ? profile.targetToday : (state.todayDemoState === 'empty' ? 0 : profile.completedToday);
+      const target = state.todayDemoState === 'empty' ? 0 : profile.targetToday;
+      const pct = target > 0 ? Math.min(100, Math.round((done / target) * 100)) : 0;
+      const mainCta = state.todayDemoState === 'empty' ? t('ctaBrowseStarter') : (state.todayDemoState === 'cleared' ? t('ctaPracticeMore') : t('ctaStartNext'));
+      const mainCtaAction = state.todayDemoState === 'empty' ? 'scroll-starter' : (state.todayDemoState === 'cleared' ? 'practice-more' : 'open-study-preview');
+
+      const summaryCard = `
+        <section class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-soft space-y-4">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <p class="text-xs font-medium text-slate-500">${escapeHtml(t('todayProgressLabel'))}</p>
+              <div class="mt-1 flex items-baseline gap-1.5">
+                <span class="text-2xl font-semibold tracking-tight text-slate-900">${done} / ${target}</span>
+                <span class="text-xs text-slate-500">${state.lang === 'zh-CN' ? `默认 ${profile.dailyNew} 新学 + ${profile.dailyReview} 复习` : `${profile.dailyNew} new + ${profile.dailyReview} review`}</span>
+              </div>
+            </div>
+            <div class="text-right">
+              <div class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">
+                ${ICONS.flame}<span>${profile.streak} ${escapeHtml(t('daysUnit'))}</span>
+              </div>
+              <p class="mt-1 text-xs text-slate-500">${escapeHtml(t('effectiveMinLabel'))} <span class="font-semibold text-slate-800">${mins}</span> ${escapeHtml(t('minUnit'))}</p>
+            </div>
+          </div>
+
+          <div class="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+            <div class="h-2 rounded-full bg-indigo-600 transition-all duration-300" style="width:${pct}%"></div>
+          </div>
+
+          <div class="rounded-xl px-3 py-2 text-xs font-medium flex items-center gap-2 ${isUnder ? 'bg-amber-50 text-amber-800 border border-amber-200/70' : 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'}">
+            ${isUnder ? ICONS.clock : ICONS.checkCircle}
+            <span>${escapeHtml(isUnder ? t('underLightTip')(remain) : t('litTip'))}</span>
+          </div>
+
+          <button type="button" data-action="go-calendar" class="w-full text-left group">
+            <div class="flex items-center justify-between text-[11px] text-slate-500 mb-1.5">
+              <span>${escapeHtml(t('miniHeatmapTitle'))}</span>
+              <span class="inline-flex items-center gap-0.5 text-indigo-600 font-medium group-hover:underline">${escapeHtml(t('miniHeatmapHint'))}${ICONS.chevronRight}</span>
+            </div>
+            <div class="grid grid-cols-14 gap-1" style="grid-template-columns:repeat(14,minmax(0,1fr));">
+              ${heatmap14.map(c => `<span title="${c.date} · ${c.minutes} min" class="h-3.5 rounded-[4px] ${getHeatmapCellClass(c.minutes)}"></span>`).join('')}
+            </div>
+          </button>
+
+          <div class="flex items-center justify-between rounded-xl bg-slate-50 border border-slate-200/70 px-3 py-2 text-[11px] text-slate-600">
+            <span class="font-medium text-slate-700">${escapeHtml(t('quotaLabel'))}</span>
+            <div class="flex items-center gap-3">
+              <span class="inline-flex items-center gap-1">${ICONS.mic}<span>${escapeHtml(t('quotaVoice')(profile.voiceUsedMin, profile.voiceMaxMin))}</span></span>
+              <span class="inline-flex items-center gap-1">${ICONS.camera}<span>${escapeHtml(t('quotaPhoto')(profile.photoUsed, profile.photoMax))}</span></span>
+            </div>
+          </div>
+
+          <button type="button" data-action="${mainCtaAction}" class="w-full inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 active:scale-[0.98] transition">
+            ${ICONS.play}<span>${escapeHtml(mainCta)}</span>
+          </button>
+        </section>
+      `;
+
+      const quickStrip = `
+        <section class="grid grid-cols-4 gap-2" aria-label="Quick actions">
+          ${[
+            { action: 'open-redeem', icon: ICONS.key, label: t('gridRedeem'), cls: 'bg-indigo-50 text-indigo-600' },
+            { action: 'go-library', icon: ICONS.compass, label: t('gridPractice'), cls: 'bg-emerald-50 text-emerald-600' },
+            { action: 'go-mistakes', icon: ICONS.alertCircle, label: t('gridMistakes'), cls: 'bg-rose-50 text-rose-600' },
+            { action: 'go-calendar', icon: ICONS.calendar, label: t('gridCalendar'), cls: 'bg-sky-50 text-sky-600' }
+          ].map(g => `
+            <button type="button" data-action="${g.action}" class="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-slate-200/80 bg-white py-3 px-1 min-h-[76px] shadow-soft hover:border-indigo-200 active:scale-[0.97] transition">
+              <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl ${g.cls}">${g.icon}</span>
+              <span class="text-[11px] font-medium text-slate-800 leading-none whitespace-nowrap">${escapeHtml(g.label)}</span>
+            </button>
+          `).join('')}
+        </section>
+      `;
+
+      let queueHtml = '';
+      if (state.todayDemoState === 'empty') {
+        const starters = [
+          { id: 'starter-1', subject: { 'zh-CN': '语文', 'en-US': 'Chinese' }, title: { 'zh-CN': '初中必背古诗文精选', 'en-US': 'Middle School Classic Poems' }, desc: { 'zh-CN': '精选 10 篇高频必背古诗文，含示范朗读与逐字纠错。', 'en-US': '10 essential poems with reference audio and word-level feedback.' } },
+          { id: 'starter-2', subject: { 'zh-CN': '英语', 'en-US': 'English' }, title: { 'zh-CN': '经典英文短文精读', 'en-US': 'Classic English Short Reads' }, desc: { 'zh-CN': '精选 8 篇 10+ 岁适读英文短文，强化语感与流利度。', 'en-US': '8 curated short reads tailored for ages 10+.' } }
+        ];
+        queueHtml = `
+          <section id="starter-section" class="space-y-3">
+            <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-center">
+              <h2 class="text-sm font-semibold text-slate-900">${escapeHtml(t('emptyTitle'))}</h2>
+              <p class="mt-1 text-xs text-slate-500 leading-relaxed">${escapeHtml(t('emptyDesc'))}</p>
+              <button type="button" data-action="open-redeem" class="mt-3 inline-flex h-10 items-center gap-1.5 rounded-xl bg-indigo-50 px-4 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition">
+                ${ICONS.key}<span>${escapeHtml(t('gridRedeem'))}</span>
+              </button>
+            </div>
+            ${starters.map(s => `
+              <article class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-soft flex flex-col gap-3">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="flex items-center gap-1.5">
+                      <span class="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">${escapeHtml(t('starterTag'))}</span>
+                      <span class="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">${escapeHtml(tx(s.subject))}</span>
+                    </div>
+                    <h3 class="mt-2 text-sm font-semibold text-slate-900">${escapeHtml(tx(s.title))}</h3>
+                    <p class="mt-1 text-xs text-slate-500">${escapeHtml(tx(s.desc))}</p>
+                  </div>
+                </div>
+                <button type="button" data-action="join-starter" data-title="${escapeHtml(tx(s.title))}" class="inline-flex h-10 w-full items-center justify-center rounded-xl bg-indigo-600 text-xs font-semibold text-white hover:bg-indigo-700 active:scale-[0.98] transition">
+                  ${escapeHtml(t('starterJoinBtn'))}
+                </button>
+              </article>
+            `).join('')}
+          </section>
+        `;
+      } else if (state.todayDemoState === 'cleared') {
+        queueHtml = `
+          <section class="rounded-2xl border border-emerald-200 bg-white p-6 text-center shadow-soft">
+            <div class="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">${ICONS.checkCircle}</div>
+            <h2 class="mt-3 text-base font-semibold text-slate-900">${escapeHtml(t('clearedTitle'))}</h2>
+            <p class="mt-1 text-xs text-slate-500 leading-relaxed">${escapeHtml(t('clearedDesc'))}</p>
+            <button type="button" data-action="practice-more" class="mt-4 inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-5 text-xs font-semibold text-white hover:bg-indigo-700 transition">
+              ${ICONS.sparkles}<span>${escapeHtml(t('ctaPracticeMore'))}</span>
+            </button>
+          </section>
+        `;
+      } else {
+        const reviews = profile.todos.filter(x => x.kind === 'review').sort((a, b) => Number(b.pinned) - Number(a.pinned));
+        const news = profile.todos.filter(x => x.kind === 'new').sort((a, b) => Number(b.pinned) - Number(a.pinned));
+        const renderTodoCard = (item) => `
+          <article class="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-soft flex items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">${escapeHtml(tx(item.subject))}</span>
+                ${item.pinned ? `<span class="inline-flex items-center gap-0.5 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700">${ICONS.pin}${escapeHtml(t('pinnedBadge'))}</span>` : ''}
+                <span class="text-[11px] text-slate-500">${escapeHtml(tx(item.stage))}</span>
+              </div>
+              <h3 class="mt-1.5 text-sm font-semibold text-slate-900 truncate">${escapeHtml(tx(item.title))}</h3>
+              <p class="mt-0.5 text-xs text-slate-500 truncate">${escapeHtml(tx(item.snippet))}</p>
+            </div>
+            <button type="button" data-action="open-study-preview" data-title="${escapeHtml(tx(item.title))}" class="shrink-0 inline-flex h-10 items-center justify-center rounded-xl bg-indigo-50 px-3.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 active:scale-95 transition">
+              ${escapeHtml(t('startItem'))}
+            </button>
+          </article>
+        `;
+        queueHtml = `
+          <section class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-semibold text-slate-900">${escapeHtml(t('reviewSection'))} <span class="text-slate-500 font-medium">(${reviews.length})</span></h2>
+            </div>
+            ${reviews.map(renderTodoCard).join('')}
+            <p class="rounded-xl bg-slate-100 px-3 py-2 text-[11px] text-slate-600">${escapeHtml(t('overflowNote'))}</p>
+          </section>
+          <section class="space-y-2.5 pt-1">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-semibold text-slate-900">${escapeHtml(t('newSection'))} <span class="text-slate-500 font-medium">(${news.length})</span></h2>
+            </div>
+            ${news.map(renderTodoCard).join('')}
+          </section>
+        `;
+      }
+
+      return `<div class="space-y-4">${summaryCard}${quickStrip}${queueHtml}</div>`;
+    }
+
+    function renderLibrary() {
+      const profile = getActiveProfile();
+      const subjects = ['ALL', ...Array.from(new Set(profile.groups.map(g => g.subject['zh-CN'])))];
+      const filtered = state.librarySubject === 'ALL'
+        ? profile.groups
+        : profile.groups.filter(g => g.subject['zh-CN'] === state.librarySubject);
+      const sorted = [...filtered].sort((a, b) => Number(b.pinned) - Number(a.pinned));
+
+      return `
+        <div class="space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 overflow-x-auto pb-1 min-w-0">
+              ${subjects.map(sub => {
+                const active = state.librarySubject === sub;
+                const label = sub === 'ALL' ? t('allSubjects') : (state.lang === 'zh-CN' ? sub : (profile.groups.find(g => g.subject['zh-CN'] === sub)?.subject['en-US'] || sub));
+                return `<button type="button" data-lib-subject="${escapeHtml(sub)}" class="h-8 px-3 text-xs shrink-0 rounded-full border-0 whitespace-nowrap transition ${active ? 'bg-slate-900 text-white font-semibold' : 'bg-slate-100 hover:bg-slate-200/80 text-slate-600 font-medium'}">${escapeHtml(label)}</button>`;
+              }).join('')}
+            </div>
+            <button type="button" data-action="open-redeem" class="shrink-0 inline-flex h-9 items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 active:scale-95 transition">
+              ${ICONS.plus}<span>${escapeHtml(t('addCodeBtn'))}</span>
+            </button>
+          </div>
+          ${sorted.length === 0 ? `
+            <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500">${escapeHtml(t('emptyLibraryDesc'))}</div>
+          ` : sorted.map(g => {
+            const pct = g.total > 0 ? Math.round((g.done / g.total) * 100) : 0;
+            return `
+              <article class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-soft space-y-3">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="flex items-center gap-1.5">
+                      <span class="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">${escapeHtml(tx(g.subject))}</span>
+                      ${g.pinned ? `<span class="inline-flex items-center gap-0.5 rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">${ICONS.pin}${escapeHtml(t('pinnedBadge'))}</span>` : ''}
+                    </div>
+                    <h2 class="mt-2 text-sm font-semibold text-slate-900">${escapeHtml(tx(g.title))}</h2>
+                    <p class="mt-0.5 text-xs text-slate-500">${escapeHtml(t('itemsCount')(g.done, g.total))}</p>
+                  </div>
+                  <button type="button" data-action="open-study-preview" data-title="${escapeHtml(tx(g.title))}" class="shrink-0 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 transition">
+                    ${escapeHtml(t('enterPractice'))}
+                  </button>
+                </div>
+                <div class="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                  <div class="h-1.5 rounded-full bg-emerald-500" style="width:${pct}%"></div>
+                </div>
+                <div class="flex items-center gap-2 pt-1">
+                  <button type="button" data-toggle-pin="${g.id}" class="inline-flex h-9 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">
+                    ${ICONS.pin}<span>${escapeHtml(g.pinned ? t('unpinAction') : t('pinnedAction'))}</span>
+                  </button>
+                  <button type="button" data-remove-group="${g.id}" class="inline-flex h-9 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-rose-600 hover:bg-rose-50 transition">
+                    ${ICONS.trash}<span>${escapeHtml(t('removeGroup'))}</span>
+                  </button>
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderRecords() {
+      const profile = getActiveProfile();
+      const heatmap = getSyncedHeatmap(profile);
+      const totalMin = heatmap.reduce((acc, c) => acc + c.minutes, 0);
+      const totalCount = profile.records.length;
+
+      let list = profile.records.map(r => ({ ...r, date: dateByOffset(r.dateOffset) }));
+      if (state.selectedDate) {
+        list = list.filter(r => r.date === state.selectedDate);
+      }
+      if (state.recordsFilter === 'mistakes') {
+        const seen = new Set();
+        list = list.filter(r => r.status === 'mistake').sort((a, b) => a.dateOffset - b.dateOffset).filter(r => {
+          if (seen.has(r.taskId)) return false;
+          seen.add(r.taskId);
+          return true;
+        });
+      } else if (state.recordsFilter === 'override') {
+        list = list.filter(r => r.status === 'override');
+      } else if (state.recordsFilter === 'self') {
+        list = list.filter(r => r.status === 'self');
+      }
+
+      const statusBadge = (s) => {
+        if (s === 'override') return `<span class="rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700">${escapeHtml(t('badgeOverride'))}</span>`;
+        if (s === 'self') return `<span class="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">${escapeHtml(t('badgeSelfCheck'))}</span>`;
+        if (s === 'mistake') return `<span class="rounded-md bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700">${escapeHtml(t('badgeMistake'))}</span>`;
+        return `<span class="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">${escapeHtml(t('badgePassed'))}</span>`;
+      };
+
+      return `
+        <div class="space-y-4">
+          <section class="grid grid-cols-3 gap-2">
+            <div class="rounded-2xl border border-slate-200/80 bg-white p-3 text-center shadow-soft">
+              <div class="text-lg font-semibold text-slate-900">${profile.streak}</div>
+              <div class="text-[11px] text-slate-500">${escapeHtml(t('streakLabel'))} (${escapeHtml(t('daysUnit'))})</div>
+            </div>
+            <div class="rounded-2xl border border-slate-200/80 bg-white p-3 text-center shadow-soft">
+              <div class="text-lg font-semibold text-slate-900">${totalMin}</div>
+              <div class="text-[11px] text-slate-500">${escapeHtml(t('effectiveMinLabel'))} (${escapeHtml(t('minUnit'))})</div>
+            </div>
+            <div class="rounded-2xl border border-slate-200/80 bg-white p-3 text-center shadow-soft">
+              <div class="text-lg font-semibold text-slate-900">${totalCount}</div>
+              <div class="text-[11px] text-slate-500">${state.lang === 'zh-CN' ? '打卡次数' : 'Check-ins'}</div>
+            </div>
+          </section>
+
+          <section id="records-heatmap" class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-soft space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-sm font-semibold text-slate-900">${escapeHtml(t('heatmapTitle'))}</h2>
+              ${state.selectedDate ? `<button type="button" data-action="clear-date" class="rounded-lg bg-indigo-50 px-2 py-1 text-[11px] font-medium text-indigo-700">${escapeHtml(t('selectedDatePrefix') + state.selectedDate)} · ${escapeHtml(t('clearDateFilter'))}</button>` : ''}
+            </div>
+            <div class="grid gap-1 overflow-x-auto pb-1" style="grid-template-columns:repeat(20,minmax(0,1fr));">
+              ${heatmap.map(c => {
+                const selected = state.selectedDate === c.date;
+                return `<button type="button" data-hm-date="${c.date}" title="${c.date} · ${c.minutes} min" aria-label="${c.date} ${c.minutes} min" class="aspect-square min-w-[11px] rounded-[3px] ${getHeatmapCellClass(c.minutes)} ${selected ? 'ring-2 ring-indigo-600 ring-offset-1' : ''}"></button>`;
+              }).join('')}
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-slate-500 pt-1">
+              <span>${escapeHtml(t('heatmapLess'))}</span>
+              <div class="flex items-center gap-1.5">
+                <span class="h-3 w-3 rounded-[3px] bg-slate-200"></span>
+                <span class="h-3 w-3 rounded-[3px] bg-emerald-200"></span>
+                <span class="h-3 w-3 rounded-[3px] bg-emerald-400"></span>
+                <span class="h-3 w-3 rounded-[3px] bg-emerald-600"></span>
+              </div>
+              <span>${escapeHtml(t('heatmapMore'))}</span>
+            </div>
+          </section>
+
+          <div class="flex w-full items-center gap-1 py-0.5">
+            ${[
+              ['all', t('filterAll')],
+              ['mistakes', t('filterMistakes')],
+              ['override', t('filterOverride')],
+              ['self', t('filterSelfCheck')]
+            ].map(([k, label]) => `
+              <button type="button" data-rec-filter="${k}" class="flex-1 h-6 px-2 text-[11px] rounded-full border-0 whitespace-nowrap transition ${state.recordsFilter === k ? 'bg-slate-900 text-white font-semibold' : 'bg-slate-100 hover:bg-slate-200/80 text-slate-600 font-medium'}">${escapeHtml(label)}</button>
+            `).join('')}
+          </div>
+
+          ${state.recordsFilter === 'mistakes' ? `<p class="rounded-xl bg-rose-50 border border-rose-200/70 px-3 py-2 text-xs text-rose-700">${escapeHtml(t('mistakesNote'))}</p>` : ''}
+
+          <section class="space-y-2.5">
+            ${list.length === 0 ? `<div class="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500">${escapeHtml(t('recordEmpty'))}</div>` : list.map(r => {
+              const cardCls = r.status === 'mistake'
+                ? 'border border-rose-200 border-l-4 border-l-rose-600 bg-rose-50/80'
+                : 'border border-slate-200/80 bg-white shadow-soft hover:border-indigo-200';
+              return `
+              <button type="button" data-open-record="${r.id}" class="box-border w-full text-left rounded-2xl ${cardCls} p-3.5 transition flex items-start justify-between gap-3">
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="rounded-full bg-white/90 border border-slate-200/70 px-2 py-0.5 text-[11px] font-medium text-slate-600">${escapeHtml(tx(r.subject))}</span>
+                    ${statusBadge(r.status)}
+                    <span class="text-[11px] text-slate-500">${r.date} ${r.time}</span>
+                  </div>
+                  <h3 class="mt-1.5 text-sm font-semibold text-slate-900 truncate">${escapeHtml(tx(r.title))}</h3>
+                  <p class="mt-0.5 text-xs text-slate-600 truncate">${escapeHtml(tx(r.note))}</p>
+                </div>
+                <div class="shrink-0 text-right">
+                  <div class="text-xs font-semibold ${r.status === 'mistake' ? 'text-rose-700' : 'text-slate-900'}">${escapeHtml(r.scoreText)}</div>
+                  <div class="mt-1 text-[11px] text-slate-500">${r.durationMin} ${escapeHtml(t('minUnit'))}</div>
+                </div>
+              </button>`;
+            }).join('')}
+          </section>
+        </div>
+      `;
+    }
+
+    function renderMe() {
+      const acc = getActiveAccount();
+      const hasEmail = Boolean(acc.email);
+      const identityLine = hasEmail
+        ? acc.email
+        : `${t('meUsernamePrefix')}${acc.username}`;
+      const rowBtn = (icon, title, rightHtml, action, sub) => `
+        <button type="button" data-action="${action}" class="w-full min-h-[52px] flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50 active:bg-slate-100 transition">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="text-slate-600 shrink-0">${icon}</span>
+            <div class="min-w-0">
+              <div class="text-sm font-medium text-slate-900 truncate">${escapeHtml(title)}</div>
+              ${sub ? `<div class="text-xs text-slate-500 truncate">${escapeHtml(sub)}</div>` : ''}
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0 text-xs text-slate-500">${rightHtml}${ICONS.chevronRight}</div>
+        </button>
+      `;
+
+      return `
+        <div class="space-y-4">
+          ${!state.installDismissed && !state.installDone ? `
+            <section class="rounded-2xl border border-indigo-200/80 bg-indigo-50/70 p-4 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <h2 class="text-sm font-semibold text-indigo-950">${escapeHtml(t('installBannerTitle'))}</h2>
+                <p class="mt-0.5 text-xs text-indigo-800/80">${escapeHtml(t('installBannerDesc'))}</p>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" data-action="open-install-guide" class="rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 transition">${escapeHtml(t('installViewBtn'))}</button>
+                <button type="button" data-action="dismiss-install" class="rounded-xl bg-white px-2.5 py-2 text-xs font-medium text-slate-600 border border-slate-200 hover:bg-slate-50 transition">${escapeHtml(t('installDismissBtn'))}</button>
+              </div>
+            </section>
+          ` : ''}
+
+          <section class="rounded-2xl border border-slate-200/80 bg-white shadow-soft overflow-hidden divide-y divide-slate-100">
+            <div class="p-4 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${acc.avatarBg}">${escapeHtml(acc.initials)}</span>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-sm font-semibold text-slate-900 truncate">${escapeHtml(tx(acc.name))}</span>
+                    <span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">${escapeHtml(tx(acc.grade))}</span>
+                    ${!hasEmail ? `<span class="rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">${escapeHtml(t('meNoEmailBadge'))}</span>` : ''}
+                  </div>
+                  <div class="mt-0.5 text-xs text-slate-500 truncate">${escapeHtml(identityLine)}</div>
+                </div>
+              </div>
+              <button type="button" data-action="open-account-switch" class="shrink-0 inline-flex h-9 items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 active:scale-95 transition">
+                ${ICONS.users}<span>${escapeHtml(t('meSwitchAccountBtn'))}</span>
+              </button>
+            </div>
+            <button type="button" data-action="switch-to-studio" class="w-full flex items-center justify-between gap-3 px-4 py-3.5 bg-indigo-50/50 hover:bg-indigo-50 text-left transition">
+              <div class="flex items-center gap-3">
+                <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white">${ICONS.arrowRightLeft}</span>
+                <div>
+                  <div class="text-sm font-semibold text-slate-900">${escapeHtml(t('meSwitchStudio'))}</div>
+                  <div class="text-xs text-slate-500">${escapeHtml(t('meSwitchStudioDesc'))}</div>
+                </div>
+              </div>
+              <span class="text-indigo-600">${ICONS.chevronRight}</span>
+            </button>
+          </section>
+
+          <section class="space-y-1.5">
+            <h2 class="px-1 text-xs font-semibold text-slate-500">${escapeHtml(t('meGroupLearning'))}</h2>
+            <div class="rounded-2xl border border-slate-200/80 bg-white shadow-soft overflow-hidden divide-y divide-slate-100">
+              ${rowBtn(ICONS.sliders, t('meStudySettings'), '', 'open-study-settings', t('meStudySettingsDesc')(acc.dailyNew, acc.dailyReview))}
+              ${rowBtn(ICONS.shield, t('meSupervision'), '', 'open-supervision', t('meSupervisionDesc'))}
+            </div>
+          </section>
+
+          <section class="space-y-1.5">
+            <h2 class="px-1 text-xs font-semibold text-slate-500">${escapeHtml(t('meGroupSecurity'))}</h2>
+            <div class="rounded-2xl border border-slate-200/80 bg-white shadow-soft overflow-hidden divide-y divide-slate-100">
+              ${rowBtn(ICONS.lock, t('meChangePassword'), '', 'open-change-pwd')}
+              ${hasEmail
+                ? rowBtn(ICONS.mail, t('meChangeEmail'), escapeHtml(acc.email), 'open-change-email')
+                : rowBtn(ICONS.mail, t('meBindEmail'), '', 'open-bind-email', t('meBindEmailSub'))}
+              <button type="button" data-action="toggle-quick-switch" class="w-full flex items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-slate-50 active:bg-slate-100 transition">
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="text-slate-600 shrink-0">${ICONS.keyRound}</span>
+                  <div class="min-w-0">
+                    <div class="text-sm font-medium text-slate-900 truncate">${escapeHtml(t('meQuickSwitchRow'))}</div>
+                    <div class="text-xs text-slate-500 truncate">${escapeHtml(t('meQuickSwitchSub'))}</div>
+                  </div>
+                </div>
+                <span class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${acc.allowQuickSwitch ? 'bg-indigo-600' : 'bg-slate-300'}">
+                  <span class="inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${acc.allowQuickSwitch ? 'translate-x-5' : 'translate-x-0.5'}"></span>
+                </span>
+              </button>
+              ${rowBtn(ICONS.globe, t('meLanguage'), state.lang === 'zh-CN' ? '简体中文' : 'English', 'toggle-lang')}
+              ${rowBtn(ICONS.smartphone, t('meInstallRow'), state.installDone ? t('meInstalledStatus') : t('meInstallStatus'), 'open-install-guide')}
+              ${rowBtn(ICONS.refresh, t('meCheckUpdate'), 'v1.2.4', 'check-update')}
+              ${rowBtn(ICONS.trash, t('meClearOffline'), '', 'clear-offline', t('meClearOfflineSub'))}
+            </div>
+          </section>
+
+          <section class="grid grid-cols-2 gap-2.5 pt-1">
+            <button type="button" data-action="toast-logout" class="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition">
+              ${ICONS.logOut}<span>${escapeHtml(t('meLogout'))}</span>
+            </button>
+            <button type="button" data-action="toast-delete" class="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-white text-xs font-semibold text-rose-600 hover:bg-rose-50 transition">
+              ${ICONS.ban}<span>${escapeHtml(t('meDeleteAccount'))}</span>
+            </button>
+          </section>
+        </div>
+      `;
+    }
+
+    function renderSubPageSupervision() {
+      const acc = getActiveAccount();
+      const hasEmail = Boolean(acc.email);
+      return `
+        <div class="space-y-5">
+          <section class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-soft space-y-3">
+            <div>
+              <h2 class="text-sm font-semibold text-slate-900">${escapeHtml(t('supMySupervisorsTitle'))}</h2>
+              <p class="mt-0.5 text-xs text-slate-500">${escapeHtml(t('supMySupervisorsDesc'))}</p>
+            </div>
+            <div class="rounded-2xl bg-indigo-50/80 border border-indigo-200/80 p-4 flex items-center justify-between gap-3">
+              <div>
+                <p class="text-[11px] font-medium text-indigo-700">${escapeHtml(t('supBindCodeTitle'))}</p>
+                <div class="mt-1 text-2xl font-mono font-semibold tracking-[0.25em] text-indigo-950">${escapeHtml(acc.myBindCode)}</div>
+              </div>
+              <button type="button" data-action="refresh-bind-code" class="shrink-0 inline-flex h-9 items-center gap-1 rounded-xl bg-white border border-indigo-200 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 transition">
+                ${ICONS.refresh}<span>${escapeHtml(t('supRefreshCode'))}</span>
+              </button>
+            </div>
+            <div class="space-y-2">
+              ${acc.supervisors.length === 0
+                ? `<div class="rounded-xl border border-dashed border-slate-200 p-3 text-center text-xs text-slate-500">${escapeHtml(t('supNoSupervisors'))}</div>`
+                : acc.supervisors.map(s => {
+                    const locked = !hasEmail && s.isCreatorParent && acc.supervisors.length <= 1;
+                    return `
+                      <div class="rounded-xl border border-slate-200 p-3 space-y-1.5">
+                        <div class="flex items-center justify-between gap-2 text-xs">
+                          <div>
+                            <div class="flex items-center gap-1.5">
+                              <span class="font-semibold text-slate-900">${escapeHtml(tx(s.name))}</span>
+                              <span class="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">${escapeHtml(t('supBoundBadge'))}</span>
+                            </div>
+                            <div class="text-slate-500 mt-0.5">${s.since}</div>
+                          </div>
+                          ${locked
+                            ? `<span class="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-500">${escapeHtml(t('supUnbindBtn'))}</span>`
+                            : `<button type="button" data-unbind-sup="${s.id}" class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-100 transition">${escapeHtml(t('supUnbindBtn'))}</button>`}
+                        </div>
+                        ${locked ? `<p class="text-[11px] text-amber-700 bg-amber-50 rounded-lg px-2.5 py-1.5">${escapeHtml(t('supLastBindTip'))}</p>` : ''}
+                      </div>
+                    `;
+                  }).join('')}
+            </div>
+          </section>
+
+          <section class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-soft space-y-3">
+            <h2 class="text-sm font-semibold text-slate-900">${escapeHtml(t('supMyStudentsTitle'))}</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button type="button" data-action="open-enter-bind-code" class="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition">
+                ${ICONS.key}<span>${escapeHtml(t('supEnterBindCodeBtn'))}</span>
+              </button>
+              <button type="button" data-action="open-create-child" class="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700 transition">
+                ${ICONS.userPlus}<span>${escapeHtml(t('supCreateChildBtn'))}</span>
+              </button>
+            </div>
+            <div class="space-y-2.5">
+              ${acc.students.length === 0
+                ? `<div class="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">${escapeHtml(t('supNoStudents'))}</div>`
+                : acc.students.map(st => {
+                    const stu = getAccountById(st.accountId);
+                    if (!stu) return '';
+                    const stuNoEmail = !stu.email;
+                    const locked = stuNoEmail && st.isCreatorParent;
+                    return `
+                      <div class="rounded-xl border border-slate-200 p-3.5 space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                          <div class="flex items-center gap-2.5 min-w-0">
+                            <span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${stu.avatarBg}">${escapeHtml(stu.initials)}</span>
+                            <div class="min-w-0">
+                              <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="text-sm font-semibold text-slate-900">${escapeHtml(tx(stu.name))}</span>
+                                <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">${escapeHtml(tx(stu.grade))}</span>
+                                <span class="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">${escapeHtml(t('supBoundBadge'))}</span>
+                              </div>
+                              <div class="text-[11px] text-slate-500 mt-0.5">${stuNoEmail ? `@${escapeHtml(stu.username)} · ${escapeHtml(t('meNoEmailBadge'))}` : escapeHtml(stu.email)}</div>
+                            </div>
+                          </div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                          <button type="button" data-view-student="${stu.id}" class="inline-flex h-9 items-center gap-1 rounded-xl bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition">
+                            ${ICONS.eye}<span>${escapeHtml(t('supViewRecordsBtn'))}</span>
+                          </button>
+                          ${stuNoEmail ? `
+                            <button type="button" data-reset-child-pwd="${stu.id}" class="inline-flex h-9 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">
+                              ${ICONS.keyRound}<span>${escapeHtml(t('supResetPwdBtn'))}</span>
+                            </button>
+                          ` : ''}
+                          ${!locked ? `
+                            <button type="button" data-unbind-student="${stu.id}" class="inline-flex h-9 items-center gap-1 rounded-xl border border-rose-200 bg-white px-3 text-xs font-medium text-rose-600 hover:bg-rose-50 transition">
+                              ${escapeHtml(t('supUnbindBtn'))}
+                            </button>
+                          ` : ''}
+                        </div>
+                        ${locked ? `<p class="text-[11px] text-amber-700 bg-amber-50 rounded-lg px-2.5 py-1.5">${escapeHtml(t('supLastBindTip'))}</p>` : ''}
+                      </div>
+                    `;
+                  }).join('')}
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    function renderSubPageStudySettings() {
+      const p = getActiveAccount();
+      return `
+        <div class="space-y-3">
+          <div class="rounded-2xl border border-slate-200/80 bg-white shadow-soft divide-y divide-slate-100 text-sm">
+            <div class="flex items-center justify-between px-4 py-3.5"><span class="text-slate-700">${state.lang === 'zh-CN' ? '每日新学上限' : 'Daily new limit'}</span><span class="font-semibold text-slate-900">${p.dailyNew}</span></div>
+            <div class="flex items-center justify-between px-4 py-3.5"><span class="text-slate-700">${state.lang === 'zh-CN' ? '每日复习上限' : 'Daily review limit'}</span><span class="font-semibold text-slate-900">${p.dailyReview}</span></div>
+            <div class="flex items-center justify-between px-4 py-3.5"><span class="text-slate-700">${state.lang === 'zh-CN' ? '账号时区' : 'Time zone'}</span><span class="font-semibold text-slate-900">${escapeHtml(p.timezone)}</span></div>
+            <div class="flex items-center justify-between px-4 py-3.5"><span class="text-slate-700">${state.lang === 'zh-CN' ? '古诗文模糊音容错' : 'Fuzzy-tone tolerance'}</span><span class="font-semibold text-indigo-600">${p.fuzzyTone ? (state.lang === 'zh-CN' ? '已开启' : 'On') : (state.lang === 'zh-CN' ? '已关闭' : 'Off')}</span></div>
+          </div>
+          <p class="text-xs text-slate-500 px-1">${state.lang === 'zh-CN' ? '以上设置仅对当前登录账号生效，按账号时区每日 00:00 自动重置待办与 AI 配额。' : 'These settings apply only to the active account and reset daily at 00:00 in your time zone.'}</p>
+        </div>
+      `;
+    }
+
+    function renderSubPageReadonlyRecords(studentId) {
+      const stu = getAccountById(studentId);
+      if (!stu) return '';
+      const heatmap = getSyncedHeatmap(stu);
+      const totalMin = heatmap.reduce((acc, c) => acc + c.minutes, 0);
+      return `
+        <div class="space-y-4">
+          <div class="rounded-xl bg-sky-50 border border-sky-200/80 px-3.5 py-2.5 text-xs text-sky-800">${escapeHtml(t('readonlyBanner'))}</div>
+          <section class="grid grid-cols-3 gap-2">
+            <div class="rounded-2xl border border-slate-200/80 bg-white p-3 text-center shadow-soft">
+              <div class="text-lg font-semibold text-slate-900">${stu.streak}</div>
+              <div class="text-[11px] text-slate-500">${escapeHtml(t('streakLabel'))} (${escapeHtml(t('daysUnit'))})</div>
+            </div>
+            <div class="rounded-2xl border border-slate-200/80 bg-white p-3 text-center shadow-soft">
+              <div class="text-lg font-semibold text-slate-900">${totalMin}</div>
+              <div class="text-[11px] text-slate-500">${escapeHtml(t('effectiveMinLabel'))} (${escapeHtml(t('minUnit'))})</div>
+            </div>
+            <div class="rounded-2xl border border-slate-200/80 bg-white p-3 text-center shadow-soft">
+              <div class="text-lg font-semibold text-slate-900">${stu.records.length}</div>
+              <div class="text-[11px] text-slate-500">${state.lang === 'zh-CN' ? '打卡次数' : 'Check-ins'}</div>
+            </div>
+          </section>
+          <section class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-soft space-y-3">
+            <h2 class="text-sm font-semibold text-slate-900">${escapeHtml(t('heatmapTitle'))}</h2>
+            <div class="grid gap-1 overflow-x-auto pb-1" style="grid-template-columns:repeat(20,minmax(0,1fr));">
+              ${heatmap.map(c => `<span title="${c.date} · ${c.minutes} min" class="aspect-square min-w-[11px] rounded-[3px] ${getHeatmapCellClass(c.minutes)}"></span>`).join('')}
+            </div>
+          </section>
+          <section class="space-y-2.5">
+            ${stu.records.map(r => `
+              <div class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-soft flex items-start justify-between gap-3">
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">${escapeHtml(tx(r.subject))}</span>
+                    <span class="text-[11px] text-slate-500">${dateByOffset(r.dateOffset)} ${r.time}</span>
+                  </div>
+                  <h3 class="mt-1.5 text-sm font-semibold text-slate-900 truncate">${escapeHtml(tx(r.title))}</h3>
+                  <p class="mt-0.5 text-xs text-slate-500">${escapeHtml(tx(r.note))}</p>
+                </div>
+                <div class="shrink-0 text-right">
+                  <div class="text-xs font-semibold text-slate-900">${escapeHtml(r.scoreText)}</div>
+                  <div class="mt-1 text-[11px] text-slate-500">${r.durationMin} ${escapeHtml(t('minUnit'))}</div>
+                </div>
+              </div>
+            `).join('')}
+          </section>
+        </div>
+      `;
+    }
+
+    function renderSubPageSecurity(type) {
+      const acc = getActiveAccount();
+      if (type === 'bind-email') {
+        return `
+          <div class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-soft space-y-3">
+            <p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(t('meBindEmailSub'))}</p>
+            <input id="bind-email-input" type="email" placeholder="student@example.com" class="w-full h-11 rounded-xl border border-slate-300 px-3 text-sm focus:border-indigo-600 focus:outline-none" />
+            <button type="button" data-action="submit-bind-email" class="w-full h-11 rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition">${escapeHtml(t('confirm'))}</button>
+          </div>
+        `;
+      }
+      if (type === 'change-email') {
+        return `
+          <div class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-soft space-y-3 text-xs text-slate-600">
+            <div>${state.lang === 'zh-CN' ? '当前绑定邮箱：' : 'Current email: '}<strong class="text-slate-900">${escapeHtml(acc.email)}</strong></div>
+            <p>${state.lang === 'zh-CN' ? '正式版将走两步安全换绑：先验证当前邮箱（10 分钟有效），再验证新邮箱并释放旧邮箱。' : 'Two-step verification: verify current email (10 min window), then verify the new email.'}</p>
+            <button type="button" data-action="subpage-back" class="w-full h-11 rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition">${escapeHtml(t('close'))}</button>
+          </div>
+        `;
+      }
+      return `
+        <div class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-soft space-y-3">
+          <input type="password" placeholder="${state.lang === 'zh-CN' ? '当前登录密码' : 'Current password'}" class="w-full h-11 rounded-xl border border-slate-300 px-3 text-sm focus:border-indigo-600 focus:outline-none" />
+          <input type="password" placeholder="${state.lang === 'zh-CN' ? '新密码（至少 8 位，含字母与数字）' : 'New password (8+ chars, letters & numbers)'}" class="w-full h-11 rounded-xl border border-slate-300 px-3 text-sm focus:border-indigo-600 focus:outline-none" />
+          <button type="button" data-action="submit-change-pwd" class="w-full h-11 rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition">${escapeHtml(t('save'))}</button>
+        </div>
+      `;
+    }
+
+    function renderStudio() {
+      const filters = [
+        ['all', t('studioAll')],
+        ['published', t('studioPublished')],
+        ['draft', t('studioDraft')],
+        ['archived', t('studioArchived')]
+      ];
+      const list = state.studioFilter === 'all' ? state.studioGroups : state.studioGroups.filter(g => g.status === state.studioFilter);
+      const badge = (st) => {
+        if (st === 'published') return `<span class="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">${escapeHtml(t('studioPublished'))}</span>`;
+        if (st === 'draft') return `<span class="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">${escapeHtml(t('studioDraft'))}</span>`;
+        return `<span class="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">${escapeHtml(t('studioArchived'))}</span>`;
+      };
+      return `
+        <div class="space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 min-w-0">
+              ${filters.map(([k, l]) => `<button type="button" data-studio-filter="${k}" class="h-8 px-3 text-xs shrink-0 rounded-full border-0 whitespace-nowrap transition ${state.studioFilter === k ? 'bg-slate-900 text-white font-semibold' : 'bg-slate-100 hover:bg-slate-200/80 text-slate-600 font-medium'}">${escapeHtml(l)}</button>`).join('')}
+            </div>
+            <button type="button" data-action="open-create-group" class="shrink-0 inline-flex h-9 items-center gap-1 rounded-xl bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700 active:scale-95 transition">
+              ${ICONS.plus}<span>${escapeHtml(t('studioNewBtn'))}</span>
+            </button>
+          </div>
+          ${list.map(g => {
+            const isArchived = g.status === 'archived';
+            const isDraft = g.status === 'draft';
+            const cardCls = isArchived
+              ? 'border border-dashed border-slate-300 bg-slate-50/70'
+              : (isDraft ? 'border border-amber-300 bg-amber-50/50' : 'border border-slate-200/80 bg-white shadow-soft');
+            return `
+            <article class="box-border w-full rounded-2xl ${cardCls} p-3.5 space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span class="rounded-full bg-white/90 border border-slate-200/70 px-2 py-0.5 text-[11px] font-medium text-slate-600">${escapeHtml(tx(g.subject))}</span>
+                    ${badge(g.status)}
+                  </div>
+                  <h2 class="mt-2 text-sm font-semibold ${isArchived ? 'text-slate-700' : 'text-slate-900'}">${escapeHtml(tx(g.title))}</h2>
+                  <p class="mt-0.5 text-xs ${isArchived ? 'text-slate-500' : 'text-slate-600'}">${escapeHtml(t('studioItems')(g.items))} · ${g.updatedAt}</p>
+                </div>
+                ${isArchived
+                  ? `<button type="button" data-action="toast-manage-items" class="shrink-0 text-xs font-semibold text-slate-600 hover:text-slate-900 hover:underline whitespace-nowrap pt-1">${state.lang === 'zh-CN' ? '查看详情 →' : 'Details →'}</button>`
+                  : `<button type="button" data-action="toast-manage-items" class="shrink-0 h-7 rounded-lg border ${isDraft ? 'border-amber-300 text-amber-900 hover:bg-amber-50 bg-white' : 'border-indigo-200 bg-indigo-50/80 text-indigo-700 hover:bg-indigo-100/70'} px-2.5 text-xs font-semibold whitespace-nowrap transition">${escapeHtml(t('studioManageItems'))}</button>`}
+              </div>
+            </article>`;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderDistribute() {
+      return `
+        <div class="space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-xs text-slate-500">${escapeHtml(t('distributeDesc'))}</p>
+            <button type="button" data-action="gen-dist-code" class="shrink-0 inline-flex h-9 items-center gap-1 rounded-xl bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700 active:scale-95 transition">
+              ${ICONS.plus}<span>${escapeHtml(t('distributeNewCode'))}</span>
+            </button>
+          </div>
+          ${state.distCodes.map(c => {
+            const isRevoked = c.status !== 'active';
+            const cardCls = isRevoked
+              ? 'border border-dashed border-slate-300 bg-slate-50/70'
+              : 'border border-slate-200/80 bg-white shadow-soft';
+            return `
+            <article class="box-border w-full rounded-2xl ${cardCls} p-3.5 space-y-3">
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <div class="flex items-center gap-1.5">
+                    <span class="rounded-full px-2.5 py-0.5 text-[11px] font-medium ${!isRevoked ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200/80 text-slate-600'}">${escapeHtml(!isRevoked ? t('distributeActive') : t('distributeRevoked'))}</span>
+                    <span class="rounded-full ${!isRevoked ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-600'} px-2.5 py-0.5 text-[11px] font-medium">${escapeHtml(c.type === 'single' ? t('distributeTypeSingle') : t('distributeTypeClass'))}</span>
+                  </div>
+                  <div class="mt-2 text-lg font-mono font-semibold tracking-widest ${isRevoked ? 'text-slate-600' : 'text-slate-900'}">${escapeHtml(c.code)}</div>
+                  <p class="mt-0.5 text-xs text-slate-500">${escapeHtml(tx(c.groupTitle))} · ${escapeHtml(t('distributeUses')(c.used, c.max))}</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                ${!isRevoked ? `
+                  <button type="button" data-copy-code="${escapeHtml(c.code)}" class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700 transition">
+                    ${ICONS.copy}<span>${escapeHtml(t('distributeCopy'))}</span>
+                  </button>
+                  <button type="button" data-revoke-code="${c.id}" class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 text-xs font-semibold text-rose-600 hover:bg-rose-50 transition">${ICONS.ban}<span>${escapeHtml(t('distributeRevoke'))}</span></button>
+                ` : `
+                  <span class="text-xs font-medium text-slate-500">${escapeHtml(t('distributeRevoked'))} · ${c.expires}</span>
+                `}
+              </div>
+            </article>`;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderApp() {
+      document.documentElement.lang = state.lang;
+      updateProtoToolbar();
+      renderTopbar();
+      renderTabbar();
+      const main = document.getElementById('app-main');
+      if (state.subPage) {
+        if (state.subPage.type === 'supervision') main.innerHTML = renderSubPageSupervision();
+        else if (state.subPage.type === 'study-settings') main.innerHTML = renderSubPageStudySettings();
+        else if (state.subPage.type === 'readonly-records') main.innerHTML = renderSubPageReadonlyRecords(state.subPage.studentId);
+        else main.innerHTML = renderSubPageSecurity(state.subPage.type);
+      } else if (state.workspace === 'studio') {
+        main.innerHTML = state.studioTab === 'studio' ? renderStudio() : renderDistribute();
+      } else if (state.studentTab === 'today') {
+        main.innerHTML = renderToday();
+      } else if (state.studentTab === 'library') {
+        main.innerHTML = renderLibrary();
+      } else if (state.studentTab === 'records') {
+        main.innerHTML = renderRecords();
+      } else {
+        main.innerHTML = renderMe();
+      }
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+    }
+
+    function openPasswordPrompt(title, desc, onSuccess, openerEl) {
+      openDrawer(title, `
+        <p class="text-xs text-slate-500">${escapeHtml(desc)}</p>
+        <input id="pwd-verify-input" type="password" placeholder="${escapeHtml(t('pwdPlaceholder'))}" class="w-full h-11 rounded-xl border border-slate-300 px-3 text-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
+        <p class="text-[11px] text-slate-500">${escapeHtml(t('pwdHint'))}</p>
+        <button type="button" id="btn-pwd-verify" class="w-full h-11 rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition">${escapeHtml(t('pwdConfirmBtn'))}</button>
+      `, openerEl);
+      document.getElementById('btn-pwd-verify')?.addEventListener('click', () => {
+        const v = (document.getElementById('pwd-verify-input')?.value || '').trim();
+        if (v !== '123456') { showToast(t('pwdWrong')); return; }
+        closeDrawer();
+        onSuccess();
+      });
+    }
+
+    // ---------- 全局事件绑定 ----------
+    document.addEventListener('click', (e) => {
+      const target = e.target.closest('button, [data-close-drawer], [data-hm-date]');
+      if (!target) return;
+
+      if (target.dataset.closeDrawer) { closeDrawer(); return; }
+
+      // Prototype 工具栏
+      if (target.id === 'btn-proto-lang') { state.lang = state.lang === 'zh-CN' ? 'en-US' : 'zh-CN'; renderApp(); showToast(t('toastLangChanged')); return; }
+      if (target.id === 'btn-vp-mobile') { state.viewport = 'mobile'; updateProtoToolbar(); return; }
+      if (target.id === 'btn-vp-tablet') { state.viewport = 'tablet'; updateProtoToolbar(); return; }
+      if (target.id === 'btn-state-normal') { state.subPage = null; state.workspace = 'student'; state.studentTab = 'today'; state.todayDemoState = 'normal'; renderApp(); return; }
+      if (target.id === 'btn-state-empty') { state.subPage = null; state.workspace = 'student'; state.studentTab = 'today'; state.todayDemoState = 'empty'; renderApp(); return; }
+      if (target.id === 'btn-state-cleared') { state.subPage = null; state.workspace = 'student'; state.studentTab = 'today'; state.todayDemoState = 'cleared'; renderApp(); return; }
+      if (target.id === 'btn-light-under') { state.lightingState = 'under'; renderApp(); return; }
+      if (target.id === 'btn-light-done') { state.lightingState = 'done'; renderApp(); return; }
+
+      // 底栏切换
+      if (target.dataset.studentTab) {
+        state.subPage = null;
+        state.studentTab = target.dataset.studentTab;
+        if (state.studentTab === 'records') state.recordsFilter = 'all';
+        renderApp();
+        return;
+      }
+      if (target.dataset.studioTab) {
+        state.subPage = null;
+        if (target.dataset.studioTab === 'back') {
+          state.workspace = 'student';
+          state.studentTab = 'today';
+        } else {
+          state.studioTab = target.dataset.studioTab;
+        }
+        renderApp();
+        return;
+      }
+
+      // 筛选与交互
+      if (target.dataset.libSubject) { state.librarySubject = target.dataset.libSubject; renderApp(); return; }
+      if (target.dataset.recFilter) { state.recordsFilter = target.dataset.recFilter; renderApp(); return; }
+      if (target.dataset.studioFilter) { state.studioFilter = target.dataset.studioFilter; renderApp(); return; }
+      if (target.dataset.hmDate) { state.selectedDate = state.selectedDate === target.dataset.hmDate ? null : target.dataset.hmDate; renderApp(); return; }
+
+      if (target.dataset.togglePin) {
+        const p = getActiveProfile();
+        const g = p.groups.find(x => x.id === target.dataset.togglePin);
+        if (g) {
+          g.pinned = !g.pinned;
+          p.todos.forEach(td => { if (td.group['zh-CN'] === g.title['zh-CN']) td.pinned = g.pinned; });
+          renderApp();
+          showToast(g.pinned ? t('toastPinned') : t('toastUnpinned'));
+        }
+        return;
+      }
+
+      if (target.dataset.removeGroup) {
+        const p = getActiveProfile();
+        p.groups = p.groups.filter(x => x.id !== target.dataset.removeGroup);
+        renderApp();
+        showToast(t('toastRemovedGroup'));
+        return;
+      }
+
+      if (target.dataset.copyCode) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(target.dataset.copyCode).catch(() => {});
+        }
+        showToast(t('toastCopied')(target.dataset.copyCode));
+        return;
+      }
+
+      if (target.dataset.revokeCode) {
+        const item = state.distCodes.find(x => x.id === target.dataset.revokeCode);
+        if (item) { item.status = 'revoked'; renderApp(); showToast(t('toastRevoked')(item.code)); }
+        return;
+      }
+
+      if (target.dataset.switchAccount) {
+        const nextAcc = getAccountById(target.dataset.switchAccount);
+        if (!nextAcc) return;
+        const doSwitch = () => {
+          state.activeAccountId = nextAcc.id;
+          state.subPage = null;
+          state.selectedDate = null;
+          state.librarySubject = 'ALL';
+          closeDrawer();
+          renderApp();
+          showToast(t('toastSwitchedProfile')(tx(nextAcc.name)));
+        };
+        if (nextAcc.id === state.activeAccountId) { closeDrawer(); return; }
+        if (!nextAcc.allowQuickSwitch) {
+          openPasswordPrompt(t('pwdModalTitle'), t('pwdModalDesc')(tx(nextAcc.name)), doSwitch, target);
+        } else {
+          doSwitch();
+        }
+        return;
+      }
+
+      if (target.dataset.viewStudent) {
+        state.subPage = { type: 'readonly-records', studentId: target.dataset.viewStudent, returnTo: 'supervision' };
+        renderApp();
+        return;
+      }
+
+      if (target.dataset.resetChildPwd) {
+        const stu = getAccountById(target.dataset.resetChildPwd);
+        if (!stu) return;
+        openDrawer(t('supResetPwdTitle'), `
+          <p class="text-xs text-slate-500">${escapeHtml(t('supResetPwdDesc')(tx(stu.name), stu.username))}</p>
+          <input id="reset-child-pwd-input" type="password" placeholder="${escapeHtml(t('supResetPwdPh'))}" class="w-full h-11 rounded-xl border border-slate-300 px-3 text-sm focus:border-indigo-600 focus:outline-none" />
+          <button type="button" id="btn-reset-child-pwd" class="w-full h-11 rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition">${escapeHtml(t('supResetPwdSubmit'))}</button>
+        `, target);
+        document.getElementById('btn-reset-child-pwd')?.addEventListener('click', () => {
+          const val = (document.getElementById('reset-child-pwd-input')?.value || '').trim();
+          if (val.length < 6) { showToast(t('supChildErrPwd')); return; }
+          closeDrawer();
+          showToast(state.lang === 'zh-CN' ? `已重置「${tx(stu.name)}」登录密码并退出其他设备` : `Reset password for ${tx(stu.name)}`);
+        });
+        return;
+      }
+
+      if (target.dataset.unbindSup) {
+        const acc = getActiveAccount();
+        acc.supervisors = acc.supervisors.filter(s => s.id !== target.dataset.unbindSup);
+        renderApp();
+        showToast(state.lang === 'zh-CN' ? '已解除督学绑定' : 'Supervision unlinked');
+        return;
+      }
+
+      if (target.dataset.unbindStudent) {
+        const acc = getActiveAccount();
+        acc.students = acc.students.filter(s => s.accountId !== target.dataset.unbindStudent);
+        renderApp();
+        showToast(state.lang === 'zh-CN' ? '已解除督学绑定' : 'Supervision unlinked');
+        return;
+      }
+
+      if (target.dataset.openRecord) {
+        const rec = getActiveProfile().records.find(x => x.id === target.dataset.openRecord);
+        if (rec) {
+          openDrawer(t('recordDetailTitle'), `
+            <div class="space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-semibold text-slate-900">${escapeHtml(tx(rec.title))}</h3>
+                <span class="text-sm font-semibold text-indigo-700">${escapeHtml(rec.scoreText)}</span>
+              </div>
+              <p class="text-xs text-slate-500">${dateByOffset(rec.dateOffset)} ${rec.time} · ${rec.durationMin} ${escapeHtml(t('minUnit'))}</p>
+              <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-700">${escapeHtml(tx(rec.note))}</div>
+              <button type="button" data-action="toast-play-audio" class="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-indigo-50 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition">${ICONS.mic}<span>${state.lang === 'zh-CN' ? '回放本次背诵原声' : 'Play original recording'}</span></button>
+              <p class="text-[11px] text-slate-500">${state.lang === 'zh-CN' ? '原声与原图按留存策略保留 90 / 180 天，到期后仅保留文字记录与得分。' : 'Media evidence is kept for 90 / 180 days; text records and scores remain permanently.'}</p>
+            </div>
+          `, target);
+        }
+        return;
+      }
+
+      const act = target.dataset.action;
+      if (!act) return;
+
+      if (act === 'subpage-back') {
+        if (state.subPage && state.subPage.returnTo === 'supervision') {
+          state.subPage = { type: 'supervision' };
+        } else {
+          state.subPage = null;
+        }
+        renderApp();
+      }
+      else if (act === 'open-help') {
+        const key = target.dataset.helpKey || 'today';
+        const helpObj = PAGE_HELP[key] || PAGE_HELP.today;
+        openDrawer(t('helpTitle'), `
+          <div class="rounded-2xl bg-indigo-50/70 border border-indigo-200/80 p-4 text-xs text-slate-700 leading-relaxed">
+            ${escapeHtml(tx(helpObj))}
+          </div>
+          <button type="button" data-close-drawer="1" class="w-full h-11 rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition">${escapeHtml(t('close'))}</button>
+        `, target);
+      }
+      else if (act === 'go-library') { state.studentTab = 'library'; renderApp(); }
+      else if (act === 'go-calendar') { state.studentTab = 'records'; state.recordsFilter = 'all'; renderApp(); }
+      else if (act === 'go-mistakes') { state.studentTab = 'records'; state.recordsFilter = 'mistakes'; renderApp(); }
+      else if (act === 'clear-date') { state.selectedDate = null; renderApp(); }
+      else if (act === 'scroll-starter') { document.getElementById('starter-section')?.scrollIntoView({ behavior: 'smooth' }); }
+      else if (act === 'practice-more') { showToast(t('toastPracticeMore')); }
+      else if (act === 'join-starter') { state.todayDemoState = 'normal'; renderApp(); showToast(t('toastAddedStarter')(target.dataset.title || '')); }
+      else if (act === 'switch-to-studio') { state.subPage = null; state.workspace = 'studio'; state.studioTab = 'studio'; renderApp(); }
+      else if (act === 'dismiss-install') { state.installDismissed = true; renderApp(); showToast(t('toastInstalledDismiss')); }
+      else if (act === 'toggle-lang') { state.lang = state.lang === 'zh-CN' ? 'en-US' : 'zh-CN'; renderApp(); showToast(t('toastLangChanged')); }
+      else if (act === 'check-update') { showToast(t('toastUpdated')); }
+      else if (act === 'clear-offline') { showToast(t('toastClearedOffline')); }
+      else if (act === 'open-change-pwd') { state.subPage = { type: 'change-pwd' }; renderApp(); }
+      else if (act === 'open-bind-email') { state.subPage = { type: 'bind-email' }; renderApp(); }
+      else if (act === 'open-change-email') { state.subPage = { type: 'change-email' }; renderApp(); }
+      else if (act === 'submit-bind-email') {
+        const val = (document.getElementById('bind-email-input')?.value || '').trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) { showToast(state.lang === 'zh-CN' ? '请输入有效的邮箱地址' : 'Please enter a valid email'); return; }
+        getActiveAccount().email = val;
+        state.subPage = null;
+        renderApp();
+        showToast(state.lang === 'zh-CN' ? '邮箱绑定成功，已升级为完整独立账号' : 'Email bound successfully');
+      }
+      else if (act === 'submit-change-pwd') {
+        state.subPage = null;
+        renderApp();
+        showToast(state.lang === 'zh-CN' ? '演示：密码已修改，其他设备将退出登录' : 'Demo: password updated');
+      }
+      else if (act === 'toggle-quick-switch') {
+        const acc = getActiveAccount();
+        if (acc.allowQuickSwitch) {
+          acc.allowQuickSwitch = false;
+          renderApp();
+          showToast(state.lang === 'zh-CN' ? '已关闭本机免密切换，切回时需验证密码' : 'Quick switch without password turned off');
+        } else {
+          openPasswordPrompt(t('pwdModalTitle'), t('pwdEnableQuickDesc'), () => {
+            acc.allowQuickSwitch = true;
+            renderApp();
+            showToast(state.lang === 'zh-CN' ? '已开启本机免密切换' : 'Quick switch enabled');
+          }, target);
+        }
+      }
+      else if (act === 'refresh-bind-code') {
+        const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+        let code = '';
+        for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+        getActiveAccount().myBindCode = code;
+        renderApp();
+        showToast(state.lang === 'zh-CN' ? `已刷新 6 位绑定码：${code}` : `Refreshed bind code: ${code}`);
+      }
+      else if (act === 'open-enter-bind-code') {
+        openDrawer(t('supEnterCodeTitle'), `
+          <p class="text-xs text-slate-500">${escapeHtml(t('supEnterCodeDesc'))}</p>
+          <input id="enter-bind-code-input" type="text" maxlength="6" placeholder="${escapeHtml(t('supEnterCodePlaceholder'))}" class="w-full h-11 rounded-xl border border-slate-300 px-3 font-mono tracking-widest uppercase text-sm focus:border-indigo-600 focus:outline-none" />
+          <p class="text-[11px] text-slate-500">${escapeHtml(t('supEnterCodeHint'))}</p>
+          <button type="button" id="btn-submit-bind-code" class="w-full h-11 rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition">${escapeHtml(t('confirm'))}</button>
+        `, target);
+        document.getElementById('btn-submit-bind-code')?.addEventListener('click', () => {
+          const val = (document.getElementById('enter-bind-code-input')?.value || '').trim();
+          if (!/^[A-Za-z0-9]{6}$/.test(val)) { showToast(t('supEnterCodeInvalid')); return; }
+          const acc = getActiveAccount();
+          const candidate = state.accounts.find(a => a.id !== acc.id && !acc.students.some(s => s.accountId === a.id));
+          if (candidate) {
+            acc.students.push({ accountId: candidate.id, since: '2026-12-20', isCreatorParent: false });
+          }
+          closeDrawer();
+          renderApp();
+          showToast(state.lang === 'zh-CN' ? '绑定成功（BOUND），可点击查看只读记录' : 'Linked (BOUND)');
+        });
+      }
+      else if (act === 'open-create-child') {
+        openDrawer(t('supCreateChildTitle'), `
+          <p class="text-xs text-slate-500">${escapeHtml(t('supCreateChildDesc'))}</p>
+          <div class="space-y-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">${escapeHtml(t('supChildNickname'))}</label>
+              <input id="child-nick" type="text" maxlength="20" placeholder="${escapeHtml(t('supChildNicknamePh'))}" class="w-full h-10 rounded-xl border border-slate-300 px-3 text-sm focus:border-indigo-600 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">${escapeHtml(t('supChildUsername'))}</label>
+              <input id="child-uname" type="text" maxlength="24" placeholder="${escapeHtml(t('supChildUsernamePh'))}" class="w-full h-10 rounded-xl border border-slate-300 px-3 text-sm font-mono focus:border-indigo-600 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">${escapeHtml(t('supChildPassword'))}</label>
+              <input id="child-pwd" type="password" placeholder="${escapeHtml(t('supChildPasswordPh'))}" class="w-full h-10 rounded-xl border border-slate-300 px-3 text-sm focus:border-indigo-600 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">${escapeHtml(t('supChildGrade'))}</label>
+              <select id="child-grade" class="w-full h-10 rounded-xl border border-slate-300 px-3 text-sm bg-white focus:border-indigo-600 focus:outline-none">
+                <option value="五年级">五年级 / Grade 5</option>
+                <option value="六年级">六年级 / Grade 6</option>
+                <option value="七年级">七年级 / Grade 7</option>
+                <option value="八年级">八年级 / Grade 8</option>
+              </select>
+            </div>
+          </div>
+          <button type="button" id="btn-submit-create-child" class="w-full h-11 rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition">${escapeHtml(t('supCreateChildSubmit'))}</button>
+        `, target);
+        document.getElementById('btn-submit-create-child')?.addEventListener('click', () => {
+          const nick = (document.getElementById('child-nick')?.value || '').trim();
+          const uname = (document.getElementById('child-uname')?.value || '').trim();
+          const pwd = (document.getElementById('child-pwd')?.value || '').trim();
+          const grade = document.getElementById('child-grade')?.value || '六年级';
+          if (!nick) { showToast(t('supChildErrNickname')); return; }
+          if (!/^[A-Za-z][A-Za-z0-9_]{3,23}$/.test(uname) || uname.includes('@')) { showToast(t('supChildErrUsername')); return; }
+          if (state.accounts.some(a => a.username === uname)) { showToast(t('supChildErrDup')); return; }
+          if (pwd.length < 6) { showToast(t('supChildErrPwd')); return; }
+          const parent = getActiveAccount();
+          const newId = 'acc-' + Date.now();
+          const newAcc = {
+            id: newId,
+            name: { 'zh-CN': nick, 'en-US': nick },
+            grade: { 'zh-CN': grade, 'en-US': grade },
+            initials: nick.slice(0, 1).toUpperCase(),
+            avatarBg: 'bg-sky-100 text-sky-700',
+            role: 'child',
+            username: uname,
+            email: '',
+            allowQuickSwitch: true,
+            streak: 0,
+            completedToday: 0,
+            targetToday: 7,
+            underMinutes: 0,
+            doneMinutes: 3,
+            voiceUsedMin: 0,
+            voiceMaxMin: 5,
+            photoUsed: 0,
+            photoMax: 12,
+            timezone: 'Asia/Shanghai',
+            dailyNew: 2,
+            dailyReview: 5,
+            fuzzyTone: true,
+            myBindCode: '734912',
+            supervisors: [{ id: parent.id, name: parent.name, since: '2026-12-20', isCreatorParent: true }],
+            students: [],
+            heatmap: buildHeatmapData(15),
+            groups: [],
+            todos: [],
+            records: []
+          };
+          if (state.accounts.length < 5) state.accounts.push(newAcc);
+          parent.students.push({ accountId: newId, since: '2026-12-20', isCreatorParent: true });
+          closeDrawer();
+          renderApp();
+          showToast(state.lang === 'zh-CN' ? `已为「${nick}」创建免邮箱独立账号并自动绑定` : `Created account for ${nick} and linked`);
+        });
+      }
+      else if (act === 'toast-logout') { showToast(state.lang === 'zh-CN' ? '演示：已弹出退出确认（可选是否移除本机快捷入口）' : 'Demo: sign-out confirmation shown'); }
+      else if (act === 'toast-delete') { showToast(state.lang === 'zh-CN' ? '演示：已展示注销影响说明与二次确认' : 'Demo: account deletion confirmation shown'); }
+      else if (act === 'toast-play-audio') { showToast(state.lang === 'zh-CN' ? '演示：正在播放原声录音' : 'Demo: playing original audio'); }
+      else if (act === 'toast-manage-items') { showToast(state.lang === 'zh-CN' ? '演示：打开题目管理与单题编辑抽屉' : 'Demo: opens item manager drawer'); }
+      else if (act === 'gen-dist-code') {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let code = '';
+        for (let i = 0; i < 8; i++) code += chars[Math.floor(Math.random() * chars.length)];
+        state.distCodes.unshift({ id: 'dc-' + Date.now(), code, groupTitle: state.studioGroups[0].title, type: 'class', used: 0, max: 40, status: 'active', expires: '2027-06-30' });
+        renderApp();
+        showToast(t('toastGenerated')(code));
+      }
+      else if (act === 'open-account-switch') {
+        openDrawer(t('accountSwitchTitle'), `
+          <p class="text-xs text-slate-500 leading-relaxed">${escapeHtml(t('accountSwitchDesc'))}</p>
+          <div class="space-y-2">
+            ${state.accounts.map(a => {
+              const active = a.id === state.activeAccountId;
+              return `
+                <button type="button" data-switch-account="${a.id}" class="w-full flex items-center justify-between gap-2 rounded-2xl border ${active ? 'border-indigo-600 bg-indigo-50/50' : 'border-slate-200 bg-white hover:bg-slate-50'} p-3.5 text-left transition">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${a.avatarBg}">${escapeHtml(a.initials)}</span>
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="text-sm font-semibold text-slate-900">${escapeHtml(tx(a.name))}</span>
+                        <span class="rounded px-1.5 py-0.5 text-[10px] font-medium ${a.allowQuickSwitch ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}">${escapeHtml(a.allowQuickSwitch ? t('badgeQuickFree') : t('badgeNeedPwd'))}</span>
+                      </div>
+                      <div class="text-xs text-slate-500 truncate">${escapeHtml(tx(a.grade))} · ${escapeHtml(a.email || ('@' + a.username))}</div>
+                    </div>
+                  </div>
+                  ${active ? `<span class="shrink-0 rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-medium text-white">${escapeHtml(t('currentTag'))}</span>` : ''}
+                </button>
+              `;
+            }).join('')}
+          </div>
+          <p class="text-[11px] text-slate-500 text-center">${state.lang === 'zh-CN' ? `本机已保存 ${state.accounts.length} / 5 个快捷账号` : `${state.accounts.length} / 5 saved accounts on this device`}</p>
+        `, target);
+      }
+      else if (act === 'open-redeem') {
+        openDrawer(t('redeemTitle'), `
+          <p class="text-xs text-slate-500">${escapeHtml(t('redeemDesc'))}</p>
+          <input id="redeem-input" type="text" maxlength="12" placeholder="${escapeHtml(t('redeemPlaceholder'))}" class="w-full h-12 rounded-xl border border-slate-300 px-4 font-mono text-base uppercase tracking-widest text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
+          <p class="text-[11px] text-slate-500">${escapeHtml(t('redeemHint'))}</p>
+          <button type="button" id="btn-redeem-submit" class="w-full h-11 rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition">${escapeHtml(t('redeemSubmit'))}</button>
+        `, target);
+        document.getElementById('btn-redeem-submit')?.addEventListener('click', () => {
+          const val = (document.getElementById('redeem-input')?.value || '').replace(/\s+/g, '').toUpperCase();
+          if (!/^[A-HJ-NP-Z2-9]{8}$/.test(val)) { showToast(t('redeemInvalid')); return; }
+          closeDrawer();
+          if (state.todayDemoState === 'empty') state.todayDemoState = 'normal';
+          renderApp();
+          showToast(t('toastRedeemOk'));
+        });
+      }
+      else if (act === 'open-study-preview') {
+        openDrawer(t('studyPreviewTitle'), `
+          <div class="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2">
+            <div class="text-sm font-semibold text-slate-900">${escapeHtml(target.dataset.title || tx(getActiveProfile().todos[0]?.title))}</div>
+            <p class="text-xs text-slate-600 leading-relaxed">${state.lang === 'zh-CN' ? '正式版将直接进入沉浸式古诗文背诵 / 拍图批改页，并自动统计有效学习时长。' : 'Opens the focused recitation or photo check view and tracks active study time.'}</p>
+          </div>
+          <button type="button" data-close-drawer="1" class="w-full h-11 rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition">${escapeHtml(t('close'))}</button>
+        `, target);
+      }
+      else if (act === 'open-install-guide') {
+        openDrawer(t('installGuideTitle'), `
+          <ol class="space-y-2.5 text-xs text-slate-700 list-decimal pl-4 leading-relaxed">
+            <li>${state.lang === 'zh-CN' ? 'iOS Safari：点击底部分享图标，选择「添加到主屏幕」。' : 'iOS Safari: tap Share, then select Add to Home Screen.'}</li>
+            <li>${state.lang === 'zh-CN' ? '安卓浏览器：打开右上角菜单，选择「安装应用 / 添加到桌面」。' : 'Android browsers: open the menu and tap Install app / Add to home screen.'}</li>
+            <li>${state.lang === 'zh-CN' ? '微信内打开：先点右上角在默认浏览器中打开，再按上述步骤操作。' : 'Inside WeChat: open in your default browser first, then follow the steps above.'}</li>
+          </ol>
+          <button type="button" id="btn-mark-installed" class="w-full h-11 rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition">${state.lang === 'zh-CN' ? '标记已添加到桌面（演示）' : 'Mark as added (demo)'}</button>
+        `, target);
+        document.getElementById('btn-mark-installed')?.addEventListener('click', () => {
+          state.installDone = true;
+          closeDrawer();
+          renderApp();
+        });
+      }
+      else if (act === 'open-study-settings') {
+        state.subPage = { type: 'study-settings' };
+        renderApp();
+      }
+      else if (act === 'open-supervision') {
+        state.subPage = { type: 'supervision' };
+        renderApp();
+      }
+      else if (act === 'open-create-group') {
+        openDrawer(t('createGroupTitle'), `
+          <div class="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1 text-xs font-medium">
+            <div class="rounded-lg bg-white py-2 text-center text-indigo-700 shadow-sm">${escapeHtml(t('tabForm'))}</div>
+            <div class="rounded-lg py-2 text-center text-slate-600">${escapeHtml(t('tabImport'))}</div>
+          </div>
+          <input type="text" placeholder="${state.lang === 'zh-CN' ? '例如：八年级上册古诗文' : 'e.g. Grade 8 Classical Poems'}" class="w-full h-11 rounded-xl border border-slate-300 px-3 text-sm focus:border-indigo-600 focus:outline-none" />
+          <button type="button" data-close-drawer="1" class="w-full h-11 rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition">${escapeHtml(t('save'))}</button>
+        `, target);
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeDrawer();
+    });
+
+    renderApp();
+  </script>
+</body>
+</html>

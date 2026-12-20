@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Vipaa — 古诗文背诵原型</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'sans-serif'],
+            },
+          },
+        },
+      };
+    </script>
+  </head>
+  <body class="bg-slate-100 text-slate-900 font-sans antialiased">
+    <!-- Prototype Toolbar (Desktop helper only) -->
+    <div class="mx-auto max-w-lg px-4 pt-3 pb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+      <div class="flex items-center gap-2">
+        <span class="inline-flex items-center rounded-md bg-indigo-50 px-2 py-0.5 font-medium text-indigo-700">Prototype</span>
+        <span id="toolbar-hint">390×812 / Pad 竖屏 · 浅色 Indigo</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button
+          id="btn-lang"
+          type="button"
+          class="cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+        >
+          EN
+        </button>
+        <button
+          id="btn-sim-pass"
+          type="button"
+          class="cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+        >
+          模拟达标
+        </button>
+        <button
+          id="btn-sim-fail"
+          type="button"
+          class="cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+        >
+          模拟未达标
+        </button>
+      </div>
+    </div>
+
+    <!-- App Frame -->
+    <div class="mx-auto flex min-h-[calc(100vh-48px)] max-w-lg flex-col bg-slate-50 shadow-sm sm:rounded-3xl sm:border sm:border-slate-200 sm:overflow-hidden sm:my-1">
+      <!-- Header -->
+      <header class="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200/80 bg-white/90 px-4 py-3 backdrop-blur-sm">
+        <button
+          id="btn-back"
+          type="button"
+          aria-label="返回今日待办"
+          class="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 active:scale-95 transition"
+        >
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+        </button>
+        <div class="text-center">
+          <div id="header-title" class="text-sm font-semibold text-slate-900">古诗文背诵</div>
+          <div id="header-progress" class="text-xs text-slate-500">第 2 / 5 项 · 待复习（第 2 轮）</div>
+        </div>
+        <div class="flex h-11 items-center justify-end pr-1">
+          <span class="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">12 min</span>
+        </div>
+      </header>
+
+      <!-- Progress Bar -->
+      <div class="h-1 w-full bg-slate-200/70">
+        <div class="h-1 w-2/5 rounded-r-full bg-indigo-600 transition-all duration-300"></div>
+      </div>
+
+      <!-- Main Scroll Content -->
+      <main class="flex-1 overflow-y-auto overscroll-contain px-4 py-5 pb-28 space-y-4">
+        <!-- Task Title Card -->
+        <section class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700" data-i18n="groupTag">七上必背古诗文</span>
+                <span class="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600" data-i18n="reviewBadge">间隔 · 3 天</span>
+              </div>
+              <h1 class="mt-2.5 text-2xl font-semibold tracking-tight text-slate-900">望岳</h1>
+              <p class="mt-0.5 text-sm text-slate-500">〔唐〕杜甫 · 五言古诗</p>
+            </div>
+            <!-- Visibility Mode Toggle -->
+            <div class="flex flex-col items-end gap-1.5">
+              <div class="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-medium" role="group" aria-label="原文遮罩模式">
+                <button data-mask="show" type="button" class="mask-btn cursor-pointer rounded-lg px-2.5 py-1.5 transition">原文</button>
+                <button data-mask="hint" type="button" class="mask-btn cursor-pointer rounded-lg px-2.5 py-1.5 transition">首字</button>
+                <button data-mask="hide" type="button" class="mask-btn cursor-pointer rounded-lg px-2.5 py-1.5 transition">背诵</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Poem Lines -->
+          <div id="poem-container" class="mt-5 space-y-3 rounded-xl bg-slate-50/80 px-4 py-5 text-center"></div>
+
+          <!-- Reference Audio Control -->
+          <div class="mt-4 flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+            <button
+              id="btn-play-demo"
+              type="button"
+              aria-label="播放示范朗读"
+              class="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm hover:bg-indigo-700 active:scale-95 transition"
+            >
+              <svg id="icon-play" class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+              <svg id="icon-pause" class="hidden h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M6 5h4v14H6zm8 0h4v14h-4z" />
+              </svg>
+            </button>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-medium text-slate-700" data-i18n="demoTitle">示范朗读</span>
+                <span id="demo-time" class="tabular-nums text-slate-500">00:00 / 00:28</span>
+              </div>
+              <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                <div id="demo-bar" class="h-full w-0 rounded-full bg-indigo-600 transition-all duration-200"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- State A: Recording Panel -->
+        <section id="panel-record" class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-slate-900" data-i18n="recordHeading">开始背诵校验</h2>
+            <span class="text-xs text-slate-500 tabular-nums" id="quota-label">今日剩余 48 / 50 次</span>
+          </div>
+
+          <div class="mt-5 flex flex-col items-center gap-3">
+            <button
+              id="btn-record"
+              type="button"
+              class="inline-flex h-20 w-20 cursor-pointer items-center justify-center rounded-full bg-indigo-600 text-white shadow-md shadow-indigo-200 hover:bg-indigo-700 active:scale-95 transition"
+              aria-label="开始录音"
+            >
+              <svg id="icon-mic" class="h-8 w-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                <line x1="12" x2="12" y1="19" y2="22" />
+              </svg>
+              <svg id="icon-stop" class="hidden h-7 w-7" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <rect x="6" y="6" width="12" height="12" rx="2" />
+              </svg>
+            </button>
+            <div id="record-status" class="text-sm font-medium text-slate-700" data-i18n="tapToRecord">点击开始背诵</div>
+            <div id="record-timer" class="text-xs tabular-nums text-slate-500">单次最长 5 分钟 · 弱网自动暂存</div>
+          </div>
+
+          <!-- Simulated Waveform -->
+          <div id="record-wave" class="hidden mt-4 flex h-8 items-center justify-center gap-1.5" aria-hidden="true">
+            <span class="h-3 w-1 rounded-full bg-indigo-400 animate-pulse"></span>
+            <span class="h-6 w-1 rounded-full bg-indigo-600 animate-pulse"></span>
+            <span class="h-4 w-1 rounded-full bg-indigo-500 animate-pulse"></span>
+            <span class="h-7 w-1 rounded-full bg-indigo-600 animate-pulse"></span>
+            <span class="h-5 w-1 rounded-full bg-indigo-400 animate-pulse"></span>
+            <span class="h-3 w-1 rounded-full bg-indigo-500 animate-pulse"></span>
+            <span class="h-6 w-1 rounded-full bg-indigo-600 animate-pulse"></span>
+          </div>
+        </section>
+
+        <!-- State B: Grading Skeleton -->
+        <section id="panel-loading" class="hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm" aria-busy="true" aria-live="polite">
+          <div class="flex items-center justify-between">
+            <div class="text-sm font-semibold text-slate-900" data-i18n="gradingTitle">正在校验背诵内容</div>
+            <span class="text-xs font-medium text-indigo-600" id="grading-step">步骤 1 / 2 · 听音转写</span>
+          </div>
+          <div class="mt-4 space-y-2.5 animate-pulse">
+            <div class="h-4 w-3/4 rounded-lg bg-slate-200"></div>
+            <div class="h-4 w-full rounded-lg bg-slate-200"></div>
+            <div class="h-4 w-5/6 rounded-lg bg-slate-200"></div>
+          </div>
+          <p class="mt-4 text-xs text-slate-500" data-i18n="gradingHint">已保留本地录音，完成后自动展示逐字结果。</p>
+        </section>
+
+        <!-- State C: Result & Diff Panel -->
+        <section id="panel-result" class="hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-4">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div id="score-ring" class="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-xl font-bold tabular-nums text-emerald-700">92</div>
+              <div>
+                <div class="flex items-center gap-2">
+                  <span id="result-badge" class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">已达标</span>
+                  <span id="override-badge" class="hidden inline-flex items-center rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-700">人工通过</span>
+                </div>
+                <p id="result-summary" class="mt-1 text-xs text-slate-600">正确 37 · 同音容错 1 · 错字 1 · 漏背 1</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Legend (color + non-color cues) -->
+          <div class="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+            <span class="rounded-md bg-slate-100 px-2 py-0.5">正确</span>
+            <span class="rounded-md bg-sky-50 px-2 py-0.5 text-sky-700 underline decoration-dotted">同音容错</span>
+            <span class="rounded-md bg-rose-50 px-2 py-0.5 text-rose-700 underline decoration-rose-500">错字</span>
+            <span class="rounded-md bg-amber-50 px-2 py-0.5 text-amber-800 line-through">漏背</span>
+          </div>
+
+          <!-- Diff Text -->
+          <div id="diff-output" class="rounded-xl bg-slate-50 px-4 py-4 text-lg leading-[1.9] tracking-wide text-slate-900"></div>
+
+          <div id="diff-note" class="rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-2 text-xs text-sky-800"></div>
+
+          <!-- Action Buttons -->
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button
+              id="btn-retry"
+              type="button"
+              class="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 active:scale-[0.98] transition"
+            >
+              重新背诵
+            </button>
+            <button
+              id="btn-primary-next"
+              type="button"
+              class="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 active:scale-[0.98] transition"
+            >
+              下一个任务
+            </button>
+          </div>
+
+          <!-- Anti-frustration Manual Override -->
+          <div id="manual-override-box" class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+            <p class="text-xs text-slate-600" data-i18n="overrideHint">如认为批改有误可手动通过，保留原始记录供督学核查。</p>
+            <button
+              id="btn-manual-override"
+              type="button"
+              class="shrink-0 min-h-[44px] cursor-pointer rounded-xl border border-sky-200 bg-white px-3 text-xs font-semibold text-sky-700 hover:bg-sky-50 active:scale-95 transition"
+            >
+              人工通过
+            </button>
+          </div>
+        </section>
+      </main>
+
+      <!-- Bottom Navigation (Unified for Phone & Pad Portrait) -->
+      <nav aria-label="主导航" class="sticky bottom-0 z-10 grid grid-cols-4 border-t border-slate-200 bg-white/95 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-sm">
+        <button type="button" class="flex min-h-[44px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl text-indigo-600">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="18" height="18" x="3" y="4" rx="2" />
+            <path d="M16 2v4M8 2v4M3 10h18" />
+          </svg>
+          <span class="text-[11px] font-semibold" data-i18n="navToday">今日</span>
+        </button>
+        <button type="button" class="flex min-h-[44px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl text-slate-500 hover:text-slate-800">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+          </svg>
+          <span class="text-[11px] font-medium" data-i18n="navLibrary">题集</span>
+        </button>
+        <button type="button" class="flex min-h-[44px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl text-slate-500 hover:text-slate-800">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 3v18h18" />
+            <path d="m19 9-5 5-4-4-3 3" />
+          </svg>
+          <span class="text-[11px] font-medium" data-i18n="navStats">统计</span>
+        </button>
+        <button type="button" class="flex min-h-[44px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl text-slate-500 hover:text-slate-800">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="8" r="4" />
+            <path d="M20 21a8 8 0 0 0-16 0" />
+          </svg>
+          <span class="text-[11px] font-medium" data-i18n="navMe">我的</span>
+        </button>
+      </nav>
+    </div>
+
+    <script>
+      const POEM_LINES = [
+        '岱宗夫如何？齐鲁青未了。',
+        '造化钟神秀，阴阳割昏晓。',
+        '荡胸生曾云，决眦入归鸟。',
+        '会当凌绝顶，一览众山小。',
+      ];
+
+      const I18N = {
+        'zh-CN': {
+          btnLang: 'EN',
+          simPass: '模拟达标',
+          simFail: '模拟未达标',
+          headerTitle: '古诗文背诵',
+          headerProgress: '第 2 / 5 项 · 待复习（第 2 轮）',
+          groupTag: '七上必背古诗文',
+          reviewBadge: '间隔 · 3 天',
+          demoTitle: '示范朗读',
+          recordHeading: '开始背诵校验',
+          tapToRecord: '点击开始背诵',
+          recording: '正在录音，点击结束并批改',
+          gradingTitle: '正在校验背诵内容',
+          gradingHint: '已保留本地录音，完成后自动展示逐字结果。',
+          overrideHint: '如认为批改有误可手动通过，保留原始记录供督学核查。',
+          navToday: '今日',
+          navLibrary: '题集',
+          navStats: '统计',
+          navMe: '我的',
+        },
+        'en-US': {
+          btnLang: '中文',
+          simPass: 'Sim Pass',
+          simFail: 'Sim Fail',
+          headerTitle: 'Poem Recitation',
+          headerProgress: 'Task 2 / 5 · Due Review (R2)',
+          groupTag: 'Classic Poetry',
+          reviewBadge: 'Interval · 3d',
+          demoTitle: 'Reference Audio',
+          recordHeading: 'Recitation Check',
+          tapToRecord: 'Tap to start reciting',
+          recording: 'Recording... tap to submit',
+          gradingTitle: 'Checking recitation',
+          gradingHint: 'Audio saved locally. Character diff will appear shortly.',
+          overrideHint: 'If misjudged, mark as passed. Original record is kept for review.',
+          navToday: 'Today',
+          navLibrary: 'Sets',
+          navStats: 'Stats',
+          navMe: 'Me',
+        },
+      };
+
+      const MOCK_RESULTS = {
+        pass: {
+          score: 92,
+          passed: true,
+          summary: '正确 38 · 同音容错 1 · 错字 1 · 漏背 0',
+          note: '同音字容错：“决眦”识别为“决自”，无声调拼音一致已判为正确。',
+          lines: [
+            [{ c: '岱', s: 'eq' }, { c: '宗', s: 'eq' }, { c: '夫', s: 'eq' }, { c: '如', s: 'eq' }, { c: '何', s: 'eq' }, { c: '？', s: 'p' }, { c: '齐', s: 'eq' }, { c: '鲁', s: 'eq' }, { c: '青', s: 'eq' }, { c: '未', s: 'eq' }, { c: '了', s: 'eq' }, { c: '。', s: 'p' }],
+            [{ c: '造', s: 'eq' }, { c: '化', s: 'eq' }, { c: '钟', s: 'eq' }, { c: '神', s: 'eq' }, { c: '秀', s: 'eq' }, { c: '，', s: 'p' }, { c: '阴', s: 'eq' }, { c: '阳', s: 'eq' }, { c: '割', s: 'eq' }, { c: '昏', s: 'eq' }, { c: '晓', s: 'eq' }, { c: '。', s: 'p' }],
+            [{ c: '荡', s: 'eq' }, { c: '胸', s: 'eq' }, { c: '生', s: 'eq' }, { c: '曾', s: 'rep' }, { c: '云', s: 'eq' }, { c: '，', s: 'p' }, { c: '决', s: 'eq' }, { c: '眦', s: 'homo' }, { c: '入', s: 'eq' }, { c: '归', s: 'eq' }, { c: '鸟', s: 'eq' }, { c: '。', s: 'p' }],
+            [{ c: '会', s: 'eq' }, { c: '当', s: 'eq' }, { c: '凌', s: 'eq' }, { c: '绝', s: 'eq' }, { c: '顶', s: 'eq' }, { c: '，', s: 'p' }, { c: '一', s: 'eq' }, { c: '览', s: 'eq' }, { c: '众', s: 'eq' }, { c: '山', s: 'eq' }, { c: '小', s: 'eq' }, { c: '。', s: 'p' }],
+          ],
+        },
+        fail: {
+          score: 78,
+          passed: false,
+          summary: '正确 34 · 同音容错 1 · 错字 2 · 漏背 3',
+          note: '未达 85% 达标线：可立即重背推进进度，或如认为误判点击「人工通过」。',
+          lines: [
+            [{ c: '岱', s: 'eq' }, { c: '宗', s: 'eq' }, { c: '夫', s: 'eq' }, { c: '如', s: 'eq' }, { c: '何', s: 'eq' }, { c: '？', s: 'p' }, { c: '齐', s: 'eq' }, { c: '鲁', s: 'eq' }, { c: '青', s: 'eq' }, { c: '未', s: 'eq' }, { c: '了', s: 'eq' }, { c: '。', s: 'p' }],
+            [{ c: '造', s: 'eq' }, { c: '化', s: 'eq' }, { c: '钟', s: 'rep' }, { c: '神', s: 'eq' }, { c: '秀', s: 'eq' }, { c: '，', s: 'p' }, { c: '阴', s: 'eq' }, { c: '阳', s: 'eq' }, { c: '割', s: 'eq' }, { c: '昏', s: 'eq' }, { c: '晓', s: 'eq' }, { c: '。', s: 'p' }],
+            [{ c: '荡', s: 'eq' }, { c: '胸', s: 'eq' }, { c: '生', s: 'eq' }, { c: '曾', s: 'rep' }, { c: '云', s: 'eq' }, { c: '，', s: 'p' }, { c: '决', s: 'del' }, { c: '眦', s: 'del' }, { c: '入', s: 'del' }, { c: '归', s: 'eq' }, { c: '鸟', s: 'eq' }, { c: '。', s: 'p' }],
+            [{ c: '会', s: 'eq' }, { c: '当', s: 'eq' }, { c: '凌', s: 'eq' }, { c: '绝', s: 'homo' }, { c: '顶', s: 'eq' }, { c: '，', s: 'p' }, { c: '一', s: 'eq' }, { c: '览', s: 'eq' }, { c: '众', s: 'eq' }, { c: '山', s: 'eq' }, { c: '小', s: 'eq' }, { c: '。', s: 'p' }],
+          ],
+        },
+      };
+
+      let lang = 'zh-CN';
+      let maskMode = 'hint';
+      let isPlaying = false;
+      let playSec = 0;
+      let playTimer = null;
+      let isRecording = false;
+      let recSec = 0;
+      let recTimer = null;
+
+      function formatTime(sec) {
+        const m = String(Math.floor(sec / 60)).padStart(2, '0');
+        const s = String(sec % 60).padStart(2, '0');
+        return m + ':' + s;
+      }
+
+      function renderPoem() {
+        const container = document.getElementById('poem-container');
+        container.innerHTML = POEM_LINES.map((line) => {
+          if (maskMode === 'show') {
+            return '<p class="text-lg font-medium tracking-wider text-slate-900 leading-[1.8]">' + line + '</p>';
+          }
+          if (maskMode === 'hide') {
+            const masked = line.replace(/[\u4e00-\u9fa5]/g, '＿');
+            return '<p class="text-lg tracking-wider text-slate-500 leading-[1.8]">' + masked + '</p>';
+          }
+          const clauses = line.split(/([？，。])/).map((part) => {
+            if (!part || /[？，。]/.test(part)) return part;
+            return part[0] + part.slice(1).replace(/[\u4e00-\u9fa5]/g, '＿');
+          });
+          return '<p class="text-lg tracking-wider text-slate-700 leading-[1.8]">' + clauses.join('') + '</p>';
+        }).join('');
+
+        document.querySelectorAll('.mask-btn').forEach((btn) => {
+          const active = btn.getAttribute('data-mask') === maskMode;
+          btn.className = active
+            ? 'mask-btn cursor-pointer rounded-lg px-2.5 py-1.5 bg-white text-indigo-700 shadow-sm transition'
+            : 'mask-btn cursor-pointer rounded-lg px-2.5 py-1.5 text-slate-600 hover:text-slate-900 transition';
+        });
+      }
+
+      function applyLang() {
+        const dict = I18N[lang];
+        document.getElementById('btn-lang').textContent = dict.btnLang;
+        document.getElementById('btn-sim-pass').textContent = dict.simPass;
+        document.getElementById('btn-sim-fail').textContent = dict.simFail;
+        document.getElementById('header-title').textContent = dict.headerTitle;
+        document.getElementById('header-progress').textContent = dict.headerProgress;
+        document.querySelectorAll('[data-i18n]').forEach((el) => {
+          const key = el.getAttribute('data-i18n');
+          if (dict[key]) el.textContent = dict[key];
+        });
+      }
+
+      function showPanel(name) {
+        document.getElementById('panel-record').classList.toggle('hidden', name !== 'record');
+        document.getElementById('panel-loading').classList.toggle('hidden', name !== 'loading');
+        document.getElementById('panel-result').classList.toggle('hidden', name !== 'result');
+      }
+
+      function renderResult(type) {
+        const data = MOCK_RESULTS[type];
+        showPanel('result');
+        const ring = document.getElementById('score-ring');
+        const badge = document.getElementById('result-badge');
+        document.getElementById('override-badge').classList.add('hidden');
+
+        ring.textContent = String(data.score);
+        if (data.passed) {
+          ring.className = 'flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-xl font-bold tabular-nums text-emerald-700';
+          badge.className = 'inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700';
+          badge.textContent = '已达标 · 推进至 10 天';
+        } else {
+          ring.className = 'flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-xl font-bold tabular-nums text-amber-700';
+          badge.className = 'inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800';
+          badge.textContent = '未达标 · 留待重练';
+        }
+
+        document.getElementById('result-summary').textContent = data.summary;
+        document.getElementById('diff-note').textContent = data.note;
+
+        const diffHtml = data.lines
+          .map((row) => {
+            return (
+              '<div class="text-center">' +
+              row
+                .map((item) => {
+                  if (item.s === 'eq') return '<span>' + item.c + '</span>';
+                  if (item.s === 'p') return '<span class="text-slate-500">' + item.c + '</span>';
+                  if (item.s === 'homo') {
+                    return '<span class="mx-0.5 rounded bg-sky-50 px-0.5 text-sky-700 underline decoration-dotted">' + item.c + '</span>';
+                  }
+                  if (item.s === 'rep') {
+                    return '<span class="mx-0.5 rounded bg-rose-50 px-0.5 text-rose-700 underline decoration-rose-500">' + item.c + '</span>';
+                  }
+                  return '<span class="mx-0.5 rounded bg-amber-50 px-0.5 text-amber-800 line-through">' + item.c + '</span>';
+                })
+                .join('') +
+              '</div>'
+            );
+          })
+          .join('');
+        document.getElementById('diff-output').innerHTML = diffHtml;
+      }
+
+      function stopDemo() {
+        isPlaying = false;
+        if (playTimer) clearInterval(playTimer);
+        playTimer = null;
+        document.getElementById('icon-play').classList.remove('hidden');
+        document.getElementById('icon-pause').classList.add('hidden');
+      }
+
+      document.getElementById('btn-play-demo').addEventListener('click', () => {
+        if (isPlaying) {
+          stopDemo();
+          return;
+        }
+        isPlaying = true;
+        document.getElementById('icon-play').classList.add('hidden');
+        document.getElementById('icon-pause').classList.remove('hidden');
+        playTimer = setInterval(() => {
+          playSec = playSec >= 28 ? 0 : playSec + 1;
+          document.getElementById('demo-time').textContent = formatTime(playSec) + ' / 00:28';
+          document.getElementById('demo-bar').style.width = Math.round((playSec / 28) * 100) + '%';
+          if (playSec === 28) stopDemo();
+        }, 1000);
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && isPlaying) stopDemo();
+      });
+
+      document.getElementById('btn-record').addEventListener('click', () => {
+        if (navigator.vibrate) navigator.vibrate(10);
+        if (!isRecording) {
+          isRecording = true;
+          recSec = 0;
+          document.getElementById('icon-mic').classList.add('hidden');
+          document.getElementById('icon-stop').classList.remove('hidden');
+          document.getElementById('btn-record').className =
+            'inline-flex h-20 w-20 cursor-pointer items-center justify-center rounded-full bg-rose-600 text-white shadow-md shadow-rose-200 hover:bg-rose-700 active:scale-95 transition';
+          document.getElementById('record-status').textContent = I18N[lang].recording;
+          document.getElementById('record-wave').classList.remove('hidden');
+          recTimer = setInterval(() => {
+            recSec += 1;
+            document.getElementById('record-timer').textContent = '录音中 ' + formatTime(recSec) + ' / 05:00';
+          }, 1000);
+        } else {
+          isRecording = false;
+          if (recTimer) clearInterval(recTimer);
+          document.getElementById('icon-mic').classList.remove('hidden');
+          document.getElementById('icon-stop').classList.add('hidden');
+          document.getElementById('btn-record').className =
+            'inline-flex h-20 w-20 cursor-pointer items-center justify-center rounded-full bg-indigo-600 text-white shadow-md shadow-indigo-200 hover:bg-indigo-700 active:scale-95 transition';
+          document.getElementById('record-wave').classList.add('hidden');
+          showPanel('loading');
+          document.getElementById('grading-step').textContent = '步骤 1 / 2 · 听音转写';
+          setTimeout(() => {
+            document.getElementById('grading-step').textContent = '步骤 2 / 2 · 拼音对齐';
+          }, 700);
+          setTimeout(() => {
+            renderResult('fail');
+          }, 1400);
+        }
+      });
+
+      document.getElementById('btn-retry').addEventListener('click', () => {
+        showPanel('record');
+        document.getElementById('record-status').textContent = I18N[lang].tapToRecord;
+        document.getElementById('record-timer').textContent = '单次最长 5 分钟 · 弱网自动暂存';
+      });
+
+      document.getElementById('btn-manual-override').addEventListener('click', () => {
+        if (navigator.vibrate) navigator.vibrate(10);
+        document.getElementById('override-badge').classList.remove('hidden');
+        document.getElementById('result-badge').className =
+          'inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700';
+        document.getElementById('result-badge').textContent = '已推进至 10 天';
+      });
+
+      document.getElementById('btn-sim-pass').addEventListener('click', () => renderResult('pass'));
+      document.getElementById('btn-sim-fail').addEventListener('click', () => renderResult('fail'));
+      document.getElementById('btn-lang').addEventListener('click', () => {
+        lang = lang === 'zh-CN' ? 'en-US' : 'zh-CN';
+        applyLang();
+      });
+
+      document.querySelectorAll('.mask-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          maskMode = btn.getAttribute('data-mask');
+          renderPoem();
+        });
+      });
+
+      applyLang();
+      renderPoem();
+    </script>
+  </body>
+</html>
