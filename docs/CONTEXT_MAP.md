@@ -1,0 +1,20 @@
+# Vipaa 任务→规范精确取用地图 (Context Map)
+
+> **用法**：先按任务类型定位下表，只读“精确章节”，再按需扩展相邻小节。抽取单个章节：`./scripts/doc-section.sh <file> <heading>`。
+> **铁律**：本表是路由，不是阅读清单。**严禁整份加载** `DESIGN.md`、`docs/BUSINESS_RULES.md`、`docs/CODING_STANDARDS.md`、`docs/prd/m*.md` 或 `docs/tdd/*.md`；单次只取命中章节。
+
+| 任务类型 | 必读精确章节 | 按需扩展 / 门禁 |
+|---|---|---|
+| **UI / 前端页面** | `DESIGN.md` §2（Design Tokens）、§3（热力图色彩）、§4（Tailwind/组件）、§6（i18n）、§7（文案）、§8（容器/页面骨架）；`docs/GLOSSARY.md` §1–§4；对应 `prototype/*.html`；对应模块 PRD 的页面/交互章节 | `DESIGN.md` §1（角色工作台）、§5（PWA）；`docs/CODING_STANDARDS.md` §8（前端路由）；复用 `components/ui/*`；`npm run audit:ui --workspace=@topeetop/vipaa-frontend` |
+| **后端 API / Service** | `docs/CODING_STANDARDS.md` §2（C/S/M、Mapper、DI）、§3（DB/Schema/ID）、§4（REST/Zod/ApiError/IDOR）；对应模块 PRD §4 + §6（AC）；对应 `docs/tdd/*.md` 的接口/DB 小节 | `docs/CODING_STANDARDS.md` §5（媒体存储）、§6（Telemetry/TaskRelay）、§7.1（端口）；`subagent-driven-development`；`npm test` / `npm run build --workspace=...` |
+| **复习曲线 / 批改引擎** | `docs/BUSINESS_RULES.md` §1（业务红线）、§2（任务模型）、§3（复习曲线与状态机）、§4（AI 批改与人工覆写）、§5（配额与风控）；对应模块 PRD 与 TDD | `docs/CODING_STANDARDS.md` §2（事务）、§3.2（12 位 ID）；ASR 禁传原文上下文、保留 `manual_override` 原始证据 |
+| **DB / Migration** | `docs/CODING_STANDARDS.md` §3.1–§3.5；`db-schema/migration_vxxx.sql`；对应模块 TDD；`docs/BUSINESS_RULES.md` §1 | `docs/CODING_STANDARDS.md` §2.1（一表一 Mapper）；启动服务前确认迁移已执行 |
+| **Auth / 账号 / OpenAPI Key** | `docs/BUSINESS_RULES.md` §1（隔离与权限）、§5（限流与审计）；`docs/CODING_STANDARDS.md` §3.3、§4.4 | `DESIGN.md` §1；`docs/GLOSSARY.md` §1；复用 `@topeetop/auth-core`；禁止自建 accounts/密码表 |
+| **Bug-fix / Debug** | **先读失败测试/堆栈与相关源码**；`docs/CODING_STANDARDS.md` §2、§4、§6；仅当规则不清时查对应 `docs/BUSINESS_RULES.md` / `docs/tdd/*.md` 小节 | `bug-hunter` / `test-fixer`；必须补/改测试并跑 `npm test --workspace=...`；改源码走 `subagent-driven-development` |
+| **Docs / PRD** | `write-prd` 规范；对应 `docs/prd/m*.md` §4（流程）、§5（用户故事）、§6（AC）；`docs/GLOSSARY.md` §1–§4 | 核心学习/AI 规则加 `docs/BUSINESS_RULES.md` §1–§5；修改 `docs/prd/` 必须声明【已激活 write-prd 规范】 |
+| **Prototype** | `prototype` 技能；`DESIGN.md` §4/§7/§8；对应模块 PRD 的页面章节；现有 `prototype/*.html` 模式 | 必须 `invoke_subagent` 派发 `Prototype-Designer`；100% Tailwind、390×812、Node.js VM 语法校验 |
+| **TDD 文档** | `docs/TDD_STANDARDS.md` §2（技术选型）、§3（安全清单）、§4（关联文档）；对应模块 PRD §4 + §6；对应 `docs/CODING_STANDARDS.md` 章节 | `technical-design-doc-creator`；禁止私自替换选型；文末附本地架构自检表 |
+| **用户手册** | `docs/USER_GUIDE_STANDARDS.md` §1–§4；`docs/GLOSSARY.md` §1–§4；对应模块 PRD §4 + §6 | `write-guide`（`writing-documentation-with-diataxis`）；生成 `.html` 时同步 `frontend-design` |
+| **任何任务（执行策略）** | `GEMINI.md` §3「Token 成本与上下文治理」 | 按风险档位选择内联 / SDD；子代理 brief/report、台账与会话阈值见 `docs/SDD_GOVERNANCE.md` |
+
+**维护**：章节号以标题文字为准；修改被引用文档的章节标题或编号后，必须同步更新本表，并在收尾前运行 `npm run docs:check`；未通过不得声称完成。禁止在本表复制规范正文。

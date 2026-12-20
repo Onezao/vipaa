@@ -1,0 +1,59 @@
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Node dependencies
+node_modules/
+.npmrc
+
+# TypeScript build output & caches
+dist/
+dist-*/
+build/
+*.tsbuildinfo
+.cache/
+
+# Environment files & Secrets
+.env
+.env.*
+!.env.example
+!.env.sample
+tmp/local_env.dev
+
+# Temporary & runtime files
+tmp/
+temp/
+scratch/
+*.pid
+*.seed
+
+# Exported deployment image artifacts
+vipaa-backend-image-*.tar.gz
+vipaa-worker-image-*.tar.gz
+vipaa-frontend-image-*.tar.gz
+
+# Testing & Coverage
+coverage/
+.nyc_output/
+playwright-report/
+playwright-report-live/
+test-results/
+test-results-live/
+e2e-live/.auth/
+*.lcov
+
+# OS & Editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Antigravity CLI local storage
+.antigravitycli/
+.superpowers/**
+.claude/**
