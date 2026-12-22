@@ -13,9 +13,10 @@
 - **业务与 AI 批改红线**：
   - **账号底座复用**：强制复用 `@topeetop/auth-core`，严禁自建 `accounts` / 密码表；用户资源查询强制带归属隔离过滤（防 IDOR）。
   - **语音背诵 ASR 防脑补**：调用 `qwen-audio-3.0-asr-flash` 时**严禁传入标准原文上下文**；判分必须经「文本清洗 → 拼音级对齐（含多音字覆写）→ Diff」。
-  - **AI 误判人工覆写**：AI 批改结果页固定提供「人工通过 / 标记已掌握」入口，落库保留 `manual_override: true` 标记供督学回溯，严禁篡改原始 AI 评分与原声/原图证据。
+  - **AI 误判人工覆写**：AI 批改结果页固定提供「人工通过 / 标记已掌握」入口（仅 `20% <= 准确率 < 85%` 开放，`<20%` 或静音隐藏），落库保留 `manual_override: true` 标记供学习者本人复盘，严禁篡改原始 AI 评分与原声/原图证据。
   - **内容热更新不丢进度**：修正任务文案/错别字时默认保留学生既有复习进度与打卡记录。
   - **AI 配额与熔断**：强制执行单学生每日 AI 批改配额与全站每日成本熔断阈值。详见 `docs/BUSINESS_RULES.md` §1–§4。
+  - **全局时区红线**：业务自然日切分（今日待办、复习到期判定、学习热力图、每日 AI 配额重置）与前端时间展示**全局统一固定为北京时间（`UTC+8` / `Asia/Shanghai`）**，**严禁**提供或允许用户修改为其他时区（数据库存储层仍用 `TIMESTAMPTZ` UTC）。
 - **样式与国际化红线**：前端 100% Tailwind CSS，严禁手写 CSS、`<style>` 块或独立 `.css` 文件；全站强制中英文双语 i18n（`zh-CN` / `en-US`）。详见 `DESIGN.md` §4 与 §6。
 - **实体生命周期 SSOT**：全实体状态机、字段锁定、留痕与留存唯一归口 `docs/prd/m*.md`；跨实体操作由触发方列【跨实体同事务联动清单】，宿主方只加入边指针，禁止复述。核心学习进度与复习状态机见 `docs/BUSINESS_RULES.md` §3。
 - **资产与 Skill 物理强绑定（零手动声明，按路径自动分流）**：
@@ -92,7 +93,7 @@
 | 视觉交互 | `DESIGN.md` | 角色工作台、设计令牌、热力图色彩、Tailwind、PWA、i18n |
 | 架构编码 | `docs/CODING_STANDARDS.md` | Monorepo、C/S/M、DI、Schema/短 ID、Zod、ApiError、S3、Telemetry、构建 |
 | TDD 选型 | `docs/TDD_STANDARDS.md` | DB、缓存、PWA、AI 模型网关、异步/定时、i18n、安全设计 |
-| 业务规则 | `docs/BUSINESS_RULES.md` | 任务模型、复习曲线引擎、AI 批改与人工覆写、配额熔断、督学边界 |
+| 业务规则 | `docs/BUSINESS_RULES.md` | 任务模型、复习曲线引擎、AI 批改与人工覆写、配额熔断与统计边界 |
 | 用户手册 | `docs/USER_GUIDE_STANDARDS.md` | 读者视角、零技术词、流程图、单文件 HTML |
 
 > `docs/Prd-v1.md` 为初期立项总览草案；后续拆分落地后，现行业务基准 = `docs/BUSINESS_RULES.md` + `docs/prd/m*.md`。

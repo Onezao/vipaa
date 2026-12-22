@@ -1,0 +1,1548 @@
+<!DOCTYPE html>
+<!-- /** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */ -->
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Vipaa — AI 批改与防挫败学习原型</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"PingFang SC"', '"Hiragino Sans GB"', '"Microsoft YaHei"', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          },
+          boxShadow: {
+            card: '0 4px 16px -4px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04)',
+            float: '0 10px 28px -6px rgba(15, 23, 42, 0.14), 0 4px 10px -4px rgba(15, 23, 42, 0.06)',
+            modal: '0 24px 48px -12px rgba(15, 23, 42, 0.22)'
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="bg-slate-100 text-slate-900 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- 原型审阅控制台（非真实产品界面） -->
+  <header id="console-header" class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 px-3 py-2">
+    <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2">
+        <span class="inline-flex h-2 w-2 rounded-full bg-indigo-400"></span>
+        <span id="console-title" class="font-semibold">Vipaa M3 原型控制台</span>
+        <span id="console-sub" class="hidden sm:inline text-slate-300">| 浅色 · UTC+8 固定</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="btn-lang" type="button" class="px-2.5 py-1 rounded-md bg-slate-800 text-slate-100 hover:bg-slate-700 font-medium transition">EN / 中文</button>
+        <div class="inline-flex rounded-lg bg-slate-800 p-0.5">
+          <button id="btn-vp-mobile" type="button" class="px-2 py-1 rounded-md font-medium transition">手机 390</button>
+          <button id="btn-vp-tablet" type="button" class="px-2 py-1 rounded-md font-medium transition">平板 720</button>
+        </div>
+        <div class="inline-flex flex-wrap rounded-lg bg-slate-800 p-0.5 gap-0.5">
+          <button id="btn-sc-voice" type="button" class="px-2 py-1 rounded-md font-medium transition">语音背诵</button>
+          <button id="btn-sc-dict" type="button" class="px-2 py-1 rounded-md font-medium transition">拍图默写</button>
+          <button id="btn-sc-blanks" type="button" class="px-2 py-1 rounded-md font-medium transition">拍图填空</button>
+          <button id="btn-sc-low" type="button" class="px-2 py-1 rounded-md font-medium transition">人工通过</button>
+          <button id="btn-sc-repeatlow" type="button" class="px-2 py-1 rounded-md font-medium transition">连续2次&lt;20%</button>
+          <button id="btn-sc-last10" type="button" class="px-2 py-1 rounded-md font-medium transition">剩余10秒</button>
+          <button id="btn-sc-quota" type="button" class="px-2 py-1 rounded-md font-medium transition">配额熔断</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 手机 / 平板竖屏居中外壳（二级沉浸学习页：一律隐藏底部 4 Tab 栏） -->
+  <div id="shell-wrap" class="flex-1 flex justify-center sm:py-6 sm:px-4">
+    <div id="app-frame" class="w-full max-w-[390px] bg-slate-50 sm:rounded-[28px] sm:border sm:border-slate-300/80 sm:shadow-card flex flex-col min-h-[calc(100vh-44px)] sm:min-h-[812px] overflow-x-clip relative">
+      <!-- z-20 统一顶部渐变通栏（二级页：左返回 + 真实任务标题 + 右帮助 ?） -->
+      <header id="app-topbar" class="sticky top-0 z-20 h-[60px] bg-gradient-to-r from-indigo-600 to-indigo-500 text-white shadow-sm px-4 flex items-center justify-between gap-2 shrink-0 sm:rounded-t-[28px]"></header>
+
+      <!-- 主内容区（二级页无底栏） -->
+      <main id="app-main" class="flex-1 px-4 py-4 space-y-4 pb-10"></main>
+    </div>
+  </div>
+
+  <!-- z-40 / z-50 动态宽度底部抽屉 -->
+  <div id="drawer-root" class="hidden fixed inset-0 z-40" aria-hidden="true"></div>
+
+  <!-- z-40 / z-50 居中确认弹窗 -->
+  <div id="modal-root" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4" aria-hidden="true"></div>
+
+  <!-- z-[60] Toast 轻提示 -->
+  <div id="toast-root" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] pointer-events-none flex flex-col gap-2 items-center px-4"></div>
+
+  <script>
+    const I18N = {
+      zh: {
+        consoleTitle: 'Vipaa M3 原型控制台',
+        consoleSub: '| 浅色 · 北京时间 UTC+8',
+        vpMobile: '手机 390',
+        vpTablet: '平板 720',
+        scVoice: '语音背诵',
+        scDict: '拍图默写',
+        scBlanks: '拍图填空',
+        scLow: '人工通过',
+        scRepeatLow: '连续2次<20%',
+        scLast10: '剩余10秒',
+        scQuota: '配额熔断',
+
+        modeVoice: '语音背诵',
+        modeDict: '拍图默写',
+        modeBlanks: '拍图填空',
+        taskTitleVoice: '《观沧海》节选 · 语音背诵',
+        taskTitleDict: '《观沧海》手写默写',
+        taskTitleBlanks: '古诗文与形近字填空',
+        taskGroupVoice: '七年级必背古诗文 · 第 2/5 轮',
+        taskGroupDict: '七年级必背古诗文 · 默写巩固',
+        taskGroupBlanks: '期中字词专项 · 第 1/3 组',
+
+        backAria: '返回',
+        helpAria: '帮助说明',
+        closeAria: '关闭',
+
+        quotaReset: '北京时间 00:00 重置',
+        voiceQuotaLeftPrefix: '今日语音剩余',
+        voiceQuotaOf: '共 5 分钟',
+        voiceZeroHint: '今日语音配额已用完，可切换自查完成',
+        voiceLastChance: '剩余大于 0 秒，仍可完成本次完整提交（判分后归零）',
+        imgQuotaLeftPrefix: '今日拍图剩余',
+        imgQuotaUnit: '张',
+        imgQuotaTotal: '共 12 张',
+        blurUsedLabel: '今日糊图免扣已用',
+        blurTimesSuffix: '次',
+
+        maskOn: '遮罩背诵',
+        maskOff: '显示原文',
+        maskedHint: '已遮罩原文，请凭记忆背诵（录音中默认隐藏）',
+        demoAudio: '播放示范朗读',
+        demoPause: '暂停示范朗读',
+        fuzzyLabel: '模糊音容错',
+        recStart: '开始背诵',
+        recStop: '结束并提交',
+        recIng: '录音中',
+        submitGrade: '提交批改',
+        retryVoice: '重新背诵',
+        retryPhoto: '重拍订正',
+        manualPass: '人工通过（标记已掌握）',
+        nextTask: '下一个任务',
+        selfCheckBtn: '对照原文自查完成',
+        gradingText: 'AI 正在批改中...',
+        gradingProtect: '已开启版本更新保护',
+
+        passed: '已达标',
+        failed: '未达标',
+        manualPassed: '人工通过',
+        selfChecked: '自查完成',
+        scoreLabel: '得分',
+        rawScoreLocked: '原始 AI 评分与原声/原图已保留',
+        reasonLabel: '备注原因',
+        noReason: '未填原因',
+
+        diffTitle: '逐字/逐词对比',
+        diffWrong: '错字/误读',
+        diffMiss: '漏背',
+        diffExtra: '多读',
+
+        hwTitle: '书写工整度评级（不阻断达标）',
+        hwGradeSuffix: '级',
+        hwShape: '字形结构',
+        hwNeat: '卷面整洁',
+        hwAlign: '排版对齐',
+        mistakesTitle: '纠错清单',
+        blanksTitle: '逐空答题卡',
+        blankNoPrefix: '第',
+        blankNoSuffix: '空',
+        blankStatusCorrect: '正确',
+        blankStatusWrong: '错误',
+        blankStatusBlank: '未作答',
+        blankDetected: '手写识别',
+        blankExpected: '标准答案',
+        blankEmptyVal: '（空白）',
+
+        photoCountSuffix: '/3 张',
+        photoAdd: '添加照片',
+        photoDelAria: '删除照片',
+        dictTip: '请保持光线充足、字迹清晰不遮挡，支持 1~3 张照片，上传前自动压缩（长边 ≤ 1600px）。',
+        blanksTip: '请标清题号、字迹清晰不遮挡，支持白纸按题号作答或原卷填写。',
+        blanksPhotoTitle: '已选择 1 张练习纸照片（1.1 MB）',
+        blanksPhotoSub: '已识别出 3 道填空作答区域',
+        dictSubmitDeductPrefix: '提交批改（预计扣',
+        dictSubmitDeductSuffix: '张）',
+        blanksSubmitDeduct: '提交批改（预计扣 1 张）',
+
+        veryLowWarn: '识别准确率过低（< 20%），已隐藏「人工通过」入口，请靠近麦克风或重新对焦后再试。',
+        repeatLowTitle: '同一题今日已连续 2 次低于 20%',
+        repeatLowDesc: '为避免极端方言或冷僻字词造成卡顿，仍保持隐藏「人工通过」，你可继续重录或切换「对照原文自查完成」。',
+        rollbackHint: '本轮首次有遗忘，已为您巩固安排 7 天后再复习。',
+
+        modalTitle: '确认已掌握？',
+        modalDescPrefix: '系统将保留原始 AI 评分（',
+        modalDescSuffix: '%）与原声/原图，方便自己日后复盘。本次操作不消耗 AI 配额。',
+        modalReasonHint: '可选快捷原因（不强制）',
+        modalCancel: '取消',
+        modalConfirm: '确认通过',
+        reasons: ['口音误判', '环境噪音', '识别有误'],
+
+        scDrawerTitle: '对照原文自查完成',
+        scBusyMsg: 'AI 批改服务繁忙，已切换为自查模式。点击确认后不扣配额，并正常推进复习进度。',
+        scExhaustMsg: '今日 AI 批改配额已用完，北京时间明日 00:00 恢复。点击确认后不扣配额，并正常推进复习进度。',
+        scDeadlockMsg: '同题今日连续 2 次识别低于 20%，已开放自查脱困入口。点击确认后不扣配额，并推进复习进度。',
+        scConfirmBtn: '我已对照检查并掌握',
+
+        helpTitle: '批改规则与证据留存',
+        helpVoiceTitle: '防脑补语音校验',
+        helpVoiceDesc: '听音转写不会传入标准原文上下文。中文经拼音对齐、多音字覆写与同音字容错；英语支持缩略形式等价与同音词容错。',
+        helpOverrideTitle: '人工通过与配额防线',
+        helpOverrideDesc: '仅准确率 20%–85% 开放「人工通过」，保留原评分与原声/原图供自己复盘。短录音、本机静音、超时异常不扣配额；糊图拦截每日最多免扣 5 次。',
+        helpRetainTitle: '原声/原图留存期',
+        helpRetainDesc: '普通打卡留存 90 天；错题与人工通过记录留存 180 天。清理后文字明细与得分永久保留。',
+
+        simTitle: '快捷演示场景',
+        simVPass: '达标 92%（含同音容错）',
+        simVRollback: '达标 88%（巩固回退7天）',
+        simVFail: '未达标 74%（可人工通过）',
+        simVVeryLow: '极低分 14%（隐藏人工通过）',
+        simVRepeatLow: '连续2次 <20%（引导自查）',
+        simVEn: '英语缩略/同音容错',
+        simVShort: '<2s 短录音拦截',
+        simVSilent: '本机前置静音拦截',
+        simVTimeout: '超时重试（不扣配额）',
+        simVLast10: '演示剩余 10 秒可提交',
+
+        simDPass: '达标 90%（字迹 C 级）',
+        simDFail: '未达标 76%（含错别字）',
+        simDBlur: '糊图拦截（免扣计次）',
+        simDBig: '>4MB 图片阻断',
+        simDTimeout: '超时重试（不扣配额）',
+
+        simBPass: '全对 100%',
+        simBFail: '未达标 33%（含未作答）',
+        simBBlur: '糊图拦截（免扣计次）',
+        simBTimeout: '超时重试（不扣配额）',
+
+        toastBack: '已返回今日待办（演示）',
+        toastShortBlock: '录音时间太短（< 2 秒），请重新背诵（不上传、不扣配额）',
+        toastSilentBlock: '未检测到清晰声音，请检查麦克风后重试',
+        toastTimeout: '批改超时，已保留本机记录请点击重试（不扣配额）',
+        toastBigImg: '图片过大（压缩后仍 > 4MB），已阻断提交（不扣配额）',
+        toastBlurFreePrefix: '图片不够清晰，请在光线充足处对焦重拍（免扣已用',
+        toastBlurPaid: '今日糊图免扣次数已用完（5/5），本次已计入当日拍图配额，请检查光线与对焦。',
+        toastManualPassDone: '已标记人工通过，原始 AI 评分与原声/原图已保留供复盘',
+        toastSelfCheckDone: '自查完成，已推进复习进度（不扣配额）',
+        toastNextDone: '已推进至下一个任务（演示）',
+        toastLast10Set: '已设为剩余 10 秒，发起后仍可完成本次完整提交（判分后归零）',
+        toastNeedPhoto: '请先添加 1~3 张照片',
+        toastImgShort: '剩余拍图配额不足本次张数，可删减张数或切换自查',
+        toastFuzzyOn: '已开启模糊音容错',
+        toastFuzzyOff: '已关闭模糊音容错',
+        toastVoiceUsedZero: '本次判分完成，今日语音配额已归零（后续可自查完成）'
+      },
+      en: {
+        consoleTitle: 'Vipaa M3 Prototype Console',
+        consoleSub: '| Light · UTC+8 Fixed',
+        vpMobile: 'Mobile 390',
+        vpTablet: 'Tablet 720',
+        scVoice: 'Voice',
+        scDict: 'Dictation',
+        scBlanks: 'Blanks',
+        scLow: 'Manual Pass',
+        scRepeatLow: '2× <20%',
+        scLast10: '10s Left',
+        scQuota: 'Quota Limit',
+
+        modeVoice: 'Voice Recite',
+        modeDict: 'Dictation',
+        modeBlanks: 'Fill Blanks',
+        taskTitleVoice: 'Viewing the Sea · Recite',
+        taskTitleDict: 'Viewing the Sea · Dictation',
+        taskTitleBlanks: 'Poem & Vocabulary Blanks',
+        taskGroupVoice: 'Grade 7 Required Poems · Round 2/5',
+        taskGroupDict: 'Grade 7 Required Poems · Writing',
+        taskGroupBlanks: 'Midterm Practice · Set 1/3',
+
+        backAria: 'Back',
+        helpAria: 'Help',
+        closeAria: 'Close',
+
+        quotaReset: 'Resets 00:00 UTC+8',
+        voiceQuotaLeftPrefix: 'Voice left',
+        voiceQuotaOf: 'of 5 min',
+        voiceZeroHint: 'Voice quota used up today. Switch to self-check.',
+        voiceLastChance: 'More than 0s left — you can finish this full submission (reaches 0 after grading).',
+        imgQuotaLeftPrefix: 'Images left',
+        imgQuotaUnit: 'pics',
+        imgQuotaTotal: 'of 12 pics',
+        blurUsedLabel: 'Free blurry retakes used',
+        blurTimesSuffix: 'times',
+
+        maskOn: 'Mask Text',
+        maskOff: 'Show Text',
+        maskedHint: 'Text hidden. Recite from memory (auto-hidden while recording).',
+        demoAudio: 'Play Model Audio',
+        demoPause: 'Pause Audio',
+        fuzzyLabel: 'Fuzzy pinyin tolerance',
+        recStart: 'Start Reciting',
+        recStop: 'Stop & Submit',
+        recIng: 'Recording',
+        submitGrade: 'Submit Grading',
+        retryVoice: 'Recite Again',
+        retryPhoto: 'Retake & Retry',
+        manualPass: 'Manual Pass (Mastered)',
+        nextTask: 'Next Task',
+        selfCheckBtn: 'Self-Check with Answer',
+        gradingText: 'AI grading in progress...',
+        gradingProtect: 'Update protection active',
+
+        passed: 'Passed',
+        failed: 'Not Passed',
+        manualPassed: 'Manual Passed',
+        selfChecked: 'Self-Checked',
+        scoreLabel: 'Score',
+        rawScoreLocked: 'Original AI score & media kept',
+        reasonLabel: 'Reason note',
+        noReason: 'No reason selected',
+
+        diffTitle: 'Word / Char Comparison',
+        diffWrong: 'Wrong',
+        diffMiss: 'Missed',
+        diffExtra: 'Extra',
+
+        hwTitle: 'Handwriting Rating (non-blocking)',
+        hwGradeSuffix: 'Grade',
+        hwShape: 'Structure',
+        hwNeat: 'Neatness',
+        hwAlign: 'Alignment',
+        mistakesTitle: 'Correction List',
+        blanksTitle: 'Answer Card by Blank',
+        blankNoPrefix: 'Blank #',
+        blankNoSuffix: '',
+        blankStatusCorrect: 'Correct',
+        blankStatusWrong: 'Wrong',
+        blankStatusBlank: 'Blank',
+        blankDetected: 'Detected',
+        blankExpected: 'Answer',
+        blankEmptyVal: '(empty)',
+
+        photoCountSuffix: '/3 pics',
+        photoAdd: 'Add Photo',
+        photoDelAria: 'Remove photo',
+        dictTip: 'Ensure good lighting and clear handwriting. Upload 1–3 photos (auto-compressed to ≤ 1600px).',
+        blanksTip: 'Mark question numbers clearly without obstruction. Blank paper with numbered answers or original sheet are both supported.',
+        blanksPhotoTitle: '1 worksheet photo selected (1.1 MB)',
+        blanksPhotoSub: '3 blank answer areas detected',
+        dictSubmitDeductPrefix: 'Submit Grading (uses ',
+        dictSubmitDeductSuffix: ' pics)',
+        blanksSubmitDeduct: 'Submit Grading (uses 1 pic)',
+
+        veryLowWarn: 'Accuracy is below 20%. Manual Pass is hidden — please move closer to the mic or refocus and try again.',
+        repeatLowTitle: 'Below 20% twice on this item today',
+        repeatLowDesc: 'To avoid getting stuck due to heavy accent or rare words, Manual Pass stays hidden, but you may retry or switch to Self-Check.',
+        rollbackHint: 'First miss in this round. Scheduled a reinforcement review in 7 days.',
+
+        modalTitle: 'Mark as mastered?',
+        modalDescPrefix: 'The original AI score (',
+        modalDescSuffix: '%) and audio/photo will be kept for your own review. No AI quota is used.',
+        modalReasonHint: 'Optional quick reason',
+        modalCancel: 'Cancel',
+        modalConfirm: 'Confirm Pass',
+        reasons: ['Accent issue', 'Background noise', 'Recognition error'],
+
+        scDrawerTitle: 'Self-Check with Answer',
+        scBusyMsg: 'AI grading is busy. Switched to self-check mode. Confirming uses no quota and advances your progress.',
+        scExhaustMsg: 'Today’s AI quota is used up (resets 00:00 UTC+8). Confirming uses no quota and advances your progress.',
+        scDeadlockMsg: 'Below 20% twice today on this item. Self-check is available to keep you moving without using quota.',
+        scConfirmBtn: 'I Checked & Mastered It',
+
+        helpTitle: 'Grading Rules & Retention',
+        helpVoiceTitle: 'Objective Voice Check',
+        helpVoiceDesc: 'The reference text is never sent during transcription. Chinese uses pinyin alignment with polyphone rules; English supports contractions and homophones.',
+        helpOverrideTitle: 'Manual Pass & Quota Safety',
+        helpOverrideDesc: 'Manual Pass is available only between 20% and 85%, keeping original evidence for self-review. Short audio, local silence, and timeouts cost no quota; up to 5 blurry retakes/day are free.',
+        helpRetainTitle: 'Media Retention',
+        helpRetainDesc: 'Normal passes keep audio/photos for 90 days; mistakes and manual passes keep them for 180 days. Scores and text details remain permanently.',
+
+        simTitle: 'Quick Scenarios',
+        simVPass: 'Pass 92% (homophone)',
+        simVRollback: 'Pass 88% (7-day reinforce)',
+        simVFail: 'Fail 74% (Manual Pass)',
+        simVVeryLow: 'Very low 14% (hidden)',
+        simVRepeatLow: '2× <20% (self-check)',
+        simVEn: 'English contraction/homophone',
+        simVShort: '<2s short block',
+        simVSilent: 'Local silence block',
+        simVTimeout: 'Timeout retry (free)',
+        simVLast10: 'Set 10s left (allow submit)',
+
+        simDPass: 'Pass 90% (Grade C)',
+        simDFail: 'Fail 76% (typos)',
+        simDBlur: 'Blurry retake (free cap 5)',
+        simDBig: '>4MB size block',
+        simDTimeout: 'Timeout retry (free)',
+
+        simBPass: 'All correct 100%',
+        simBFail: 'Fail 33% (with blank)',
+        simBBlur: 'Blurry retake (free cap 5)',
+        simBTimeout: 'Timeout retry (free)',
+
+        toastBack: 'Returned to Today’s Queue (demo)',
+        toastShortBlock: 'Recording is too short (< 2s). Not uploaded, no quota used.',
+        toastSilentBlock: 'No clear voice detected. Please check your microphone and try again.',
+        toastTimeout: 'Grading timed out. Draft kept for retry (no quota used).',
+        toastBigImg: 'Image still > 4MB after compression. Submission blocked (no quota used).',
+        toastBlurFreePrefix: 'Photo is blurry. Retake in better lighting (free used ',
+        toastBlurPaid: 'Daily free blurry retakes used up (5/5). This retake counted toward your image quota.',
+        toastManualPassDone: 'Marked as Manual Passed. Original AI score & media kept for review.',
+        toastSelfCheckDone: 'Self-check completed. Progress updated (no quota used).',
+        toastNextDone: 'Moved to the next task (demo).',
+        toastLast10Set: 'Set to 10s left. You may still finish this full submission (reaches 0 after grading).',
+        toastNeedPhoto: 'Please add 1–3 photos first.',
+        toastImgShort: 'Not enough image quota for this batch. Remove a photo or self-check.',
+        toastFuzzyOn: 'Fuzzy pinyin tolerance enabled.',
+        toastFuzzyOff: 'Fuzzy pinyin tolerance disabled.',
+        toastVoiceUsedZero: 'Graded. Today’s voice quota is now 0 (self-check available next).'
+      }
+    };
+
+    const SAMPLE_VOICE_CN = {
+      text: '东临碣石，以观沧海。水何澹澹，山岛竦峙。树木丛生，百草丰茂。秋风萧瑟，洪波涌起。'
+    };
+
+    const SAMPLE_VOICE_EN = {
+      text: "I'm proud of their efforts. They don't give up when they see challenges."
+    };
+
+    const state = {
+      lang: 'zh',
+      viewport: 'mobile',
+      embed: false,
+      mode: 'voice',        // voice | dictation | blanks
+      voiceUsedSec: 165,    // 已用 2 分 45 秒 -> 剩余 2 分 15 秒 / 共 5 分钟
+      voiceLimitSec: 300,
+      imgUsed: 4,           // 已用 4 / 12 张 -> 剩余 8 张
+      imgLimit: 12,
+      blurFreeUsed: 2,      // 今日糊图免扣已用 2 / 5 次
+      blurFreeLimit: 5,
+      circuitBroken: false,
+      consecutiveLowCount: 0,
+      masked: false,
+      audioPlaying: false,
+      recording: false,
+      recSeconds: 0,
+      recTimer: null,
+      fuzzyPinyin: false,
+      gradingBusy: false,
+      photos: [
+        { id: 'p1', labelZh: '第 1 页 · 默写上半段', labelEn: 'Page 1 · First half', sizeMb: 1.4 },
+        { id: 'p2', labelZh: '第 2 页 · 默写下半段', labelEn: 'Page 2 · Second half', sizeMb: 1.2 }
+      ],
+      result: null
+    };
+
+    let lastFocusedBeforeOverlay = null;
+
+    function t(key) {
+      return (I18N[state.lang] && I18N[state.lang][key]) || key;
+    }
+
+    function formatRemainingTime(sec) {
+      const safe = Math.max(0, Math.round(sec));
+      const m = Math.floor(safe / 60);
+      const s = safe % 60;
+      if (state.lang === 'zh') {
+        if (m === 0) return `${s} 秒`;
+        if (s === 0) return `${m} 分钟`;
+        return `${m} 分 ${s} 秒`;
+      }
+      if (m === 0) return `${s}s`;
+      if (s === 0) return `${m}m`;
+      return `${m}m ${s}s`;
+    }
+
+    function isVoiceQuotaExhausted() {
+      return state.voiceUsedSec >= state.voiceLimitSec;
+    }
+
+    function isImgQuotaExhausted() {
+      return state.imgUsed >= state.imgLimit;
+    }
+
+    function isQuotaExhausted() {
+      return state.mode === 'voice' ? isVoiceQuotaExhausted() : isImgQuotaExhausted();
+    }
+
+    function showToast(msg, tone = 'slate') {
+      const root = document.getElementById('toast-root');
+      const cls = tone === 'emerald'
+        ? 'bg-emerald-700 text-white'
+        : tone === 'amber'
+          ? 'bg-amber-700 text-white'
+          : tone === 'rose'
+            ? 'bg-rose-700 text-white'
+            : 'bg-slate-900 text-white';
+      const el = document.createElement('div');
+      el.className = `${cls} px-4 py-2.5 rounded-xl shadow-float text-xs font-medium max-w-[340px] text-center transition-all duration-200`;
+      el.textContent = msg;
+      root.appendChild(el);
+      setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-1');
+        setTimeout(() => el.remove(), 220);
+      }, 2600);
+    }
+
+    function rememberFocus() {
+      if (document.activeElement && typeof document.activeElement.focus === 'function') {
+        lastFocusedBeforeOverlay = document.activeElement;
+      }
+    }
+
+    function restoreFocus() {
+      if (lastFocusedBeforeOverlay && typeof lastFocusedBeforeOverlay.focus === 'function') {
+        const el = lastFocusedBeforeOverlay;
+        lastFocusedBeforeOverlay = null;
+        setTimeout(() => {
+          if (document.body.contains(el)) el.focus();
+        }, 0);
+      }
+    }
+
+    function openDrawer(title, bodyHtml) {
+      rememberFocus();
+      const root = document.getElementById('drawer-root');
+      const widthCls = state.viewport === 'mobile' ? 'max-w-[390px]' : 'max-w-[720px]';
+      root.innerHTML = `
+        <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px]" data-close-drawer="1"></div>
+        <div role="dialog" aria-modal="true" aria-label="${title}" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full ${widthCls} z-50 bg-white rounded-t-3xl border border-slate-200 shadow-2xl max-h-[82vh] flex flex-col pb-[env(safe-area-inset-bottom)]">
+          <div class="flex items-center justify-between px-4 py-3.5 border-b border-slate-100 shrink-0">
+            <h3 class="text-base font-semibold text-slate-900">${title}</h3>
+            <button type="button" data-close-drawer="1" aria-label="${t('closeAria')}" class="h-8 w-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <div class="p-4 overflow-y-auto space-y-3">${bodyHtml}</div>
+        </div>
+      `;
+      root.classList.remove('hidden');
+      root.setAttribute('aria-hidden', 'false');
+      root.querySelectorAll('[data-close-drawer="1"]').forEach(el => el.addEventListener('click', closeDrawer));
+      if (window.lucide) lucide.createIcons();
+      const firstBtn = root.querySelector('button');
+      if (firstBtn) firstBtn.focus();
+    }
+
+    function closeDrawer() {
+      const root = document.getElementById('drawer-root');
+      if (root.classList.contains('hidden')) return;
+      root.classList.add('hidden');
+      root.setAttribute('aria-hidden', 'true');
+      root.innerHTML = '';
+      restoreFocus();
+    }
+
+    function closeModal() {
+      const root = document.getElementById('modal-root');
+      if (root.classList.contains('hidden')) return;
+      root.classList.add('hidden');
+      root.setAttribute('aria-hidden', 'true');
+      root.innerHTML = '';
+      restoreFocus();
+    }
+
+    function openManualPassModal() {
+      if (!state.result) return;
+      rememberFocus();
+      let selectedReason = '';
+      const reasons = t('reasons');
+      const root = document.getElementById('modal-root');
+      root.innerHTML = `
+        <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px]" data-close-modal="1"></div>
+        <div role="dialog" aria-modal="true" aria-label="${t('modalTitle')}" class="relative z-50 w-full max-w-[340px] bg-white rounded-2xl border border-slate-200 shadow-modal p-5 space-y-4">
+          <div class="space-y-1.5">
+            <h3 class="text-base font-semibold text-slate-900">${t('modalTitle')}</h3>
+            <p class="text-xs text-slate-600 leading-relaxed">${t('modalDescPrefix')}<strong>${state.result.aiScore}</strong>${t('modalDescSuffix')}</p>
+          </div>
+          <div class="space-y-1.5">
+            <p class="text-xs font-medium text-slate-500">${t('modalReasonHint')}</p>
+            <div class="flex flex-wrap gap-2">
+              ${reasons.map(r => `
+                <button type="button" data-reason="${r}" class="h-8 px-3 rounded-full text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 transition">${r}</button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="flex items-center justify-end gap-2 pt-1">
+            <button type="button" data-close-modal="1" class="h-10 px-4 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium transition">${t('modalCancel')}</button>
+            <button id="btn-confirm-override" type="button" class="h-10 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">${t('modalConfirm')}</button>
+          </div>
+        </div>
+      `;
+      root.classList.remove('hidden');
+      root.setAttribute('aria-hidden', 'false');
+      root.querySelectorAll('[data-close-modal="1"]').forEach(el => el.addEventListener('click', closeModal));
+      root.querySelectorAll('[data-reason]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedReason = selectedReason === btn.dataset.reason ? '' : btn.dataset.reason;
+          root.querySelectorAll('[data-reason]').forEach(b => {
+            const active = b.dataset.reason === selectedReason;
+            b.className = `h-8 px-3 rounded-full text-xs transition ${active ? 'bg-slate-900 text-white font-semibold' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 font-medium'}`;
+          });
+        });
+      });
+      const confirmBtn = document.getElementById('btn-confirm-override');
+      confirmBtn.addEventListener('click', () => {
+        state.result.status = 'manual_passed';
+        state.result.overrideReason = selectedReason || t('noReason');
+        closeModal();
+        showToast(t('toastManualPassDone'), 'emerald');
+        render();
+      });
+      confirmBtn.focus();
+    }
+
+    function openSelfCheckDrawer(source = 'quota') {
+      const contentHtml = state.mode === 'blanks'
+        ? (state.lang === 'zh'
+          ? `
+            <div class="space-y-2 text-sm text-slate-800">
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><strong>第 1 空：</strong>明辨（等价：辨别）</div>
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><strong>第 2 空：</strong>东临碣石</div>
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><strong>第 3 空：</strong>洪波涌起</div>
+            </div>
+          `
+          : `
+            <div class="space-y-2 text-sm text-slate-800">
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><strong>Blank #1:</strong> 明辨 (or 辨别)</div>
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><strong>Blank #2:</strong> 东临碣石</div>
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><strong>Blank #3:</strong> 洪波涌起</div>
+            </div>
+          `)
+        : `<div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-[15px] leading-[1.8] text-slate-800">${SAMPLE_VOICE_CN.text}</div>`;
+
+      const reasonMsg = source === 'deadlock'
+        ? t('scDeadlockMsg')
+        : state.circuitBroken
+          ? t('scBusyMsg')
+          : t('scExhaustMsg');
+
+      openDrawer(t('scDrawerTitle'), `
+        <div class="rounded-xl border border-amber-300 bg-amber-50/70 p-3 text-xs text-amber-900 leading-relaxed">
+          ${reasonMsg}
+        </div>
+        ${contentHtml}
+        <button id="btn-confirm-selfcheck" type="button" class="w-full h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">${t('scConfirmBtn')}</button>
+      `);
+      document.getElementById('btn-confirm-selfcheck').addEventListener('click', () => {
+        state.result = {
+          kind: state.mode,
+          status: 'self_checked',
+          score: 100,
+          aiScore: null,
+          titleZh: '对照原文自查完成',
+          titleEn: 'Self-Check Completed',
+          summaryZh: '本次未消耗 AI 配额，已同步推进复习进度。',
+          summaryEn: 'No AI quota was used. Your review schedule has been updated.',
+          hideOverride: true
+        };
+        closeDrawer();
+        showToast(t('toastSelfCheckDone'), 'emerald');
+        render();
+      });
+    }
+
+    function runGradingSimulation(builderFn, quotaCost = null) {
+      // 语音规则：发起录音前只要剩余 > 0 秒，就允许完成本次完整提交（判分后若超出则归零）
+      if (state.circuitBroken || isQuotaExhausted()) {
+        openSelfCheckDrawer('quota');
+        return;
+      }
+      state.gradingBusy = true;
+      render();
+      setTimeout(() => {
+        state.gradingBusy = false;
+        let hitZeroNow = false;
+        if (quotaCost && quotaCost.voiceSec) {
+          const prevLeft = state.voiceLimitSec - state.voiceUsedSec;
+          state.voiceUsedSec = Math.min(state.voiceLimitSec, state.voiceUsedSec + quotaCost.voiceSec);
+          if (prevLeft > 0 && state.voiceUsedSec >= state.voiceLimitSec) hitZeroNow = true;
+        }
+        if (quotaCost && quotaCost.imgs) {
+          state.imgUsed = Math.min(state.imgLimit, state.imgUsed + quotaCost.imgs);
+        }
+        state.result = builderFn();
+        if (hitZeroNow) showToast(t('toastVoiceUsedZero'), 'amber');
+        render();
+      }, 600);
+    }
+
+    function stopRec() {
+      if (state.recTimer) {
+        clearInterval(state.recTimer);
+        state.recTimer = null;
+      }
+      state.recording = false;
+    }
+
+    function triggerBlurryIntercept() {
+      if (state.blurFreeUsed < state.blurFreeLimit) {
+        state.blurFreeUsed += 1;
+        showToast(`${t('toastBlurFreePrefix')} ${state.blurFreeUsed}/${state.blurFreeLimit} ${t('blurTimesSuffix')}）`, 'amber');
+      } else {
+        state.imgUsed = Math.min(state.imgLimit, state.imgUsed + 1);
+        showToast(t('toastBlurPaid'), 'rose');
+      }
+      render();
+    }
+
+    function renderConsoleLabels() {
+      document.getElementById('console-title').textContent = t('consoleTitle');
+      document.getElementById('console-sub').textContent = t('consoleSub');
+      document.getElementById('btn-vp-mobile').textContent = t('vpMobile');
+      document.getElementById('btn-vp-tablet').textContent = t('vpTablet');
+      document.getElementById('btn-sc-voice').textContent = t('scVoice');
+      document.getElementById('btn-sc-dict').textContent = t('scDict');
+      document.getElementById('btn-sc-blanks').textContent = t('scBlanks');
+      document.getElementById('btn-sc-low').textContent = t('scLow');
+      document.getElementById('btn-sc-repeatlow').textContent = t('scRepeatLow');
+      document.getElementById('btn-sc-last10').textContent = t('scLast10');
+      document.getElementById('btn-sc-quota').textContent = t('scQuota');
+    }
+
+    function renderTopbar() {
+      const topbar = document.getElementById('app-topbar');
+      const titleMap = {
+        voice: t('taskTitleVoice'),
+        dictation: t('taskTitleDict'),
+        blanks: t('taskTitleBlanks')
+      };
+      topbar.innerHTML = `
+        <div class="flex items-center gap-2 min-w-0">
+          <button id="topbar-back" type="button" aria-label="${t('backAria')}" class="h-9 w-9 -ml-1.5 rounded-xl flex items-center justify-center hover:bg-white/15 active:scale-[0.98] transition shrink-0">
+            <i data-lucide="chevron-left" class="w-5 h-5"></i>
+          </button>
+          <h1 class="text-[17px] font-semibold tracking-tight truncate">${titleMap[state.mode]}</h1>
+        </div>
+        <button id="topbar-help" type="button" aria-label="${t('helpAria')}" class="h-9 w-9 rounded-xl flex items-center justify-center hover:bg-white/15 active:scale-[0.98] transition shrink-0">
+          <i data-lucide="help-circle" class="w-5 h-5"></i>
+        </button>
+      `;
+
+      document.getElementById('topbar-back').addEventListener('click', () => {
+        state.result = null;
+        stopRec();
+        showToast(t('toastBack'));
+        render();
+      });
+
+      document.getElementById('topbar-help').addEventListener('click', () => {
+        openDrawer(t('helpTitle'), `
+          <div class="space-y-2.5 text-sm text-slate-600 leading-relaxed">
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+              <p class="font-semibold text-slate-900 mb-1">${t('helpVoiceTitle')}</p>
+              <p>${t('helpVoiceDesc')}</p>
+            </div>
+            <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200">
+              <p class="font-semibold text-amber-900 mb-1">${t('helpOverrideTitle')}</p>
+              <p>${t('helpOverrideDesc')}</p>
+            </div>
+            <div class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200">
+              <p class="font-semibold text-indigo-900 mb-1">${t('helpRetainTitle')}</p>
+              <p>${t('helpRetainDesc')}</p>
+            </div>
+          </div>
+        `);
+      });
+    }
+
+    function renderQuotaStrip() {
+      const voiceLeftSec = Math.max(0, state.voiceLimitSec - state.voiceUsedSec);
+      const imgLeft = Math.max(0, state.imgLimit - state.imgUsed);
+      const exhausted = state.circuitBroken || isQuotaExhausted();
+      const showLastChance = state.mode === 'voice' && !state.circuitBroken && voiceLeftSec > 0 && voiceLeftSec <= 30;
+
+      if (state.mode === 'voice') {
+        return `
+          <section class="rounded-2xl border px-3.5 py-2.5 space-y-1 text-xs ${exhausted ? 'border-amber-300 bg-amber-50/80 text-amber-900' : showLastChance ? 'border-amber-300 bg-amber-50/60 text-amber-900' : 'border-slate-200/80 bg-white shadow-card text-slate-600'}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="inline-flex items-center gap-1.5 font-medium text-slate-800">
+                <i data-lucide="mic" class="w-3.5 h-3.5 text-indigo-600 shrink-0"></i>
+                ${t('voiceQuotaLeftPrefix')} <strong class="tabular-nums text-indigo-700">${formatRemainingTime(voiceLeftSec)}</strong> / ${t('voiceQuotaOf')}
+              </span>
+              <span class="text-[11px] text-slate-500 whitespace-nowrap shrink-0">${t('quotaReset')}</span>
+            </div>
+            ${exhausted && !state.circuitBroken ? `<p class="text-[11px] text-amber-800">${t('voiceZeroHint')}</p>` : ''}
+            ${showLastChance ? `<p class="text-[11px] text-amber-800">${t('voiceLastChance')}</p>` : ''}
+          </section>
+        `;
+      }
+
+      return `
+        <section class="rounded-2xl border px-3.5 py-2.5 space-y-1.5 text-xs ${exhausted ? 'border-amber-300 bg-amber-50/80 text-amber-900' : 'border-slate-200/80 bg-white shadow-card text-slate-600'}">
+          <div class="flex items-center justify-between gap-2">
+            <span class="inline-flex items-center gap-1.5 font-medium text-slate-800">
+              <i data-lucide="image" class="w-3.5 h-3.5 text-indigo-600 shrink-0"></i>
+              ${t('imgQuotaLeftPrefix')} <strong class="tabular-nums text-indigo-700">${imgLeft}</strong> ${t('imgQuotaUnit')} / ${t('imgQuotaTotal')}
+            </span>
+            <span class="text-[11px] text-slate-500 whitespace-nowrap shrink-0">${t('quotaReset')}</span>
+          </div>
+          <div class="flex items-center justify-between text-[11px] ${state.blurFreeUsed >= state.blurFreeLimit ? 'text-rose-700 font-medium' : 'text-slate-600'}">
+            <span>${t('blurUsedLabel')} <strong class="tabular-nums">${state.blurFreeUsed} / ${state.blurFreeLimit}</strong> ${t('blurTimesSuffix')}</span>
+          </div>
+        </section>
+      `;
+    }
+
+    function renderModePills() {
+      const modes = [
+        { key: 'voice', label: t('modeVoice') },
+        { key: 'dictation', label: t('modeDict') },
+        { key: 'blanks', label: t('modeBlanks') }
+      ];
+      return `
+        <div class="flex items-center gap-2 overflow-x-auto pb-0.5">
+          ${modes.map(m => `
+            <button type="button" data-mode="${m.key}" class="h-8 px-3 rounded-full text-xs whitespace-nowrap transition ${state.mode === m.key ? 'bg-slate-900 text-white font-semibold' : 'bg-slate-100 hover:bg-slate-200/80 text-slate-600 font-medium'}">${m.label}</button>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function renderGradingSkeleton() {
+      return `
+        <section aria-busy="true" class="rounded-2xl bg-white border border-indigo-200 shadow-card p-5 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-indigo-700">
+              <i data-lucide="loader-2" class="w-5 h-5 animate-spin"></i>
+              <span class="text-sm font-semibold">${t('gradingText')}</span>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-sky-50 text-sky-700 border border-sky-200">${t('gradingProtect')}</span>
+          </div>
+          <div class="space-y-2 animate-pulse">
+            <div class="h-4 w-3/4 rounded-lg bg-slate-200"></div>
+            <div class="h-4 w-full rounded-lg bg-slate-200"></div>
+            <div class="h-4 w-2/3 rounded-lg bg-slate-200"></div>
+          </div>
+        </section>
+      `;
+    }
+
+    function renderDiffHtml(diffs) {
+      return diffs.map(seg => {
+        if (seg.type === 'equal') return `<span class="text-slate-900">${seg.text}</span>`;
+        if (seg.type === 'replace') return `<span class="bg-rose-100 text-rose-700 underline decoration-rose-400 rounded px-0.5" title="${seg.note || ''}">${seg.text}</span>`;
+        if (seg.type === 'delete') return `<span class="bg-amber-100 text-amber-800 line-through rounded px-0.5">${seg.text}</span>`;
+        if (seg.type === 'insert') return `<span class="bg-sky-100 text-sky-700 rounded px-0.5">${seg.text}</span>`;
+        return seg.text;
+      }).join('');
+    }
+
+    function renderResultCard() {
+      const r = state.result;
+      if (!r) return '';
+
+      const isPass = r.status === 'passed' || r.status === 'manual_passed' || r.status === 'self_checked';
+      const statusBadge = r.status === 'passed'
+        ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">${t('passed')}</span>`
+        : r.status === 'manual_passed'
+          ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-100 text-sky-800">${t('manualPassed')}</span>`
+          : r.status === 'self_checked'
+            ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800">${t('selfChecked')}</span>`
+            : `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800">${t('failed')}</span>`;
+
+      const cardTone = isPass ? 'border-emerald-200 bg-white' : 'border-rose-200 border-l-4 border-l-rose-600 bg-rose-50/40';
+      const showOverrideBtn = r.status === 'failed' && !r.hideOverride && r.aiScore >= 20 && r.aiScore < 85;
+      const showDeadlockSelfCheck = r.status === 'failed' && r.aiScore < 20 && (r.repeatLow || state.consecutiveLowCount >= 2);
+
+      const title = state.lang === 'zh' ? r.titleZh : r.titleEn;
+      const summary = state.lang === 'zh' ? r.summaryZh : r.summaryEn;
+      const toleranceNote = state.lang === 'zh' ? r.toleranceNoteZh : r.toleranceNoteEn;
+
+      const diffBlock = r.diffs ? `
+        <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 space-y-2">
+          <div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
+            <span class="font-semibold text-slate-800">${t('diffTitle')}</span>
+            <span class="bg-rose-100 text-rose-700 underline decoration-rose-400 px-1 rounded">${t('diffWrong')}</span>
+            <span class="bg-amber-100 text-amber-800 line-through px-1 rounded">${t('diffMiss')}</span>
+            <span class="bg-sky-100 text-sky-700 px-1 rounded">${t('diffExtra')}</span>
+          </div>
+          <p class="text-[16px] leading-[1.85] tracking-wide">${renderDiffHtml(r.diffs)}</p>
+          ${toleranceNote ? `
+            <p class="text-xs text-sky-700 bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5">
+              <i data-lucide="info" class="w-3.5 h-3.5 shrink-0"></i>${toleranceNote}
+            </p>
+          ` : ''}
+        </div>
+      ` : '';
+
+      const handwritingBlock = r.handwriting ? `
+        <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-800">${t('hwTitle')}</span>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${r.handwriting.grade === 'A' ? 'bg-emerald-100 text-emerald-700' : r.handwriting.grade === 'B' ? 'bg-sky-100 text-sky-700' : 'bg-amber-100 text-amber-800'}">${r.handwriting.grade} ${t('hwGradeSuffix')}</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-[11px]">
+            <div class="rounded-lg bg-white border border-slate-200/80 p-2">
+              <p class="text-slate-500">${t('hwShape')}</p>
+              <p class="font-semibold text-slate-800 mt-0.5">${state.lang === 'zh' ? r.handwriting.shapeZh : r.handwriting.shapeEn}</p>
+            </div>
+            <div class="rounded-lg bg-white border border-slate-200/80 p-2">
+              <p class="text-slate-500">${t('hwNeat')}</p>
+              <p class="font-semibold text-slate-800 mt-0.5">${state.lang === 'zh' ? r.handwriting.neatZh : r.handwriting.neatEn}</p>
+            </div>
+            <div class="rounded-lg bg-white border border-slate-200/80 p-2">
+              <p class="text-slate-500">${t('hwAlign')}</p>
+              <p class="font-semibold text-slate-800 mt-0.5">${state.lang === 'zh' ? r.handwriting.alignZh : r.handwriting.alignEn}</p>
+            </div>
+          </div>
+          <p class="text-xs text-slate-600">${state.lang === 'zh' ? r.handwriting.commentZh : r.handwriting.commentEn}</p>
+        </div>
+      ` : '';
+
+      const mistakesBlock = r.mistakes && r.mistakes.length > 0 ? `
+        <div class="space-y-1.5">
+          <p class="text-xs font-semibold text-slate-700">${t('mistakesTitle')}</p>
+          ${r.mistakes.map(m => `
+            <div class="rounded-xl bg-rose-50/70 border border-rose-200 px-3 py-2 text-xs text-rose-800 flex items-center justify-between gap-2">
+              <span>${state.lang === 'zh' ? m.labelZh : m.labelEn}</span>
+              <span class="font-medium shrink-0">${state.lang === 'zh' ? m.detailZh : m.detailEn}</span>
+            </div>
+          `).join('')}
+        </div>
+      ` : '';
+
+      const blanksBlock = r.blanks ? `
+        <div class="space-y-2">
+          <p class="text-xs font-semibold text-slate-700">${t('blanksTitle')}</p>
+          ${r.blanks.map(b => {
+            const bCls = b.status === 'correct'
+              ? 'border-emerald-200 bg-emerald-50/60'
+              : b.status === 'blank'
+                ? 'border-amber-300 bg-amber-50/60'
+                : 'border-rose-200 bg-rose-50/60';
+            const bBadge = b.status === 'correct'
+              ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700">${t('blankStatusCorrect')}</span>`
+              : b.status === 'blank'
+                ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">${t('blankStatusBlank')}</span>`
+                : `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-700">${t('blankStatusWrong')}</span>`;
+            const note = state.lang === 'zh' ? b.noteZh : b.noteEn;
+            return `
+              <div class="rounded-xl border ${bCls} p-3 space-y-1 text-xs">
+                <div class="flex items-center justify-between">
+                  <strong class="text-slate-900">${t('blankNoPrefix')} ${b.no} ${t('blankNoSuffix')}</strong>
+                  ${bBadge}
+                </div>
+                <p class="text-slate-700">${t('blankDetected')}: <strong>${b.answer || t('blankEmptyVal')}</strong> · ${t('blankExpected')}: <strong>${b.expected}</strong></p>
+                ${note ? `<p class="text-slate-600">${note}</p>` : ''}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      ` : '';
+
+      return `
+        <section class="rounded-2xl border ${cardTone} shadow-card p-4 space-y-3.5">
+          <div class="flex items-start justify-between gap-2">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${statusBadge}
+                <span class="text-xs font-mono font-semibold text-slate-600">${t('scoreLabel')} ${r.score}%</span>
+              </div>
+              <h3 class="text-base font-bold text-slate-900">${title}</h3>
+            </div>
+            ${r.status === 'manual_passed' ? `
+              <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 border border-slate-200 text-[11px] text-slate-600 shrink-0">
+                <i data-lucide="lock" class="w-3 h-3"></i>AI ${r.aiScore}%
+              </span>
+            ` : ''}
+          </div>
+
+          <p class="text-xs text-slate-600 leading-relaxed">${summary}</p>
+
+          ${r.rollbackHint ? `
+            <div class="rounded-xl bg-amber-50 border border-amber-300 px-3 py-2 text-xs text-amber-900 flex items-start gap-2">
+              <i data-lucide="rotate-ccw" class="w-4 h-4 shrink-0 mt-0.5 text-amber-700"></i>
+              <span>${t('rollbackHint')}</span>
+            </div>
+          ` : ''}
+
+          ${r.status === 'manual_passed' ? `
+            <div class="rounded-xl bg-sky-50 border border-sky-200 px-3 py-2 text-xs text-sky-800 space-y-0.5">
+              <p class="font-semibold">${t('rawScoreLocked')}: ${r.aiScore}%</p>
+              <p>${t('reasonLabel')}: ${r.overrideReason || t('noReason')}</p>
+            </div>
+          ` : ''}
+
+          ${diffBlock}
+          ${handwritingBlock}
+          ${mistakesBlock}
+          ${blanksBlock}
+
+          ${r.status === 'failed' && r.aiScore < 20 && !showDeadlockSelfCheck ? `
+            <div class="rounded-xl border border-amber-300 bg-amber-50/70 px-3 py-2 text-xs text-amber-900">
+              ${t('veryLowWarn')}
+            </div>
+          ` : ''}
+
+          ${showDeadlockSelfCheck ? `
+            <div class="rounded-xl border border-amber-300 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-900 space-y-1">
+              <p class="font-semibold flex items-center gap-1.5"><i data-lucide="alert-circle" class="w-3.5 h-3.5 shrink-0"></i>${t('repeatLowTitle')}</p>
+              <p class="leading-relaxed">${t('repeatLowDesc')}</p>
+            </div>
+          ` : ''}
+
+          <div class="flex flex-col gap-2 pt-1">
+            ${isPass ? `
+              <button id="btn-res-next" type="button" class="w-full h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">${t('nextTask')}</button>
+            ` : `
+              <button id="btn-res-retry" type="button" class="w-full h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">${state.mode === 'voice' ? t('retryVoice') : t('retryPhoto')}</button>
+              ${showOverrideBtn ? `
+                <button id="btn-open-override" type="button" class="w-full h-10 rounded-xl bg-sky-50 border border-sky-200 text-sky-700 hover:bg-sky-100 text-sm font-semibold transition">${t('manualPass')}</button>
+              ` : ''}
+              ${showDeadlockSelfCheck ? `
+                <button id="btn-deadlock-selfcheck" type="button" class="w-full h-10 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 hover:bg-amber-100 text-sm font-semibold transition">${t('selfCheckBtn')}</button>
+              ` : ''}
+            `}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderVoicePanel() {
+      const textHidden = state.masked || state.recording;
+      return `
+        <section class="rounded-2xl bg-white border border-slate-200/80 shadow-card p-4 space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">${t('taskTitleVoice')}</h2>
+              <p class="text-xs text-slate-500">${t('taskGroupVoice')}</p>
+            </div>
+            <button id="btn-toggle-mask" type="button" class="h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center gap-1 shrink-0">
+              <i data-lucide="${textHidden ? 'eye' : 'eye-off'}" class="w-3.5 h-3.5"></i>
+              ${textHidden ? t('maskOff') : t('maskOn')}
+            </button>
+          </div>
+
+          <div class="rounded-xl border border-slate-200/80 p-3.5 text-[16px] leading-[1.8] ${textHidden ? 'bg-slate-200/70 text-slate-500 text-center text-sm' : 'bg-slate-50 text-slate-800'}">
+            ${textHidden ? t('maskedHint') : SAMPLE_VOICE_CN.text}
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <button id="btn-demo-audio" type="button" class="h-9 px-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 font-semibold inline-flex items-center gap-1.5">
+              <i data-lucide="${state.audioPlaying ? 'pause' : 'volume-2'}" class="w-4 h-4"></i>
+              ${state.audioPlaying ? t('demoPause') : t('demoAudio')}
+            </button>
+            <label class="inline-flex items-center gap-1.5 text-slate-600 cursor-pointer">
+              <input id="chk-fuzzy" type="checkbox" ${state.fuzzyPinyin ? 'checked' : ''} class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+              <span>${t('fuzzyLabel')}</span>
+            </label>
+          </div>
+
+          <div class="pt-1 flex flex-col gap-2">
+            ${state.recording ? `
+              <div class="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 flex items-center justify-between">
+                <div class="flex items-center gap-2 text-rose-700 text-xs font-semibold">
+                  <span class="h-2.5 w-2.5 rounded-full bg-rose-600 animate-pulse"></span>
+                  <span>${t('recIng')} ${state.recSeconds}s / 300s</span>
+                </div>
+                <div class="flex items-end gap-0.5 h-4">
+                  <span class="w-1 h-2 bg-rose-400 rounded-full"></span>
+                  <span class="w-1 h-4 bg-rose-600 rounded-full"></span>
+                  <span class="w-1 h-3 bg-rose-500 rounded-full"></span>
+                  <span class="w-1 h-4 bg-rose-600 rounded-full"></span>
+                  <span class="w-1 h-2 bg-rose-400 rounded-full"></span>
+                </div>
+              </div>
+            ` : ''}
+            <button id="btn-rec-toggle" type="button" class="w-full h-10 rounded-xl text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition ${state.recording ? 'bg-rose-600 hover:bg-rose-700' : 'bg-indigo-600 hover:bg-indigo-700'}">
+              <i data-lucide="${state.recording ? 'square' : 'mic'}" class="w-4 h-4"></i>
+              ${state.recording ? t('recStop') : t('recStart')}
+            </button>
+          </div>
+
+          ${(state.circuitBroken || isVoiceQuotaExhausted()) ? `
+            <button id="btn-open-selfcheck" type="button" class="w-full h-10 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-xs font-semibold transition">${t('selfCheckBtn')}</button>
+          ` : ''}
+        </section>
+
+        <!-- 快捷演示场景 -->
+        <section class="rounded-2xl bg-white border border-slate-200/80 shadow-card p-4 space-y-2">
+          <p class="text-xs font-semibold text-slate-700">${t('simTitle')}</p>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="sim-v-pass" type="button" class="h-9 px-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">${t('simVPass')}</button>
+            <button id="sim-v-rollback" type="button" class="h-9 px-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium">${t('simVRollback')}</button>
+            <button id="sim-v-fail" type="button" class="h-9 px-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">${t('simVFail')}</button>
+            <button id="sim-v-verylow" type="button" class="h-9 px-2 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 text-xs font-medium">${t('simVVeryLow')}</button>
+            <button id="sim-v-repeatlow" type="button" class="h-9 px-2 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-xs font-medium">${t('simVRepeatLow')}</button>
+            <button id="sim-v-en" type="button" class="h-9 px-2 rounded-lg bg-sky-50 border border-sky-200 text-sky-700 text-xs font-medium">${t('simVEn')}</button>
+            <button id="sim-v-short" type="button" class="h-9 px-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium">${t('simVShort')}</button>
+            <button id="sim-v-silent" type="button" class="h-9 px-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium">${t('simVSilent')}</button>
+            <button id="sim-v-last10" type="button" class="h-9 px-2 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-medium">${t('simVLast10')}</button>
+            <button id="sim-v-timeout" type="button" class="h-9 px-2 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-medium">${t('simVTimeout')}</button>
+          </div>
+        </section>
+      `;
+    }
+
+    function renderDictationPanel() {
+      return `
+        <section class="rounded-2xl bg-white border border-slate-200/80 shadow-card p-4 space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">${t('taskTitleDict')}</h2>
+              <p class="text-xs text-slate-500">${t('taskGroupDict')}</p>
+            </div>
+            <span class="text-xs font-semibold text-indigo-700 shrink-0">${state.photos.length}${t('photoCountSuffix')}</span>
+          </div>
+
+          <p class="rounded-xl bg-indigo-50/60 border border-indigo-100 px-3 py-2 text-xs text-indigo-900 leading-relaxed flex items-start gap-2">
+            <i data-lucide="info" class="w-3.5 h-3.5 shrink-0 mt-0.5 text-indigo-600"></i>
+            <span>${t('dictTip')}</span>
+          </p>
+
+          <div class="grid grid-cols-3 gap-2">
+            ${state.photos.map((p, i) => `
+              <div class="rounded-xl border border-slate-200 bg-slate-50 p-2 flex flex-col justify-between gap-2 min-h-[92px]">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-semibold text-slate-600">#${i + 1}</span>
+                  <button type="button" data-del-photo="${p.id}" aria-label="${t('photoDelAria')}" class="text-slate-500 hover:text-rose-600">
+                    <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+                <p class="text-[11px] text-slate-700 leading-tight">${state.lang === 'zh' ? p.labelZh : p.labelEn}</p>
+                <span class="text-[10px] font-mono text-slate-500">${p.sizeMb} MB</span>
+              </div>
+            `).join('')}
+            ${state.photos.length < 3 ? `
+              <button id="btn-add-photo" type="button" class="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 hover:bg-slate-100 p-2 flex flex-col items-center justify-center gap-1 min-h-[92px] text-slate-600">
+                <i data-lucide="camera" class="w-5 h-5"></i>
+                <span class="text-[11px] font-medium">${t('photoAdd')}</span>
+              </button>
+            ` : ''}
+          </div>
+
+          <button id="btn-submit-dict" type="button" class="w-full h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">${t('dictSubmitDeductPrefix')} ${Math.max(1, state.photos.length)} ${t('dictSubmitDeductSuffix')}</button>
+        </section>
+
+        <section class="rounded-2xl bg-white border border-slate-200/80 shadow-card p-4 space-y-2">
+          <p class="text-xs font-semibold text-slate-700">${t('simTitle')}</p>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="sim-d-pass" type="button" class="h-9 px-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">${t('simDPass')}</button>
+            <button id="sim-d-fail" type="button" class="h-9 px-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">${t('simDFail')}</button>
+            <button id="sim-d-blur" type="button" class="h-9 px-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium">${t('simDBlur')}</button>
+            <button id="sim-d-big" type="button" class="h-9 px-2 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-medium">${t('simDBig')}</button>
+            <button id="sim-d-timeout" type="button" class="h-9 px-2 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-medium col-span-2">${t('simDTimeout')}</button>
+          </div>
+        </section>
+      `;
+    }
+
+    function renderBlanksPanel() {
+      return `
+        <section class="rounded-2xl bg-white border border-slate-200/80 shadow-card p-4 space-y-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">${t('taskTitleBlanks')}</h2>
+            <p class="text-xs text-slate-500">${t('taskGroupBlanks')}</p>
+          </div>
+
+          <p class="rounded-xl bg-indigo-50/60 border border-indigo-100 px-3 py-2 text-xs text-indigo-900 leading-relaxed flex items-start gap-2">
+            <i data-lucide="info" class="w-3.5 h-3.5 shrink-0 mt-0.5 text-indigo-600"></i>
+            <span>${t('blanksTip')}</span>
+          </p>
+
+          <div class="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600 flex items-center gap-3">
+            <span class="h-12 w-12 rounded-xl bg-white border border-slate-200 flex items-center justify-center shrink-0">
+              <i data-lucide="file-text" class="w-6 h-6 text-indigo-600"></i>
+            </span>
+            <div class="space-y-0.5">
+              <p class="font-semibold text-slate-800">${t('blanksPhotoTitle')}</p>
+              <p>${t('blanksPhotoSub')}</p>
+            </div>
+          </div>
+
+          <button id="btn-submit-blanks" type="button" class="w-full h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">${t('blanksSubmitDeduct')}</button>
+        </section>
+
+        <section class="rounded-2xl bg-white border border-slate-200/80 shadow-card p-4 space-y-2">
+          <p class="text-xs font-semibold text-slate-700">${t('simTitle')}</p>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="sim-b-pass" type="button" class="h-9 px-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">${t('simBPass')}</button>
+            <button id="sim-b-fail" type="button" class="h-9 px-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">${t('simBFail')}</button>
+            <button id="sim-b-blur" type="button" class="h-9 px-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium">${t('simBBlur')}</button>
+            <button id="sim-b-timeout" type="button" class="h-9 px-2 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-medium">${t('simBTimeout')}</button>
+          </div>
+        </section>
+      `;
+    }
+
+    function simVoicePass(withRollback = false) {
+      state.consecutiveLowCount = 0;
+      runGradingSimulation(() => ({
+        kind: 'voice',
+        status: 'passed',
+        score: withRollback ? 88 : 92,
+        aiScore: withRollback ? 88 : 92,
+        rollbackHint: withRollback,
+        titleZh: withRollback ? '背诵达标 · 巩固重练安排' : '背诵达标 · 推进下一轮',
+        titleEn: withRollback ? 'Passed · Reinforcement Scheduled' : 'Passed · Moving to Next Round',
+        summaryZh: '听音转写未传入原文上下文，经拼音对齐与多音字覆写完成客观判分。',
+        summaryEn: 'Transcribed without reference text, aligned via pinyin and polyphone rules.',
+        toleranceNoteZh: '已触发同音字容错：“竦峙”近音读法判为正确（无声调模式）。',
+        toleranceNoteEn: 'Homophone tolerance applied for close pronunciation.',
+        diffs: [
+          { type: 'equal', text: '东临碣石，以观沧海。水何澹澹，山岛竦峙。树木' },
+          { type: 'replace', text: '从生', note: '丛生' },
+          { type: 'equal', text: '，百草丰茂。秋风萧瑟，洪波涌起。' }
+        ],
+        hideOverride: true
+      }), { voiceSec: 30 });
+    }
+
+    function simVoiceFail() {
+      state.consecutiveLowCount = 0;
+      runGradingSimulation(() => ({
+        kind: 'voice',
+        status: 'failed',
+        score: 74,
+        aiScore: 74,
+        titleZh: '未达标 · 可重录或人工通过',
+        titleEn: 'Not Passed · Retry or Manual Pass',
+        summaryZh: '存在漏背与错字，未达 85% 达标线。若属口音/噪音误判，可点击下方「人工通过」。',
+        summaryEn: 'Missed words and mismatches found (< 85%). You may retry or use Manual Pass if misjudged.',
+        toleranceNoteZh: state.fuzzyPinyin ? '已开启模糊音容错（zh/z、n/l、in/ing）。' : '模糊音容错未开启，可在学习设置中调整。',
+        toleranceNoteEn: state.fuzzyPinyin ? 'Fuzzy pinyin tolerance is enabled.' : 'Fuzzy pinyin tolerance is off (configurable in Study Settings).',
+        diffs: [
+          { type: 'equal', text: '东临碣石，以观沧海。' },
+          { type: 'delete', text: '水何澹澹，' },
+          { type: 'equal', text: '山岛' },
+          { type: 'replace', text: '松至', note: '竦峙' },
+          { type: 'equal', text: '。树木丛生，百草' },
+          { type: 'insert', text: '啊' },
+          { type: 'equal', text: '丰茂。' }
+        ],
+        hideOverride: false
+      }), { voiceSec: 30 });
+    }
+
+    function simVoiceVeryLow(repeatTwice = false) {
+      state.consecutiveLowCount = repeatTwice ? 2 : 1;
+      runGradingSimulation(() => ({
+        kind: 'voice',
+        status: 'failed',
+        score: 14,
+        aiScore: 14,
+        repeatLow: repeatTwice,
+        titleZh: repeatTwice ? '连续 2 次识别过低（14%）' : '识别准确率过低（14%）',
+        titleEn: repeatTwice ? 'Low Score Twice Today (14%)' : 'Accuracy Too Low (14%)',
+        summaryZh: '仅捕捉到少量有效字词，未达到人工通过开放下限（20%）。',
+        summaryEn: 'Only a few valid words detected (below the 20% Manual Pass threshold).',
+        diffs: [
+          { type: 'equal', text: '东临' },
+          { type: 'delete', text: '碣石，以观沧海。水何澹澹，山岛竦峙。' }
+        ],
+        hideOverride: true
+      }), { voiceSec: 20 });
+    }
+
+    function simVoiceEnglish() {
+      state.consecutiveLowCount = 0;
+      runGradingSimulation(() => ({
+        kind: 'voice',
+        status: 'passed',
+        score: 88,
+        aiScore: 88,
+        titleZh: '英语诵读达标',
+        titleEn: 'English Reading Passed',
+        summaryZh: '单词级对齐（忽略大小写与标点），已完成缩略形式与同音词检查。',
+        summaryEn: 'Word-level alignment completed with contraction & homophone checks.',
+        toleranceNoteZh: '已触发英语容错：I am 与 I’m 缩略等价；their/there 同音词容错。',
+        toleranceNoteEn: 'Applied: I am = I’m contraction equivalence; their/there homophone tolerance.',
+        diffs: [
+          { type: 'equal', text: "I'm proud of their efforts. They don't " },
+          { type: 'replace', text: 'gave', note: 'give' },
+          { type: 'equal', text: ' up when they see challenges.' }
+        ],
+        hideOverride: true
+      }), { voiceSec: 25 });
+    }
+
+    function bindEvents() {
+      document.querySelectorAll('[data-mode]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          stopRec();
+          state.mode = btn.dataset.mode;
+          state.result = null;
+          if (location.hash.replace('#', '') !== state.mode) {
+            history.replaceState(null, '', '#' + state.mode);
+          }
+          render();
+        });
+      });
+
+      const maskBtn = document.getElementById('btn-toggle-mask');
+      if (maskBtn) maskBtn.addEventListener('click', () => { state.masked = !state.masked; render(); });
+
+      const demoBtn = document.getElementById('btn-demo-audio');
+      if (demoBtn) demoBtn.addEventListener('click', () => { state.audioPlaying = !state.audioPlaying; render(); });
+
+      const fuzzyChk = document.getElementById('chk-fuzzy');
+      if (fuzzyChk) fuzzyChk.addEventListener('change', e => {
+        state.fuzzyPinyin = e.target.checked;
+        showToast(state.fuzzyPinyin ? t('toastFuzzyOn') : t('toastFuzzyOff'));
+      });
+
+      const recBtn = document.getElementById('btn-rec-toggle');
+      if (recBtn) recBtn.addEventListener('click', () => {
+        if (state.recording) {
+          const secs = state.recSeconds;
+          stopRec();
+          if (secs < 2) {
+            showToast(t('toastShortBlock'), 'amber');
+            render();
+            return;
+          }
+          simVoicePass(false);
+        } else {
+          if (state.circuitBroken || isVoiceQuotaExhausted()) {
+            openSelfCheckDrawer('quota');
+            return;
+          }
+          state.recording = true;
+          state.recSeconds = 0;
+          state.recTimer = setInterval(() => {
+            state.recSeconds += 1;
+            render();
+          }, 1000);
+          render();
+        }
+      });
+
+      const openSC = document.getElementById('btn-open-selfcheck');
+      if (openSC) openSC.addEventListener('click', () => openSelfCheckDrawer('quota'));
+
+      const svp = document.getElementById('sim-v-pass'); if (svp) svp.addEventListener('click', () => simVoicePass(false));
+      const svr = document.getElementById('sim-v-rollback'); if (svr) svr.addEventListener('click', () => simVoicePass(true));
+      const svf = document.getElementById('sim-v-fail'); if (svf) svf.addEventListener('click', simVoiceFail);
+      const svl = document.getElementById('sim-v-verylow'); if (svl) svl.addEventListener('click', () => simVoiceVeryLow(false));
+      const svrl = document.getElementById('sim-v-repeatlow'); if (svrl) svrl.addEventListener('click', () => simVoiceVeryLow(true));
+      const sve = document.getElementById('sim-v-en'); if (sve) sve.addEventListener('click', simVoiceEnglish);
+      const svs = document.getElementById('sim-v-short'); if (svs) svs.addEventListener('click', () => showToast(t('toastShortBlock'), 'amber'));
+      const svsil = document.getElementById('sim-v-silent'); if (svsil) svsil.addEventListener('click', () => showToast(t('toastSilentBlock'), 'amber'));
+      const svt = document.getElementById('sim-v-timeout'); if (svt) svt.addEventListener('click', () => showToast(t('toastTimeout'), 'amber'));
+      const sv10 = document.getElementById('sim-v-last10'); if (sv10) sv10.addEventListener('click', () => {
+        state.circuitBroken = false;
+        state.voiceUsedSec = state.voiceLimitSec - 10;
+        showToast(t('toastLast10Set'), 'amber');
+        render();
+      });
+
+      // Dictation
+      document.querySelectorAll('[data-del-photo]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.photos = state.photos.filter(p => p.id !== btn.dataset.delPhoto);
+          render();
+        });
+      });
+      const addPhoto = document.getElementById('btn-add-photo');
+      if (addPhoto) addPhoto.addEventListener('click', () => {
+        if (state.photos.length >= 3) return;
+        const n = state.photos.length + 1;
+        state.photos.push({ id: 'p_' + Date.now(), labelZh: `第 ${n} 页 · 手写补充`, labelEn: `Page ${n} · Extra`, sizeMb: 1.3 });
+        render();
+      });
+      const subDict = document.getElementById('btn-submit-dict');
+      if (subDict) subDict.addEventListener('click', () => {
+        if (state.photos.length === 0) return showToast(t('toastNeedPhoto'), 'amber');
+        if (state.imgUsed + state.photos.length > state.imgLimit && !state.circuitBroken) {
+          showToast(t('toastImgShort'), 'amber');
+          return openSelfCheckDrawer('quota');
+        }
+        runGradingSimulation(() => ({
+          kind: 'dictation',
+          status: 'passed',
+          score: 90,
+          aiScore: 90,
+          titleZh: '默写达标 · 字迹评级不阻断推进',
+          titleEn: 'Dictation Passed · Non-Blocking Grade',
+          summaryZh: '准确率 90% ≥ 85%，已推进复习进度。',
+          summaryEn: 'Accuracy 90% ≥ 85%. Review schedule updated.',
+          handwriting: {
+            grade: 'C',
+            shapeZh: '略偏松散', shapeEn: 'Slightly loose',
+            neatZh: '少量涂改', neatEn: 'Minor edits',
+            alignZh: '行距平稳', alignEn: 'Steady spacing',
+            commentZh: '内容准确度很高！下次注意左右比例会更美观。',
+            commentEn: 'Great accuracy! Keep character proportions balanced next time.'
+          },
+          mistakes: [{ labelZh: '第 2 句', labelEn: 'Line 2', detailZh: '“澹”少写一点（轻微瑕疵）', detailEn: 'Minor stroke slip on “澹”' }],
+          hideOverride: true
+        }), { imgs: state.photos.length });
+      });
+
+      const sdp = document.getElementById('sim-d-pass'); if (sdp) sdp.addEventListener('click', () => {
+        if (state.photos.length === 0) state.photos = [{ id: 'p1', labelZh: '第 1 页 · 默写', labelEn: 'Page 1 · Dictation', sizeMb: 1.2 }];
+        document.getElementById('btn-submit-dict').click();
+      });
+      const sdf = document.getElementById('sim-d-fail'); if (sdf) sdf.addEventListener('click', () => {
+        runGradingSimulation(() => ({
+          kind: 'dictation',
+          status: 'failed',
+          score: 76,
+          aiScore: 76,
+          titleZh: '默写未达标（含错别字）',
+          titleEn: 'Dictation Not Passed (Typos Found)',
+          summaryZh: '存在错别字与漏字，未达 85% 达标线。',
+          summaryEn: 'Typos and missing characters found (< 85%).',
+          handwriting: {
+            grade: 'B',
+            shapeZh: '工整匀称', shapeEn: 'Balanced',
+            neatZh: '卷面干净', neatEn: 'Clean sheet',
+            alignZh: '行距整齐', alignEn: 'Well aligned',
+            commentZh: '字迹不错，订正错别字后再拍一次即可。',
+            commentEn: 'Nice handwriting! Fix the typos and retake.'
+          },
+          mistakes: [
+            { labelZh: '第 1 句', labelEn: 'Line 1', detailZh: '“碣石”误写为“揭石”', detailEn: '“碣石” written as “揭石”' },
+            { labelZh: '第 2 句', labelEn: 'Line 2', detailZh: '漏写“水何”二字', detailEn: 'Missing “水何”' }
+          ],
+          hideOverride: false
+        }), { imgs: Math.max(1, state.photos.length) });
+      });
+      const sdb = document.getElementById('sim-d-blur'); if (sdb) sdb.addEventListener('click', triggerBlurryIntercept);
+      const sdbig = document.getElementById('sim-d-big'); if (sdbig) sdbig.addEventListener('click', () => showToast(t('toastBigImg'), 'amber'));
+      const sdt = document.getElementById('sim-d-timeout'); if (sdt) sdt.addEventListener('click', () => showToast(t('toastTimeout'), 'amber'));
+
+      // Blanks
+      const subBlanks = document.getElementById('btn-submit-blanks');
+      const runBlanksFail = () => runGradingSimulation(() => ({
+        kind: 'blanks',
+        status: 'failed',
+        score: 33,
+        aiScore: 33,
+        titleZh: '填空未达标（1 / 3 正确）',
+        titleEn: 'Blanks Not Passed (1 / 3 Correct)',
+        summaryZh: '已区分印刷体与手写区，支持等价标准答案。',
+        summaryEn: 'Printed text separated from handwriting with equivalent answers supported.',
+        blanks: [
+          { no: 1, status: 'correct', answer: '辨别', expected: '明辨 / 辨别', noteZh: '匹配等价标准答案，判定正确。', noteEn: 'Matches accepted equivalent answer.' },
+          { no: 2, status: 'wrong', answer: '东临揭石', expected: '东临碣石', noteZh: '“碣”偏旁书写有误。', noteEn: 'Incorrect radical in “碣”.' },
+          { no: 3, status: 'blank', answer: '', expected: '洪波涌起', noteZh: '检测到该空未作答。', noteEn: 'No handwriting detected in this blank.' }
+        ],
+        hideOverride: false
+      }), { imgs: 1 });
+
+      if (subBlanks) subBlanks.addEventListener('click', runBlanksFail);
+      const sbp = document.getElementById('sim-b-pass'); if (sbp) sbp.addEventListener('click', () => {
+        runGradingSimulation(() => ({
+          kind: 'blanks',
+          status: 'passed',
+          score: 100,
+          aiScore: 100,
+          titleZh: '填空全对（3 / 3 正确）',
+          titleEn: 'All Blanks Correct (3 / 3)',
+          summaryZh: '已达标并同步推进复习进度。',
+          summaryEn: 'Passed and review schedule updated.',
+          blanks: [
+            { no: 1, status: 'correct', answer: '明辨', expected: '明辨 / 辨别', noteZh: '', noteEn: '' },
+            { no: 2, status: 'correct', answer: '东临碣石', expected: '东临碣石', noteZh: '', noteEn: '' },
+            { no: 3, status: 'correct', answer: '洪波涌起', expected: '洪波涌起', noteZh: '', noteEn: '' }
+          ],
+          hideOverride: true
+        }), { imgs: 1 });
+      });
+      const sbf = document.getElementById('sim-b-fail'); if (sbf) sbf.addEventListener('click', runBlanksFail);
+      const sbb = document.getElementById('sim-b-blur'); if (sbb) sbb.addEventListener('click', triggerBlurryIntercept);
+      const sbt = document.getElementById('sim-b-timeout'); if (sbt) sbt.addEventListener('click', () => showToast(t('toastTimeout'), 'amber'));
+
+      // Result buttons
+      const resNext = document.getElementById('btn-res-next');
+      if (resNext) resNext.addEventListener('click', () => { state.result = null; showToast(t('toastNextDone'), 'emerald'); render(); });
+      const resRetry = document.getElementById('btn-res-retry');
+      if (resRetry) resRetry.addEventListener('click', () => { state.result = null; render(); });
+      const ovBtn = document.getElementById('btn-open-override');
+      if (ovBtn) ovBtn.addEventListener('click', openManualPassModal);
+      const dlBtn = document.getElementById('btn-deadlock-selfcheck');
+      if (dlBtn) dlBtn.addEventListener('click', () => openSelfCheckDrawer('deadlock'));
+    }
+
+    function render() {
+      renderConsoleLabels();
+
+      const frame = document.getElementById('app-frame');
+      if (!state.embed) {
+        frame.classList.toggle('max-w-[390px]', state.viewport === 'mobile');
+        frame.classList.toggle('max-w-[720px]', state.viewport === 'tablet');
+      }
+      document.getElementById('btn-vp-mobile').className = `px-2 py-1 rounded-md font-medium transition ${state.viewport === 'mobile' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'}`;
+      document.getElementById('btn-vp-tablet').className = `px-2 py-1 rounded-md font-medium transition ${state.viewport === 'tablet' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'}`;
+
+      if (!state.embed) renderTopbar();
+
+      const main = document.getElementById('app-main');
+      main.className = state.embed ? 'flex-1 px-4 py-4 space-y-4 pb-6' : 'flex-1 px-4 py-4 space-y-4 pb-10';
+      const panel = state.gradingBusy
+        ? renderGradingSkeleton()
+        : (state.result ? renderResultCard() : (state.mode === 'voice' ? renderVoicePanel() : state.mode === 'dictation' ? renderDictationPanel() : renderBlanksPanel()));
+
+      main.innerHTML = `${renderQuotaStrip()}${renderModePills()}${panel}`;
+      bindEvents();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function applyHashRoute() {
+      const h = location.hash.replace('#', '');
+      if (['voice', 'dictation', 'blanks'].includes(h) && state.mode !== h) {
+        stopRec();
+        state.mode = h;
+        state.result = null;
+        render();
+      }
+    }
+
+    // 控制台按钮绑定
+    document.getElementById('btn-lang').addEventListener('click', () => {
+      state.lang = state.lang === 'zh' ? 'en' : 'zh';
+      document.documentElement.lang = state.lang === 'zh' ? 'zh-CN' : 'en';
+      render();
+    });
+    document.getElementById('btn-vp-mobile').addEventListener('click', () => { state.viewport = 'mobile'; render(); });
+    document.getElementById('btn-vp-tablet').addEventListener('click', () => { state.viewport = 'tablet'; render(); });
+    document.getElementById('btn-sc-voice').addEventListener('click', () => { stopRec(); state.circuitBroken = false; state.mode = 'voice'; state.result = null; history.replaceState(null, '', '#voice'); render(); });
+    document.getElementById('btn-sc-dict').addEventListener('click', () => { stopRec(); state.circuitBroken = false; state.mode = 'dictation'; state.result = null; history.replaceState(null, '', '#dictation'); render(); });
+    document.getElementById('btn-sc-blanks').addEventListener('click', () => { stopRec(); state.circuitBroken = false; state.mode = 'blanks'; state.result = null; history.replaceState(null, '', '#blanks'); render(); });
+    document.getElementById('btn-sc-low').addEventListener('click', () => { stopRec(); state.circuitBroken = false; state.voiceUsedSec = Math.min(state.voiceUsedSec, 165); state.mode = 'voice'; simVoiceFail(); });
+    document.getElementById('btn-sc-repeatlow').addEventListener('click', () => { stopRec(); state.circuitBroken = false; state.voiceUsedSec = Math.min(state.voiceUsedSec, 165); state.mode = 'voice'; simVoiceVeryLow(true); });
+    document.getElementById('btn-sc-last10').addEventListener('click', () => { stopRec(); state.circuitBroken = false; state.mode = 'voice'; state.result = null; state.voiceUsedSec = state.voiceLimitSec - 10; showToast(t('toastLast10Set'), 'amber'); render(); });
+    document.getElementById('btn-sc-quota').addEventListener('click', () => {
+      stopRec();
+      state.circuitBroken = true;
+      state.result = null;
+      render();
+      openSelfCheckDrawer('quota');
+    });
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { closeModal(); closeDrawer(); }
+    });
+    window.addEventListener('hashchange', applyHashRoute);
+
+    (function initEmbedAndHash() {
+      const params = new URLSearchParams(location.search);
+      const h = location.hash.replace('#', '');
+      if (['voice', 'dictation', 'blanks'].includes(h)) state.mode = h;
+      if (params.get('embed') === '1') {
+        state.embed = true;
+        const consoleHeader = document.getElementById('console-header');
+        if (consoleHeader) consoleHeader.classList.add('hidden');
+        const shellWrap = document.getElementById('shell-wrap');
+        if (shellWrap) shellWrap.className = 'flex-1 flex flex-col w-full';
+        const frame = document.getElementById('app-frame');
+        if (frame) frame.className = 'w-full bg-slate-50 flex flex-col min-h-screen relative';
+        const topbar = document.getElementById('app-topbar');
+        if (topbar) topbar.classList.add('hidden');
+      }
+    })();
+
+    render();
+  </script>
+</body>
+</html>

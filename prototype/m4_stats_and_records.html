@@ -1,0 +1,1370 @@
+<!DOCTYPE html>
+<!-- /** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */ -->
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Vipaa — 学习记录与热力图 / Learning Records & Heatmap</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"PingFang SC"', '"Hiragino Sans GB"', '"Microsoft YaHei"', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          },
+          boxShadow: {
+            card: '0 4px 16px -4px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04)',
+            float: '0 10px 28px -6px rgba(15, 23, 42, 0.14), 0 4px 10px -4px rgba(15, 23, 42, 0.06)',
+            modal: '0 24px 48px -12px rgba(15, 23, 42, 0.22)'
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="bg-slate-100 text-slate-900 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- 原型审阅控制台（非真实产品界面，embed=1 时隐藏） -->
+  <header id="proto-console" class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 px-3 py-2">
+    <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2">
+        <span class="inline-flex h-2 w-2 rounded-full bg-indigo-400"></span>
+        <span id="console-title" class="font-semibold">Vipaa 学习记录原型控制台</span>
+        <span id="console-meta" class="hidden sm:inline text-slate-300">| 二级页隐藏底栏 · UTC+8</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="btn-lang" type="button" class="px-2.5 py-1 rounded-md bg-slate-800 text-slate-100 hover:bg-slate-700 font-medium transition">EN / 中文</button>
+        <div class="inline-flex rounded-lg bg-slate-800 p-0.5" role="group" aria-label="Viewport">
+          <button id="btn-vp-mobile" type="button" class="px-2 py-1 rounded-md font-medium transition">手机 390</button>
+          <button id="btn-vp-tablet" type="button" class="px-2 py-1 rounded-md font-medium transition">平板 720</button>
+        </div>
+        <div class="inline-flex flex-wrap rounded-lg bg-slate-800 p-0.5" role="group" aria-label="State">
+          <button id="btn-mode-normal" type="button" class="px-2 py-1 rounded-md font-medium transition">正常数据</button>
+          <button id="btn-mode-mistakes" type="button" class="px-2 py-1 rounded-md font-medium transition">错题回顾</button>
+          <button id="btn-mode-empty" type="button" class="px-2 py-1 rounded-md font-medium transition">空态</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 手机 / 平板竖屏居中外壳（独立二级页，无底栏） -->
+  <div id="shell-wrap" class="flex-1 flex justify-center sm:py-6 sm:px-4">
+    <div id="app-frame" class="w-full max-w-[390px] bg-slate-50 sm:rounded-[28px] sm:border sm:border-slate-300/80 sm:shadow-card flex flex-col min-h-[calc(100vh-44px)] sm:min-h-[812px] overflow-x-clip relative">
+      <!-- z-20 统一品牌渐变顶部通栏（56–64px，二级页固定 < 返回 + 标题 + ? 帮助） -->
+      <header id="app-topbar" class="sticky top-0 z-20 h-[60px] bg-gradient-to-r from-indigo-600 to-indigo-500 text-white shadow-sm px-4 flex items-center justify-between gap-2 shrink-0 sm:rounded-t-[28px]"></header>
+
+      <!-- 主内容区（二级页无底栏，保留安全区留白） -->
+      <main id="app-main" class="flex-1 px-4 py-4 space-y-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]"></main>
+    </div>
+  </div>
+
+  <!-- z-40 / z-50 动态宽度底部抽屉 -->
+  <div id="drawer-root" class="hidden fixed inset-0 z-40" aria-hidden="true"></div>
+
+  <!-- z-40 / z-50 居中弹窗（原图放大 / 重练模拟确认） -->
+  <div id="modal-root" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4" aria-hidden="true"></div>
+
+  <!-- z-[60] Toast 轻提示 -->
+  <div id="toast-root" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] pointer-events-none flex flex-col gap-2 items-center px-4"></div>
+
+  <script>
+    const TODAY = '2026-12-22';
+    const PAGE_SIZE = 20;
+    const isEmbed = new URLSearchParams(location.search).get('embed') === '1';
+
+    const I18N = {
+      zh: {
+        consoleTitle: 'Vipaa 学习记录原型控制台',
+        consoleMeta: '| 二级页隐藏底栏 · UTC+8',
+        vpMobile: '手机 390',
+        vpTablet: '平板 720',
+        modeNormal: '正常数据',
+        modeMistakes: '错题回顾',
+        modeEmpty: '空态',
+        pageTitle: '学习记录',
+        ariaBack: '返回上一页',
+        ariaHelp: '帮助说明',
+        ariaClose: '关闭',
+        backHomeTip: '已返回首页（演示）',
+        statStreak: '连续打卡',
+        statMinutes: '累计分钟',
+        statCount: '总打卡数',
+        statAccuracy: '近 30 天准确率',
+        statAccuracyNote: '排除自查打卡',
+        unitDays: '天',
+        unitMins: '分钟',
+        heatmapTitle: '近 100 天学习热力图',
+        heatmapTz: '北京时间（UTC+8）',
+        heatmapHintDefault: '点击任意日期格按日筛选历史记录',
+        heatmapSelectedPrefix: '已选日期：',
+        heatmapLegendLess: '少',
+        heatmapLegendMore: '多',
+        tier0Label: '未点亮',
+        tier0Desc: '<3 分且未清零待办（原本无待办不算打卡）',
+        tier1Label: '浅绿',
+        tier1Desc: '3~5 分，或当日有待办且已全部清零',
+        tier2Label: '中绿',
+        tier2Desc: '6~15 分',
+        tier3Label: '深绿',
+        tier3Desc: '>15 分',
+        dayStatusCleared: '已点亮（浅绿）：当日有待办且已全部清零',
+        dayStatusNoTodo: '未点亮：当日原本无待办，不算打卡',
+        dayStatusLow: '未点亮：有效学习不足 3 分钟且待办未清零',
+        dayStatusLight: '已点亮（浅绿）：有效学习 3~5 分钟',
+        dayStatusMed: '已点亮（中绿）：有效学习 6~15 分钟',
+        dayStatusHigh: '已点亮（深绿）：有效学习 >15 分钟',
+        filterAll: '全部',
+        filterFailed: '未达标或有错字',
+        filterManual: '人工通过',
+        filterSelf: '自查打卡',
+        clearDate: '清除日期筛选',
+        mistakeBannerTitle: '错题回顾',
+        mistakeBannerDesc: '近 90 天内最新一次练习仍未达标或含错字/错空的任务（按任务去重，每题仅显示最近 1 条）。重练全对达标后将自动移出。',
+        exitMistakes: '查看全部历史',
+        statusPassed: '已达标',
+        statusManual: '人工通过',
+        statusSelf: '自查打卡',
+        statusFailed: '未达标/有错字',
+        modeVoice: '语音背诵',
+        modePhoto: '拍图默写',
+        removedTag: '原题已移除',
+        removedDisabledTip: '原题已由创作者移除，历史记录保留，无法重新练习',
+        retryNow: '立即重练',
+        viewDetail: '查看详情',
+        loadMorePrefix: '加载更多',
+        loadMoreMeta: (shown, total) => `已显示 ${shown} / ${total} 条 · 每页 ${PAGE_SIZE} 条`,
+        allLoaded: (total) => `已显示全部 ${total} 条记录`,
+        emptyTitle: '还没有学习打卡记录',
+        emptyDesc: '完成今日待办或自由练习并保存打卡后，这里会自动累计近 100 天热力图与历史明细。',
+        emptyCta: '返回首页学习',
+        noMatchFilter: '当前筛选条件下暂无打卡记录',
+        noMistakesLeft: '近 90 天暂无待攻克错题，继续保持！',
+        resetFilterBtn: '清除筛选',
+        detailTitle: '记录详情',
+        detailAiReadonly: '原始 AI 评分（只读）',
+        detailOverrideReason: '人工通过原因',
+        detailDiffTitle: '逐字 / 逐空纠错明细',
+        diffLegendOk: '正确',
+        diffLegendReplace: '错字/误读',
+        diffLegendDelete: '漏背/漏写',
+        diffLegendInsert: '多读/多写',
+        detailHandwritingTitle: '书写工整度评级',
+        detailMediaExpired: '原声/原图已超过留存期自动清理，得分与纠错文字明细永久保留。',
+        detailAudioLabel: '本人背诵原声录音',
+        detailAudioPlay: '播放',
+        detailAudioPause: '暂停',
+        detailImageLabel: '本人手写原图',
+        detailImageRetention: (days) => `留存期 ${days} 天`,
+        detailImageZoom: '放大查看',
+        detailSelfNote: '本次为对照原文自查完成，未消耗每日 AI 批改额度，不计入近 30 天平均准确率。',
+        privacyFooter: '隐私说明：原声录音与手写原图仅账号本人可见，不会展示给任务组创作者或其他用户。',
+        retryModalTitle: '演示重练并全对达标',
+        retryModalDesc: (title) => `即将模拟完成「${title}」的自由重练并取得 100% 达标成绩。完成后，该任务将自动从「错题回顾」待攻克列表移出，切回「全部」历史仍可回看本次及过往记录。`,
+        retryModalCancel: '取消',
+        retryModalConfirm: '模拟全对达标',
+        retrySuccessToast: (title) => `「${title}」已全对达标，并从错题回顾移出`,
+        zoomModalTitle: '手写原图预览（模拟）',
+        zoomModalClose: '关闭预览',
+        zoomModalNote: '支持双指或按钮缩放查看细节，仅账号本人可见。',
+        helpTitle: '学习记录与统计说明',
+        helpHeatmapTitle: '北京时间与 4 档热力图门槛',
+        helpHeatmapBody: '近 100 天热力图统一按北京时间（UTC+8）每日 00:00 统计，与连续打卡天数口径 100% 一致：有效学习 ≥3 分钟，或当日存在计划待办（≥1 题）且已全部清零，即点亮浅绿档并延续连续打卡；当日原本无待办且未学满 3 分钟不算打卡。',
+        helpAccuracyTitle: '近 30 天平均准确率口径',
+        helpAccuracyBody: '顶部概览卡的「近 30 天平均准确率」仅统计最近 30 天内包含客观 AI 评分的记录，自动排除无分数的「自查打卡」。',
+        helpMistakeTitle: '错题回顾与删题兼容',
+        helpMistakeBody: '「错题回顾」默认展示近 90 天内最新一次练习仍未达标或含错字/错空的任务（按任务去重，每题仅 1 条）；重练全对达标后自动从列表移出。若创作者后续移除原题，历史记录与原文快照永久保留，标注「原题已移除」并禁用重练防死链。',
+        helpPrivacyTitle: '媒体留存与个人隐私',
+        helpPrivacyBody: '普通记录原声/原图留存 90 天，错题与人工通过记录留存 180 天，超期自动清理但永久保留文字明细。全部数据与媒体严格仅本人可见，不暴露给创作者或其他用户。'
+      },
+      en: {
+        consoleTitle: 'Vipaa Records Prototype Console',
+        consoleMeta: '| Sub-page (No Tab Bar) · UTC+8',
+        vpMobile: 'Mobile 390',
+        vpTablet: 'Tablet 720',
+        modeNormal: 'Normal',
+        modeMistakes: 'Mistakes',
+        modeEmpty: 'Empty',
+        pageTitle: 'Learning Records',
+        ariaBack: 'Go back',
+        ariaHelp: 'Help',
+        ariaClose: 'Close',
+        backHomeTip: 'Returned to Home (demo)',
+        statStreak: 'Streak',
+        statMinutes: 'Total Mins',
+        statCount: 'Check-ins',
+        statAccuracy: '30d Accuracy',
+        statAccuracyNote: 'Excl. self-checked',
+        unitDays: 'd',
+        unitMins: 'm',
+        heatmapTitle: 'Last 100 Days Heatmap',
+        heatmapTz: 'Beijing Time (UTC+8)',
+        heatmapHintDefault: 'Tap any date cell to filter history',
+        heatmapSelectedPrefix: 'Selected date: ',
+        heatmapLegendLess: 'Less',
+        heatmapLegendMore: 'More',
+        tier0Label: 'Inactive',
+        tier0Desc: '<3 min & todo not cleared (no todo = no check-in)',
+        tier1Label: 'Light Green',
+        tier1Desc: '3–5 min, or daily todos existed & all cleared',
+        tier2Label: 'Mid Green',
+        tier2Desc: '6–15 min',
+        tier3Label: 'Deep Green',
+        tier3Desc: '>15 min',
+        dayStatusCleared: 'Lit (Light): daily todos existed & all cleared',
+        dayStatusNoTodo: 'Inactive: no todos scheduled, not a check-in',
+        dayStatusLow: 'Inactive: <3 min and todos not cleared',
+        dayStatusLight: 'Lit (Light): 3–5 effective minutes',
+        dayStatusMed: 'Lit (Mid): 6–15 effective minutes',
+        dayStatusHigh: 'Lit (Deep): >15 effective minutes',
+        filterAll: 'All',
+        filterFailed: 'Mistakes',
+        filterManual: 'Manual Pass',
+        filterSelf: 'Self-Checked',
+        clearDate: 'Clear Date',
+        mistakeBannerTitle: 'Mistake Review',
+        mistakeBannerDesc: 'Tasks in the last 90 days whose latest attempt still missed or had typos (deduplicated per task). Retry and pass cleanly to remove.',
+        exitMistakes: 'View All History',
+        statusPassed: 'Passed',
+        statusManual: 'Manual Pass',
+        statusSelf: 'Self-Checked',
+        statusFailed: 'Needs Retry',
+        modeVoice: 'Voice Recite',
+        modePhoto: 'Photo Dictation',
+        removedTag: 'Item Removed',
+        removedDisabledTip: 'Removed by creator. History is preserved, retry disabled.',
+        retryNow: 'Retry Now',
+        viewDetail: 'Details',
+        loadMorePrefix: 'Load More',
+        loadMoreMeta: (shown, total) => `Showing ${shown} / ${total} · ${PAGE_SIZE} per page`,
+        allLoaded: (total) => `Showing all ${total} records`,
+        emptyTitle: 'No check-in records yet',
+        emptyDesc: 'Complete your daily study or free practice to build your 100-day heatmap and history timeline.',
+        emptyCta: 'Back to Home',
+        noMatchFilter: 'No records match this filter',
+        noMistakesLeft: 'All mistakes in the last 90 days are cleared!',
+        resetFilterBtn: 'Clear Filters',
+        detailTitle: 'Record Details',
+        detailAiReadonly: 'Original AI Score (Read-only)',
+        detailOverrideReason: 'Manual Pass Reason',
+        detailDiffTitle: 'Word / Blank Diff',
+        diffLegendOk: 'Correct',
+        diffLegendReplace: 'Typo/Misread',
+        diffLegendDelete: 'Missing',
+        diffLegendInsert: 'Extra',
+        detailHandwritingTitle: 'Handwriting Rating',
+        detailMediaExpired: 'Audio/photo exceeded retention and was cleared automatically. Score and text details are kept permanently.',
+        detailAudioLabel: 'My Voice Recording',
+        detailAudioPlay: 'Play',
+        detailAudioPause: 'Pause',
+        detailImageLabel: 'My Handwritten Photo',
+        detailImageRetention: (days) => `Retained ${days} days`,
+        detailImageZoom: 'Zoom In',
+        detailSelfNote: 'Completed via self-check without using daily AI quota. Excluded from 30-day average accuracy.',
+        privacyFooter: 'Privacy: Audio and photos are visible only to you and never shared with creators or other users.',
+        retryModalTitle: 'Simulate Retry & Pass',
+        retryModalDesc: (title) => `Simulate finishing a free retry of "${title}" with a 100% score. It will be automatically removed from Mistake Review while remaining visible under All history.`,
+        retryModalCancel: 'Cancel',
+        retryModalConfirm: 'Mark 100% Passed',
+        retrySuccessToast: (title) => `"${title}" passed and removed from Mistake Review`,
+        zoomModalTitle: 'Handwritten Photo Preview (Demo)',
+        zoomModalClose: 'Close Preview',
+        zoomModalNote: 'Pinch or use controls to inspect details. Private to your account.',
+        helpTitle: 'Stats & Records Guide',
+        helpHeatmapTitle: 'Beijing Time & 4-Tier Heatmap',
+        helpHeatmapBody: 'The 100-day heatmap aggregates daily at 00:00 Beijing Time (UTC+8), 100% unified with your streak: ≥3 effective minutes, OR having scheduled todos (≥1) and clearing them all lights up Light Green. Days with no todos and <3 min do not count.',
+        helpAccuracyTitle: '30-Day Average Accuracy',
+        helpAccuracyBody: 'The overview card only averages records from the past 30 days with objective AI scores, excluding ungraded Self-Checked records.',
+        helpMistakeTitle: 'Mistake Review & Removed Items',
+        helpMistakeBody: 'Mistake Review lists tasks from the past 90 days whose latest attempt still missed or had typos (1 entry per task). Passing a retry removes it automatically. Creator-removed items keep history and show "Item Removed" with retry disabled.',
+        helpPrivacyTitle: 'Media Retention & Privacy',
+        helpPrivacyBody: 'Normal media is kept for 90 days; mistakes and manual passes for 180 days. After cleanup, text details remain forever. All records and media are strictly private to your account.'
+      }
+    };
+
+    function t(key) {
+      return (I18N[state.lang] && I18N[state.lang][key]) || key;
+    }
+
+    function addDays(base, offset) {
+      const d = new Date(base + 'T00:00:00Z');
+      d.setUTCDate(d.getUTCDate() + offset);
+      return d.toISOString().slice(0, 10);
+    }
+
+    function formatShortDate(iso) {
+      return iso.slice(5);
+    }
+
+    // 近 100 天热力图模拟数据（含：无待办不算打卡、2分钟清零全部待办点亮浅绿）
+    const HEATMAP_100 = Array.from({ length: 100 }, (_, i) => {
+      const dt = addDays(TODAY, -(99 - i));
+      if (i === 99) return { date: dt, mins: 8, hasTodo: true, clearedAll: false };
+      if (i === 97) return { date: dt, mins: 2, hasTodo: true, clearedAll: true }; // 特殊用例：2分钟但待办全清零 -> 浅绿点亮
+      if (i === 94) return { date: dt, mins: 0, hasTodo: false, clearedAll: false }; // 特殊用例：原本无待办 -> 不算打卡
+      const s = (i * 19 + 7) % 13;
+      if (s < 3) return { date: dt, mins: 1, hasTodo: true, clearedAll: false };
+      if (s < 6) return { date: dt, mins: 4, hasTodo: true, clearedAll: true };
+      if (s < 10) return { date: dt, mins: 10, hasTodo: true, clearedAll: true };
+      return { date: dt, mins: 18, hasTodo: true, clearedAll: true };
+    });
+
+    function getDayTier(day) {
+      if (day.mins > 15) return 3;
+      if (day.mins >= 6) return 2;
+      if (day.mins >= 3 || (day.hasTodo && day.clearedAll)) return 1;
+      return 0;
+    }
+
+    function getTierClass(tier) {
+      if (tier === 3) return 'bg-emerald-600';
+      if (tier === 2) return 'bg-emerald-400';
+      if (tier === 1) return 'bg-emerald-200';
+      return 'bg-slate-200';
+    }
+
+    function getDayStatusText(day) {
+      const tier = getDayTier(day);
+      if (tier === 3) return t('dayStatusHigh');
+      if (tier === 2) return t('dayStatusMed');
+      if (tier === 1) {
+        if (day.mins < 3 && day.hasTodo && day.clearedAll) return t('dayStatusCleared');
+        return t('dayStatusLight');
+      }
+      if (!day.hasTodo) return t('dayStatusNoTodo');
+      return t('dayStatusLow');
+    }
+
+    // 真实 24 条模拟历史记录（支持每页 20 条分页、任务去重、重练攻克移出、创作者删题兼容、媒体超期清理）
+    function createInitialRecords() {
+      return [
+        {
+          id: 'rec_01', taskId: 'tsk_01', titleZh: '《观沧海》全篇', titleEn: 'Viewing the Vast Sea (Full)',
+          groupZh: '七年级必背古诗文', groupEn: 'Grade 7 Classics', mode: 'voice',
+          date: TODAY, time: '08:15', daysAgo: 0, status: 'MANUAL_PASSED', score: 78, aiScore: 78,
+          overrideReasonZh: '口音近音误判', overrideReasonEn: 'Accent near-homophone',
+          mediaType: 'audio', mediaExpired: false, retentionDays: 180, audioDuration: '00:42',
+          handwriting: null, handwritingCommentZh: '', handwritingCommentEn: '',
+          taskRemoved: false,
+          diff: [
+            { type: 'equal', text: '东临碣石，以观沧海。水何澹澹，山岛' },
+            { type: 'replace', text: '竦峙' },
+            { type: 'equal', text: '。树木丛生，百草丰茂。' }
+          ],
+          noteZh: '“竦峙”近音识别偏移，已手动标记通过；原始评分 78% 与原声只读保留 180 天。',
+          noteEn: 'Near-homophone detected on two characters. Marked passed manually; original 78% score & audio kept 180 days.'
+        },
+        {
+          id: 'rec_02', taskId: 'tsk_03', titleZh: 'Unit 3 高频动词', titleEn: 'Unit 3 Core Verbs',
+          groupZh: '中考核心词汇默写', groupEn: 'Core Exam Vocabulary', mode: 'photo',
+          date: addDays(TODAY, -1), time: '20:42', daysAgo: 1, status: 'FAILED', score: 72, aiScore: 72,
+          overrideReasonZh: '', overrideReasonEn: '',
+          mediaType: 'image', mediaExpired: false, retentionDays: 180, audioDuration: '',
+          handwriting: 'B', handwritingCommentZh: '整体工整清晰，个别字母连笔略紧凑。', handwritingCommentEn: 'Neat overall; a few letters slightly cramped.',
+          taskRemoved: false,
+          diff: [
+            { type: 'equal', text: '1. consider  2. ' },
+            { type: 'delete', text: 'appreciate' },
+            { type: 'equal', text: '  3. ' },
+            { type: 'replace', text: 'achive → achieve' },
+            { type: 'equal', text: '  4. improve' }
+          ],
+          noteZh: '漏写 appreciate，achieve 拼写少一个 e。',
+          noteEn: 'Missing "appreciate"; "achieve" missed an "e".'
+        },
+        {
+          id: 'rec_03', taskId: 'tsk_04', titleZh: '《次北固山下》', titleEn: 'Passing Beigu Mountain',
+          groupZh: '七年级必背古诗文', groupEn: 'Grade 7 Classics', mode: 'voice',
+          date: addDays(TODAY, -2), time: '18:30', daysAgo: 2, status: 'SELF_CHECKED', score: null, aiScore: null,
+          overrideReasonZh: '', overrideReasonEn: '',
+          mediaType: 'none', mediaExpired: false, retentionDays: 90, audioDuration: '',
+          handwriting: null, handwritingCommentZh: '', handwritingCommentEn: '',
+          taskRemoved: false,
+          diff: [],
+          noteZh: '今日 AI 批改额度用完后对照原文自查完成。',
+          noteEn: 'Completed via self-check after daily grading limit was reached.'
+        },
+        {
+          id: 'rec_04', taskId: 'tsk_03', titleZh: 'Unit 3 高频动词', titleEn: 'Unit 3 Core Verbs',
+          groupZh: '中考核心词汇默写', groupEn: 'Core Exam Vocabulary', mode: 'photo',
+          date: addDays(TODAY, -4), time: '19:18', daysAgo: 4, status: 'FAILED', score: 64, aiScore: 64,
+          overrideReasonZh: '', overrideReasonEn: '',
+          mediaType: 'image', mediaExpired: false, retentionDays: 180, audioDuration: '',
+          handwriting: 'C', handwritingCommentZh: '字迹可辨但涂改较多，建议保持行距。', handwritingCommentEn: 'Legible but with several cross-outs.',
+          taskRemoved: false,
+          diff: [
+            { type: 'replace', text: 'consder → consider' },
+            { type: 'equal', text: '  ' },
+            { type: 'delete', text: 'appreciate' },
+            { type: 'equal', text: '  ' },
+            { type: 'replace', text: 'acheive → achieve' }
+          ],
+          noteZh: '更早一次错题记录（错题回顾按任务去重时自动折叠，仅展示最近 1 条）。',
+          noteEn: 'Earlier failed attempt (collapsed when deduplicating by task in Mistake Review).'
+        },
+        {
+          id: 'rec_05', taskId: 'tsk_07', titleZh: '《陋室铭》节选', titleEn: 'An Inscription on a Humble Room',
+          groupZh: '课外古文拓展', groupEn: 'Extended Classical Texts', mode: 'voice',
+          date: addDays(TODAY, -5), time: '21:10', daysAgo: 5, status: 'FAILED', score: 75, aiScore: 75,
+          overrideReasonZh: '', overrideReasonEn: '',
+          mediaType: 'audio', mediaExpired: false, retentionDays: 180, audioDuration: '00:54',
+          handwriting: null, handwritingCommentZh: '', handwritingCommentEn: '',
+          taskRemoved: true,
+          diff: [
+            { type: 'equal', text: '山不在高，有仙则名。水不在深，有龙则灵。' },
+            { type: 'delete', text: '斯是陋室，惟吾德馨。' },
+            { type: 'equal', text: '苔痕上阶绿，草色入帘青。' }
+          ],
+          noteZh: '创作者已从任务组移除该题，历史打卡与原文快照 100% 保留，不可重新练习。',
+          noteEn: 'Creator removed this item. Your history and snapshot remain safe; retry is disabled.'
+        },
+        {
+          id: 'rec_06', taskId: 'tsk_08', titleZh: 'Unit 4 介词搭配', titleEn: 'Unit 4 Prepositions',
+          groupZh: '中考核心词汇默写', groupEn: 'Core Exam Vocabulary', mode: 'photo',
+          date: addDays(TODAY, -6), time: '20:05', daysAgo: 6, status: 'FAILED', score: 80, aiScore: 80,
+          overrideReasonZh: '', overrideReasonEn: '',
+          mediaType: 'image', mediaExpired: false, retentionDays: 180, audioDuration: '',
+          handwriting: 'A', handwritingCommentZh: '卷面非常干净，字母大小写规范。', handwritingCommentEn: 'Very clean layout and consistent letter case.',
+          taskRemoved: false,
+          diff: [
+            { type: 'equal', text: 'depend on, focus on, ' },
+            { type: 'replace', text: 'good in → good at' },
+            { type: 'equal', text: ', proud of' }
+          ],
+          noteZh: '一处介词搭配误写，可一键重练巩固。',
+          noteEn: 'One preposition mismatch; quick retry recommended.'
+        },
+        {
+          id: 'rec_07', taskId: 'tsk_05', titleZh: '《天净沙·秋思》', titleEn: 'Autumn Thoughts',
+          groupZh: '七年级必背古诗文', groupEn: 'Grade 7 Classics', mode: 'voice',
+          date: addDays(TODAY, -8), time: '21:05', daysAgo: 8, status: 'PASSED', score: 96, aiScore: 96,
+          overrideReasonZh: '', overrideReasonEn: '',
+          mediaType: 'audio', mediaExpired: false, retentionDays: 90, audioDuration: '00:28',
+          handwriting: null, handwritingCommentZh: '', handwritingCommentEn: '',
+          taskRemoved: false,
+          diff: [
+            { type: 'equal', text: '枯藤老树昏鸦，小桥流水人家，古道西风瘦马。夕阳西下，断肠人在天涯。' }
+          ],
+          noteZh: '节奏流畅准确，达标通过。',
+          noteEn: 'Fluent and accurate recitation.'
+        },
+        {
+          id: 'rec_08', taskId: 'tsk_09', titleZh: '《闻王昌龄左迁龙标遥有此寄》', titleEn: 'Farewell to Wang Changling',
+          groupZh: '七年级必背古诗文', groupEn: 'Grade 7 Classics', mode: 'voice',
+          date: addDays(TODAY, -10), time: '19:40', daysAgo: 10, status: 'PASSED', score: 92, aiScore: 92,
+          overrideReasonZh: '', overrideReasonEn: '',
+          mediaType: 'audio', mediaExpired: false, retentionDays: 90, audioDuration: '00:35',
+          handwriting: null, handwritingCommentZh: '', handwritingCommentEn: '',
+          taskRemoved: false,
+          diff: [
+            { type: 'equal', text: '杨花落尽子规啼，闻道龙标过五溪。' },
+            { type: 'insert', text: '我' },
+            { type: 'equal', text: '寄愁心与明月，随君直到夜郎西。' }
+          ],
+          noteZh: '流畅达标，轻微重复字。',
+          noteEn: 'Passed with one minor extra character.'
+        }
+      ].concat(
+        // 补充第 9 ~ 24 条历史记录，用于验证每页 20 条分页与近 90/180 天媒体清理
+        Array.from({ length: 16 }, (_, idx) => {
+          const daysAgo = idx === 14 ? 95 : idx === 15 ? 112 : 12 + idx * 4;
+          const isExpired = daysAgo > 90;
+          const isManual = idx === 5;
+          const isSelf = idx === 9;
+          const score = isSelf ? null : (isManual ? 81 : 88 + (idx % 12));
+          return {
+            id: `rec_x_${idx + 1}`,
+            taskId: `tsk_hist_${idx + 1}`,
+            titleZh: ['《春望》', '《望岳》', '《钱塘湖春行》', 'Unit 1 核心短语', '《游山西村》', 'Unit 2 不规则动词'][idx % 6] + ` · 第${idx + 1}练`,
+            titleEn: ['Spring View', 'Gazing at Mount Tai', 'Qiantang Lake', 'Unit 1 Phrases', 'Shanxi Village', 'Unit 2 Irregular Verbs'][idx % 6] + ` #${idx + 1}`,
+            groupZh: idx % 2 === 0 ? '七年级必背古诗文' : '中考核心词汇默写',
+            groupEn: idx % 2 === 0 ? 'Grade 7 Classics' : 'Core Exam Vocabulary',
+            mode: idx % 2 === 0 ? 'voice' : 'photo',
+            date: addDays(TODAY, -daysAgo),
+            time: idx % 2 === 0 ? '19:25' : '20:10',
+            daysAgo,
+            status: isSelf ? 'SELF_CHECKED' : isManual ? 'MANUAL_PASSED' : 'PASSED',
+            score,
+            aiScore: score,
+            overrideReasonZh: isManual ? '背景噪音误识别' : '',
+            overrideReasonEn: isManual ? 'Background noise' : '',
+            mediaType: isSelf ? 'none' : (idx % 2 === 0 ? 'audio' : 'image'),
+            mediaExpired: isExpired,
+            retentionDays: isManual ? 180 : 90,
+            audioDuration: '00:36',
+            handwriting: idx % 2 === 1 ? (idx % 3 === 0 ? 'A' : 'B') : null,
+            handwritingCommentZh: '书写端正，卷面整洁。',
+            handwritingCommentEn: 'Clean and legible handwriting.',
+            taskRemoved: false,
+            diff: [{ type: 'equal', text: idx % 2 === 0 ? '内容准确流畅，符合背诵标准。' : 'all items spelled accurately.' }],
+            noteZh: isExpired
+              ? '普通打卡原声/原图留存 90 天，超期自动清理后仍永久保留得分与文字明细。'
+              : '完成复习打卡，状态良好。',
+            noteEn: isExpired
+              ? 'Media cleared automatically after 90-day retention. Score and text remain preserved.'
+              : 'Completed review check-in smoothly.'
+          };
+        })
+      );
+    }
+
+    const state = {
+      lang: 'zh',
+      viewport: 'mobile',
+      viewMode: 'normal', // normal | mistakes | empty
+      recordFilter: 'all', // all | failed | manual | self
+      selectedDate: null,
+      visibleCount: PAGE_SIZE,
+      records: createInitialRecords(),
+      audioPlayingId: null,
+      audioTimer: null,
+      audioProgress: 0,
+      lastFocusedEl: null
+    };
+
+    function getStatusMeta(status) {
+      if (status === 'PASSED') return { text: t('statusPassed'), cls: 'bg-emerald-100 text-emerald-800' };
+      if (status === 'MANUAL_PASSED') return { text: t('statusManual'), cls: 'bg-sky-100 text-sky-800' };
+      if (status === 'SELF_CHECKED') return { text: t('statusSelf'), cls: 'bg-indigo-100 text-indigo-800' };
+      return { text: t('statusFailed'), cls: 'bg-rose-100 text-rose-800' };
+    }
+
+    function getHandwritingCls(grade) {
+      if (grade === 'A') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      if (grade === 'B') return 'bg-sky-50 text-sky-700 border-sky-200';
+      if (grade === 'C') return 'bg-amber-50 text-amber-800 border-amber-200';
+      return 'bg-rose-50 text-rose-700 border-rose-200';
+    }
+
+    function getTitle(rec) {
+      return state.lang === 'zh' ? rec.titleZh : rec.titleEn;
+    }
+
+    function getGroup(rec) {
+      return state.lang === 'zh' ? rec.groupZh : rec.groupEn;
+    }
+
+    function getModeLabel(mode) {
+      return mode === 'voice' ? t('modeVoice') : t('modePhoto');
+    }
+
+    // 计算近 30 天平均准确率（严格排除无分数的 SELF_CHECKED）
+    function calc30dAvgAccuracy() {
+      const scored = state.records.filter(r => r.daysAgo <= 30 && r.status !== 'SELF_CHECKED' && typeof r.aiScore === 'number');
+      if (scored.length === 0) return '--';
+      const avg = Math.round(scored.reduce((sum, r) => sum + r.aiScore, 0) / scored.length);
+      return `${avg}%`;
+    }
+
+    // 计算近 90 天按任务去重的待攻克错题（严格取每题最新一次练习，若最新已 PASSED 则自动移出）
+    function getActiveMistakes() {
+      const within90 = state.records
+        .filter(r => r.daysAgo <= 90)
+        .slice()
+        .sort((a, b) => (a.date === b.date ? b.time.localeCompare(a.time) : b.date.localeCompare(a.date)));
+      const latestByTask = new Map();
+      within90.forEach(r => {
+        if (!latestByTask.has(r.taskId)) {
+          latestByTask.set(r.taskId, r);
+        }
+      });
+      return Array.from(latestByTask.values()).filter(r => r.status === 'FAILED');
+    }
+
+    function getFilteredRecords() {
+      if (state.viewMode === 'empty') return [];
+      let list;
+      if (state.recordFilter === 'failed') {
+        list = getActiveMistakes();
+      } else {
+        list = state.records
+          .slice()
+          .sort((a, b) => (a.date === b.date ? b.time.localeCompare(a.time) : b.date.localeCompare(a.date)));
+        if (state.recordFilter === 'manual') {
+          list = list.filter(r => r.status === 'MANUAL_PASSED');
+        } else if (state.recordFilter === 'self') {
+          list = list.filter(r => r.status === 'SELF_CHECKED');
+        }
+      }
+      if (state.selectedDate) {
+        list = list.filter(r => r.date === state.selectedDate);
+      }
+      return list;
+    }
+
+    function showToast(msg, tone = 'slate') {
+      const root = document.getElementById('toast-root');
+      const cls = tone === 'emerald'
+        ? 'bg-emerald-700 text-white'
+        : tone === 'amber'
+          ? 'bg-amber-700 text-white'
+          : tone === 'rose'
+            ? 'bg-rose-700 text-white'
+            : 'bg-slate-900 text-white';
+      const el = document.createElement('div');
+      el.className = `${cls} px-4 py-2.5 rounded-xl shadow-float text-xs font-medium max-w-[340px] text-center transition-all duration-200`;
+      el.textContent = msg;
+      root.appendChild(el);
+      setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-1');
+        setTimeout(() => el.remove(), 220);
+      }, 2400);
+    }
+
+    function stopAudioSim() {
+      if (state.audioTimer) {
+        clearInterval(state.audioTimer);
+        state.audioTimer = null;
+      }
+      state.audioPlayingId = null;
+      state.audioProgress = 0;
+    }
+
+    function openDrawer(title, bodyHtml, triggerEl) {
+      state.lastFocusedEl = triggerEl || document.activeElement;
+      const root = document.getElementById('drawer-root');
+      const widthCls = isEmbed
+        ? 'max-w-full'
+        : state.viewport === 'mobile'
+          ? 'max-w-[390px]'
+          : 'max-w-[720px]';
+      root.innerHTML = `
+        <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px]" data-close-drawer="1"></div>
+        <div role="dialog" aria-modal="true" aria-label="${title}" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full ${widthCls} z-50 bg-white rounded-t-3xl border border-slate-200 shadow-2xl max-h-[85vh] flex flex-col pb-[env(safe-area-inset-bottom)]">
+          <div class="flex items-center justify-between px-4 py-3.5 border-b border-slate-100 shrink-0">
+            <h3 class="text-base font-semibold text-slate-900 truncate pr-2">${title}</h3>
+            <button id="drawer-close-btn" type="button" data-close-drawer="1" aria-label="${t('ariaClose')}" class="h-8 w-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <div class="p-4 overflow-y-auto space-y-3.5">${bodyHtml}</div>
+        </div>
+      `;
+      root.classList.remove('hidden');
+      root.setAttribute('aria-hidden', 'false');
+      root.querySelectorAll('[data-close-drawer="1"]').forEach(el => el.addEventListener('click', closeDrawer));
+      if (window.lucide) lucide.createIcons();
+      const closeBtn = document.getElementById('drawer-close-btn');
+      if (closeBtn) closeBtn.focus();
+    }
+
+    function closeDrawer() {
+      stopAudioSim();
+      const root = document.getElementById('drawer-root');
+      if (root.classList.contains('hidden')) return;
+      root.classList.add('hidden');
+      root.setAttribute('aria-hidden', 'true');
+      root.innerHTML = '';
+      if (state.lastFocusedEl && typeof state.lastFocusedEl.focus === 'function') {
+        state.lastFocusedEl.focus();
+        state.lastFocusedEl = null;
+      }
+    }
+
+    function openModal(html, triggerEl) {
+      if (triggerEl) state.lastFocusedEl = triggerEl;
+      const root = document.getElementById('modal-root');
+      root.innerHTML = `
+        <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px]" data-close-modal="1"></div>
+        <div role="dialog" aria-modal="true" class="relative z-50 w-full max-w-[340px] bg-white rounded-2xl border border-slate-200 shadow-modal p-5 space-y-4">
+          ${html}
+        </div>
+      `;
+      root.classList.remove('hidden');
+      root.setAttribute('aria-hidden', 'false');
+      root.querySelectorAll('[data-close-modal="1"]').forEach(el => el.addEventListener('click', closeModal));
+      if (window.lucide) lucide.createIcons();
+      const firstBtn = root.querySelector('button');
+      if (firstBtn) firstBtn.focus();
+    }
+
+    function closeModal() {
+      const root = document.getElementById('modal-root');
+      if (root.classList.contains('hidden')) return;
+      root.classList.add('hidden');
+      root.setAttribute('aria-hidden', 'true');
+      root.innerHTML = '';
+      if (state.lastFocusedEl && typeof state.lastFocusedEl.focus === 'function') {
+        state.lastFocusedEl.focus();
+        state.lastFocusedEl = null;
+      }
+    }
+
+    function applyShellLayout() {
+      const consoleEl = document.getElementById('proto-console');
+      const shellWrap = document.getElementById('shell-wrap');
+      const frame = document.getElementById('app-frame');
+      const topbar = document.getElementById('app-topbar');
+      const main = document.getElementById('app-main');
+
+      if (isEmbed) {
+        consoleEl.classList.add('hidden');
+        topbar.classList.add('hidden');
+        shellWrap.className = 'flex-1 flex justify-center p-0';
+        frame.className = 'w-full max-w-none bg-slate-50 flex flex-col min-h-screen overflow-x-clip relative';
+        main.className = 'flex-1 px-4 py-4 space-y-4 pb-6';
+        return;
+      }
+
+      consoleEl.classList.remove('hidden');
+      topbar.classList.remove('hidden');
+      shellWrap.className = 'flex-1 flex justify-center sm:py-6 sm:px-4';
+      const maxWidth = state.viewport === 'mobile' ? 'max-w-[390px]' : 'max-w-[720px]';
+      frame.className = `w-full ${maxWidth} bg-slate-50 sm:rounded-[28px] sm:border sm:border-slate-300/80 sm:shadow-card flex flex-col min-h-[calc(100vh-44px)] sm:min-h-[812px] overflow-x-clip relative transition-all duration-200`;
+      main.className = 'flex-1 px-4 py-4 space-y-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]';
+    }
+
+    function renderConsole() {
+      if (isEmbed) return;
+      document.getElementById('console-title').textContent = t('consoleTitle');
+      document.getElementById('console-meta').textContent = t('consoleMeta');
+      const mob = document.getElementById('btn-vp-mobile');
+      const tab = document.getElementById('btn-vp-tablet');
+      mob.textContent = t('vpMobile');
+      tab.textContent = t('vpTablet');
+      mob.className = `px-2 py-1 rounded-md font-medium transition ${state.viewport === 'mobile' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'}`;
+      tab.className = `px-2 py-1 rounded-md font-medium transition ${state.viewport === 'tablet' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'}`;
+
+      const mNorm = document.getElementById('btn-mode-normal');
+      const mMiss = document.getElementById('btn-mode-mistakes');
+      const mEmp = document.getElementById('btn-mode-empty');
+      mNorm.textContent = t('modeNormal');
+      mMiss.textContent = t('modeMistakes');
+      mEmp.textContent = t('modeEmpty');
+      mNorm.className = `px-2 py-1 rounded-md font-medium transition ${state.viewMode === 'normal' && state.recordFilter !== 'failed' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'}`;
+      mMiss.className = `px-2 py-1 rounded-md font-medium transition ${state.viewMode !== 'empty' && state.recordFilter === 'failed' ? 'bg-amber-600 text-white' : 'text-slate-300 hover:text-white'}`;
+      mEmp.className = `px-2 py-1 rounded-md font-medium transition ${state.viewMode === 'empty' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'}`;
+    }
+
+    function renderTopbar() {
+      if (isEmbed) return;
+      const topbar = document.getElementById('app-topbar');
+      topbar.innerHTML = `
+        <div class="flex items-center gap-1.5 min-w-0">
+          <button id="topbar-back" type="button" aria-label="${t('ariaBack')}" class="h-9 w-9 -ml-1.5 rounded-xl flex items-center justify-center hover:bg-white/15 active:scale-[0.98] transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80">
+            <i data-lucide="chevron-left" class="w-5 h-5"></i>
+          </button>
+          <h1 class="text-[17px] font-semibold tracking-tight truncate">${t('pageTitle')}</h1>
+        </div>
+        <button id="topbar-help" type="button" aria-label="${t('ariaHelp')}" class="h-9 w-9 rounded-xl flex items-center justify-center hover:bg-white/15 active:scale-[0.98] transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80">
+          <i data-lucide="help-circle" class="w-5 h-5"></i>
+        </button>
+      `;
+
+      document.getElementById('topbar-back').addEventListener('click', () => {
+        showToast(t('backHomeTip'));
+      });
+      document.getElementById('topbar-help').addEventListener('click', (e) => {
+        openDrawer(t('helpTitle'), `
+          <div class="space-y-2.5 text-xs text-slate-600 leading-relaxed">
+            <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200">
+              <p class="font-semibold text-emerald-900 mb-1">${t('helpHeatmapTitle')}</p>
+              <p>${t('helpHeatmapBody')}</p>
+            </div>
+            <div class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200">
+              <p class="font-semibold text-indigo-900 mb-1">${t('helpAccuracyTitle')}</p>
+              <p>${t('helpAccuracyBody')}</p>
+            </div>
+            <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200">
+              <p class="font-semibold text-amber-900 mb-1">${t('helpMistakeTitle')}</p>
+              <p>${t('helpMistakeBody')}</p>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+              <p class="font-semibold text-slate-900 mb-1">${t('helpPrivacyTitle')}</p>
+              <p>${t('helpPrivacyBody')}</p>
+            </div>
+          </div>
+        `, e.currentTarget);
+      });
+    }
+
+    function renderOverviewAndHeatmap() {
+      const avgAccuracy = state.viewMode === 'empty' ? '--' : calc30dAvgAccuracy();
+      const totalMins = state.viewMode === 'empty' ? 0 : 386;
+      const totalCount = state.viewMode === 'empty' ? 0 : state.records.length;
+      const streak = state.viewMode === 'empty' ? 0 : 12;
+
+      const selectedDayObj = state.selectedDate ? HEATMAP_100.find(d => d.date === state.selectedDate) : null;
+
+      return `
+        <section class="rounded-2xl bg-white border border-slate-200/80 shadow-card p-4 space-y-3.5">
+          <!-- 4 项概览指标 -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div class="rounded-xl bg-slate-50 px-2.5 py-2.5 text-center border border-slate-100">
+              <p class="text-lg font-bold text-indigo-700 tabular-nums">${streak}<span class="text-xs font-medium ml-0.5">${t('unitDays')}</span></p>
+              <p class="text-[11px] text-slate-500 font-medium">${t('statStreak')}</p>
+            </div>
+            <div class="rounded-xl bg-slate-50 px-2.5 py-2.5 text-center border border-slate-100">
+              <p class="text-lg font-bold text-slate-900 tabular-nums">${totalMins}<span class="text-xs font-medium ml-0.5">${t('unitMins')}</span></p>
+              <p class="text-[11px] text-slate-500 font-medium">${t('statMinutes')}</p>
+            </div>
+            <div class="rounded-xl bg-slate-50 px-2.5 py-2.5 text-center border border-slate-100">
+              <p class="text-lg font-bold text-slate-900 tabular-nums">${totalCount}</p>
+              <p class="text-[11px] text-slate-500 font-medium">${t('statCount')}</p>
+            </div>
+            <div class="rounded-xl bg-emerald-50/60 px-2.5 py-2.5 text-center border border-emerald-100">
+              <p class="text-lg font-bold text-emerald-700 tabular-nums">${avgAccuracy}</p>
+              <p class="text-[11px] text-slate-600 font-medium">${t('statAccuracy')}</p>
+              <p class="text-[10px] text-slate-500 leading-tight mt-0.5">${t('statAccuracyNote')}</p>
+            </div>
+          </div>
+
+          <!-- 热力图标题与 UTC+8 标识 -->
+          <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1">
+            <h2 class="text-sm font-semibold text-slate-900">${t('heatmapTitle')}</h2>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-[11px] font-medium text-slate-600">
+              <i data-lucide="clock" class="w-3 h-3"></i>${t('heatmapTz')}
+            </span>
+          </div>
+
+          <!-- 近 100 天横向可滚动网格（5 行 × 20 列，触控舒适） -->
+          <div class="overflow-x-auto pb-1">
+            <div class="inline-grid grid-flow-col grid-rows-5 gap-1.5 min-w-max">
+              ${HEATMAP_100.map(day => {
+                const tier = state.viewMode === 'empty' ? 0 : getDayTier(day);
+                const sel = state.selectedDate === day.date;
+                const statusInfo = state.viewMode === 'empty' ? t('dayStatusNoTodo') : getDayStatusText(day);
+                return `<button type="button" data-hdate="${day.date}" title="${day.date} · ${day.mins}${t('unitMins')} · ${statusInfo}" aria-label="${day.date} ${day.mins}${t('unitMins')} ${statusInfo}" class="h-5 w-5 rounded-[4px] ${getTierClass(tier)} ${sel ? 'ring-2 ring-indigo-600 ring-offset-1' : 'hover:opacity-85'} transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"></button>`;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- 当前选中日期状态提示 + 简版色阶条 -->
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+            <span class="truncate max-w-full">
+              ${selectedDayObj
+                ? `<strong class="text-indigo-700">${t('heatmapSelectedPrefix')}${selectedDayObj.date}</strong> · ${selectedDayObj.mins}${t('unitMins')} · ${getDayStatusText(selectedDayObj)}`
+                : t('heatmapHintDefault')}
+            </span>
+            <div class="flex items-center gap-1 shrink-0">
+              <span>${t('heatmapLegendLess')}</span>
+              <span class="h-2.5 w-2.5 rounded-[2px] bg-slate-200 border border-slate-300/60"></span>
+              <span class="h-2.5 w-2.5 rounded-[2px] bg-emerald-200"></span>
+              <span class="h-2.5 w-2.5 rounded-[2px] bg-emerald-400"></span>
+              <span class="h-2.5 w-2.5 rounded-[2px] bg-emerald-600"></span>
+              <span>${t('heatmapLegendMore')}</span>
+            </div>
+          </div>
+
+          <!-- 4 档图例说明（对齐 AC-M4-01 口径） -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-2 border-t border-slate-100 text-[11px] text-slate-600">
+            <div class="flex items-start gap-1.5">
+              <span class="h-3 w-3 rounded-[3px] bg-slate-200 border border-slate-300/60 shrink-0 mt-0.5"></span>
+              <span><strong class="text-slate-800">${t('tier0Label')}：</strong>${t('tier0Desc')}</span>
+            </div>
+            <div class="flex items-start gap-1.5">
+              <span class="h-3 w-3 rounded-[3px] bg-emerald-200 shrink-0 mt-0.5"></span>
+              <span><strong class="text-slate-800">${t('tier1Label')}：</strong>${t('tier1Desc')}</span>
+            </div>
+            <div class="flex items-start gap-1.5">
+              <span class="h-3 w-3 rounded-[3px] bg-emerald-400 shrink-0 mt-0.5"></span>
+              <span><strong class="text-slate-800">${t('tier2Label')}：</strong>${t('tier2Desc')}</span>
+            </div>
+            <div class="flex items-start gap-1.5">
+              <span class="h-3 w-3 rounded-[3px] bg-emerald-600 shrink-0 mt-0.5"></span>
+              <span><strong class="text-slate-800">${t('tier3Label')}：</strong>${t('tier3Desc')}</span>
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    function renderTimelineSection() {
+      if (state.viewMode === 'empty') {
+        return `
+          <section class="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center space-y-3 shadow-card">
+            <div class="h-12 w-12 mx-auto rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+              <i data-lucide="book-open-check" class="w-6 h-6"></i>
+            </div>
+            <div class="space-y-1">
+              <h3 class="text-sm font-semibold text-slate-900">${t('emptyTitle')}</h3>
+              <p class="text-xs text-slate-500 leading-relaxed max-w-[280px] mx-auto">${t('emptyDesc')}</p>
+            </div>
+            <button id="btn-empty-home" type="button" class="h-9 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-sm font-semibold transition">${t('emptyCta')}</button>
+          </section>
+        `;
+      }
+
+      const fullList = getFilteredRecords();
+      const shownList = state.recordFilter === 'failed' ? fullList : fullList.slice(0, state.visibleCount);
+      const hasMore = state.recordFilter !== 'failed' && fullList.length > shownList.length;
+
+      const pills = [
+        { key: 'all', label: t('filterAll') },
+        { key: 'failed', label: t('filterFailed') },
+        { key: 'manual', label: t('filterManual') },
+        { key: 'self', label: t('filterSelf') }
+      ];
+
+      return `
+        <section class="space-y-3">
+          <!-- 筛选胶囊栏（激活态 bg-slate-900，未选态 bg-slate-100） -->
+          <div class="flex items-center gap-2 overflow-x-auto pb-0.5">
+            ${pills.map(p => `
+              <button type="button" data-rfilter="${p.key}" class="h-8 px-3 rounded-full text-xs whitespace-nowrap transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${state.recordFilter === p.key ? 'bg-slate-900 text-white font-semibold' : 'bg-slate-100 hover:bg-slate-200/80 text-slate-600 font-medium'}">${p.label}</button>
+            `).join('')}
+            ${state.selectedDate ? `
+              <button id="btn-clear-date" type="button" class="h-8 px-3 rounded-full text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-medium whitespace-nowrap inline-flex items-center gap-1 shrink-0 transition">
+                <span>${t('clearDate')}</span>
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            ` : ''}
+          </div>
+
+          <!-- 错题回顾说明条 -->
+          ${state.recordFilter === 'failed' ? `
+            <div class="rounded-xl border border-amber-300 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900 flex items-start justify-between gap-2.5">
+              <div class="space-y-0.5 min-w-0">
+                <p class="font-semibold flex items-center gap-1.5">
+                  <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 shrink-0"></i>
+                  <span>${t('mistakeBannerTitle')}</span>
+                </p>
+                <p class="text-[11px] leading-relaxed text-amber-800">${t('mistakeBannerDesc')}</p>
+              </div>
+              <button id="btn-exit-mistakes" type="button" class="text-[11px] font-semibold underline whitespace-nowrap shrink-0 mt-0.5">${t('exitMistakes')}</button>
+            </div>
+          ` : ''}
+
+          <!-- 历史打卡卡片列表 -->
+          <div class="space-y-2.5">
+            ${shownList.length === 0 ? `
+              <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center space-y-2.5">
+                <p class="text-xs text-slate-500">${state.recordFilter === 'failed' && !state.selectedDate ? t('noMistakesLeft') : t('noMatchFilter')}</p>
+                <button id="btn-reset-filters" type="button" class="h-9 px-3.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition">${t('resetFilterBtn')}</button>
+              </div>
+            ` : shownList.map(rec => {
+              const meta = getStatusMeta(rec.status);
+              const isFailed = rec.status === 'FAILED';
+              let cardCls = 'border border-slate-200/80 bg-white shadow-card';
+              if (rec.taskRemoved) {
+                cardCls = 'border border-dashed border-slate-300 bg-slate-50/70';
+              } else if (isFailed) {
+                cardCls = 'border border-rose-200 border-l-4 border-l-rose-600 bg-rose-50/80';
+              }
+              return `
+                <article class="box-border w-full rounded-2xl p-3.5 ${cardCls} space-y-2.5 transition">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="space-y-1 min-w-0">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${meta.cls}">${meta.text}</span>
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600">${getModeLabel(rec.mode)}</span>
+                        ${rec.taskRemoved ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-200/80 text-slate-600 inline-flex items-center gap-1"><i data-lucide="unlink" class="w-3 h-3"></i>${t('removedTag')}</span>` : ''}
+                      </div>
+                      <h3 class="text-sm font-semibold ${rec.taskRemoved ? 'text-slate-600' : 'text-slate-900'} truncate">${getTitle(rec)}</h3>
+                      <p class="text-xs text-slate-500">${getGroup(rec)} · ${formatShortDate(rec.date)} ${rec.time}</p>
+                    </div>
+                    <div class="text-right shrink-0">
+                      <span class="text-sm font-mono font-bold ${rec.score === null ? 'text-indigo-700' : isFailed ? 'text-rose-700' : 'text-slate-800'}">${rec.score === null ? '--' : `${rec.score}%`}</span>
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap items-center justify-end gap-2">
+                    ${isFailed ? `
+                      ${rec.taskRemoved ? `
+                        <button type="button" disabled title="${t('removedDisabledTip')}" class="h-7 px-3 rounded-lg bg-slate-200 text-slate-500 text-xs font-medium cursor-not-allowed">${t('retryNow')}</button>
+                      ` : `
+                        <button type="button" data-retry-id="${rec.id}" class="h-7 px-3 rounded-lg border border-rose-300 bg-white hover:bg-rose-50 text-rose-700 text-xs font-semibold transition">${t('retryNow')}</button>
+                      `}
+                    ` : ''}
+                    <button type="button" data-open-rec="${rec.id}" class="h-7 px-3 rounded-lg ${rec.taskRemoved ? 'text-slate-600 hover:underline bg-transparent border-0' : 'border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700'} text-xs font-semibold transition">${t('viewDetail')}</button>
+                  </div>
+                </article>
+              `;
+            }).join('')}
+          </div>
+
+          <!-- 分页加载（每页 20 条） -->
+          ${shownList.length > 0 && state.recordFilter !== 'failed' ? `
+            <div class="pt-1 text-center space-y-2">
+              <p class="text-[11px] text-slate-500">${hasMore ? t('loadMoreMeta')(shownList.length, fullList.length) : t('allLoaded')(fullList.length)}</p>
+              ${hasMore ? `
+                <button id="btn-load-more" type="button" class="w-full h-10 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 active:scale-[0.99] text-slate-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition">
+                  <i data-lucide="chevrons-down" class="w-4 h-4"></i>
+                  <span>${t('loadMorePrefix')}</span>
+                </button>
+              ` : ''}
+            </div>
+          ` : ''}
+        </section>
+      `;
+    }
+
+    function openRecordDetail(recId, triggerEl) {
+      const rec = state.records.find(r => r.id === recId);
+      if (!rec) return;
+      const meta = getStatusMeta(rec.status);
+      const overrideReason = state.lang === 'zh' ? rec.overrideReasonZh : rec.overrideReasonEn;
+      const hwComment = state.lang === 'zh' ? rec.handwritingCommentZh : rec.handwritingCommentEn;
+      const noteText = state.lang === 'zh' ? rec.noteZh : rec.noteEn;
+
+      const diffHtml = rec.diff && rec.diff.length > 0 ? `
+        <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
+            <span class="text-xs font-semibold text-slate-800">${t('detailDiffTitle')}</span>
+            <div class="flex flex-wrap items-center gap-2 text-[10px] text-slate-600">
+              <span>${t('diffLegendOk')}</span>
+              <span class="px-1 rounded bg-rose-100 text-rose-700 underline decoration-rose-400">${t('diffLegendReplace')}</span>
+              <span class="px-1 rounded bg-amber-100 text-amber-800 line-through">${t('diffLegendDelete')}</span>
+              <span class="px-1 rounded bg-sky-100 text-sky-700">${t('diffLegendInsert')}</span>
+            </div>
+          </div>
+          <p class="text-[15px] leading-[1.8] text-slate-900">
+            ${rec.diff.map(seg => {
+              if (seg.type === 'replace') return `<span class="px-0.5 rounded bg-rose-100 text-rose-700 underline decoration-rose-400">${seg.text}</span>`;
+              if (seg.type === 'delete') return `<span class="px-0.5 rounded bg-amber-100 text-amber-800 line-through">${seg.text}</span>`;
+              if (seg.type === 'insert') return `<span class="px-0.5 rounded bg-sky-100 text-sky-700">${seg.text}</span>`;
+              return `<span>${seg.text}</span>`;
+            }).join('')}
+          </p>
+        </div>
+      ` : '';
+
+      const hwHtml = rec.handwriting ? `
+        <div class="rounded-xl bg-white border border-slate-200 p-3 flex items-start gap-2.5">
+          <span class="h-7 w-7 rounded-lg border font-mono font-bold text-sm flex items-center justify-center shrink-0 ${getHandwritingCls(rec.handwriting)}">${rec.handwriting}</span>
+          <div class="min-w-0">
+            <p class="text-xs font-semibold text-slate-800">${t('detailHandwritingTitle')} · ${rec.handwriting}</p>
+            <p class="text-xs text-slate-600 mt-0.5 leading-relaxed">${hwComment}</p>
+          </div>
+        </div>
+      ` : '';
+
+      let mediaHtml = '';
+      if (rec.status === 'SELF_CHECKED') {
+        mediaHtml = `
+          <div class="rounded-xl bg-indigo-50/70 border border-indigo-200 p-3 text-xs text-indigo-900 leading-relaxed flex items-start gap-2">
+            <i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5"></i>
+            <span>${t('detailSelfNote')}</span>
+          </div>
+        `;
+      } else if (rec.mediaExpired) {
+        mediaHtml = `
+          <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-3 text-xs text-slate-600 leading-relaxed flex items-start gap-2">
+            <i data-lucide="archive" class="w-4 h-4 shrink-0 mt-0.5 text-slate-500"></i>
+            <span>${t('detailMediaExpired')}</span>
+          </div>
+        `;
+      } else if (rec.mediaType === 'audio') {
+        mediaHtml = `
+          <div class="rounded-xl bg-indigo-50/70 border border-indigo-200 p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2 text-xs text-indigo-900">
+              <span class="inline-flex items-center gap-1.5 font-semibold">
+                <i data-lucide="volume-2" class="w-4 h-4"></i>${t('detailAudioLabel')} (${rec.audioDuration || '00:36'})
+              </span>
+              <button id="btn-audio-toggle" type="button" class="h-7 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1 transition">
+                <i data-lucide="play" class="w-3.5 h-3.5"></i><span>${t('detailAudioPlay')}</span>
+              </button>
+            </div>
+            <div class="h-1.5 w-full rounded-full bg-indigo-200/80 overflow-hidden">
+              <div id="audio-progress-bar" class="h-full bg-indigo-600 transition-all duration-150" style="width: 0%"></div>
+            </div>
+          </div>
+        `;
+      } else if (rec.mediaType === 'image') {
+        mediaHtml = `
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 flex items-center justify-between gap-2 text-xs text-slate-700">
+            <div class="flex items-center gap-2 min-w-0">
+              <div class="h-9 w-9 rounded-lg bg-white border border-slate-200 flex items-center justify-center shrink-0 text-indigo-600">
+                <i data-lucide="image" class="w-4 h-4"></i>
+              </div>
+              <div class="min-w-0">
+                <p class="font-semibold text-slate-800 truncate">${t('detailImageLabel')}</p>
+                <p class="text-[11px] text-slate-500">${t('detailImageRetention')(rec.retentionDays)}</p>
+              </div>
+            </div>
+            <button id="btn-zoom-img" type="button" class="h-7 px-2.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-semibold shrink-0 transition">${t('detailImageZoom')}</button>
+          </div>
+        `;
+      }
+
+      openDrawer(`${t('detailTitle')} · ${getTitle(rec)}`, `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${meta.cls}">${meta.text}</span>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600">${getModeLabel(rec.mode)}</span>
+            ${rec.taskRemoved ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-200 text-slate-600">${t('removedTag')}</span>` : ''}
+          </div>
+          <span class="text-base font-mono font-bold text-slate-900">${rec.score === null ? '--' : `${rec.score}%`}</span>
+        </div>
+
+        <p class="text-xs text-slate-500">${getGroup(rec)} · ${rec.date} ${rec.time} (${t('heatmapTz')})</p>
+
+        ${rec.aiScore !== null ? `
+          <div class="rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+            <span>${t('detailAiReadonly')}：<strong class="text-slate-900 font-mono">${rec.aiScore}%</strong></span>
+            ${overrideReason ? `<span>${t('detailOverrideReason')}：<strong class="text-sky-700">${overrideReason}</strong></span>` : ''}
+          </div>
+        ` : ''}
+
+        ${noteText ? `<p class="text-xs text-slate-600 leading-relaxed">${noteText}</p>` : ''}
+
+        ${diffHtml}
+        ${hwHtml}
+        ${mediaHtml}
+
+        ${rec.status === 'FAILED' ? (
+          rec.taskRemoved
+            ? `<div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 text-xs text-slate-500 text-center">${t('removedDisabledTip')}</div>`
+            : `<button id="btn-drawer-retry" type="button" class="w-full h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-sm font-semibold transition">${t('retryNow')}</button>`
+        ) : ''}
+
+        <p class="text-[11px] text-slate-500 leading-relaxed pt-2 border-t border-slate-100 flex items-start gap-1.5">
+          <i data-lucide="shield" class="w-3.5 h-3.5 shrink-0 mt-0.5 text-slate-500"></i>
+          <span>${t('privacyFooter')}</span>
+        </p>
+      `, triggerEl);
+
+      const audioBtn = document.getElementById('btn-audio-toggle');
+      if (audioBtn) {
+        audioBtn.addEventListener('click', () => {
+          const bar = document.getElementById('audio-progress-bar');
+          if (state.audioPlayingId === rec.id) {
+            stopAudioSim();
+            audioBtn.innerHTML = `<i data-lucide="play" class="w-3.5 h-3.5"></i><span>${t('detailAudioPlay')}</span>`;
+            if (bar) bar.style.width = '0%';
+            if (window.lucide) lucide.createIcons();
+            return;
+          }
+          stopAudioSim();
+          state.audioPlayingId = rec.id;
+          state.audioProgress = 0;
+          audioBtn.innerHTML = `<i data-lucide="pause" class="w-3.5 h-3.5"></i><span>${t('detailAudioPause')}</span>`;
+          if (window.lucide) lucide.createIcons();
+          state.audioTimer = setInterval(() => {
+            state.audioProgress += 5;
+            if (bar) bar.style.width = `${Math.min(state.audioProgress, 100)}%`;
+            if (state.audioProgress >= 100) {
+              stopAudioSim();
+              audioBtn.innerHTML = `<i data-lucide="play" class="w-3.5 h-3.5"></i><span>${t('detailAudioPlay')}</span>`;
+              if (bar) bar.style.width = '0%';
+              if (window.lucide) lucide.createIcons();
+            }
+          }, 150);
+        });
+      }
+
+      const zoomBtn = document.getElementById('btn-zoom-img');
+      if (zoomBtn) {
+        zoomBtn.addEventListener('click', (e) => {
+          openModal(`
+            <div class="space-y-3">
+              <h3 class="text-base font-semibold text-slate-900">${t('zoomModalTitle')}</h3>
+              <div class="rounded-xl bg-slate-100 border border-slate-200 p-6 flex flex-col items-center justify-center gap-2 text-slate-600">
+                <i data-lucide="file-image" class="w-10 h-10 text-indigo-600"></i>
+                <p class="text-xs font-medium">${getTitle(rec)}</p>
+                <p class="text-[11px] text-slate-500 text-center">${t('zoomModalNote')}</p>
+              </div>
+              <button type="button" data-close-modal="1" class="w-full h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">${t('zoomModalClose')}</button>
+            </div>
+          `, e.currentTarget);
+        });
+      }
+
+      const drawerRetry = document.getElementById('btn-drawer-retry');
+      if (drawerRetry) {
+        drawerRetry.addEventListener('click', () => {
+          closeDrawer();
+          openRetryModal(rec.id, triggerEl);
+        });
+      }
+    }
+
+    function openRetryModal(recId, triggerEl) {
+      const rec = state.records.find(r => r.id === recId);
+      if (!rec || rec.taskRemoved) return;
+      openModal(`
+        <div class="space-y-1.5">
+          <h3 class="text-base font-semibold text-slate-900">${t('retryModalTitle')}</h3>
+          <p class="text-xs text-slate-600 leading-relaxed">${t('retryModalDesc')(getTitle(rec))}</p>
+        </div>
+        <div class="flex items-center justify-end gap-2">
+          <button type="button" data-close-modal="1" class="h-10 px-4 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-medium">${t('retryModalCancel')}</button>
+          <button id="btn-confirm-retry" type="button" class="h-10 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">${t('retryModalConfirm')}</button>
+        </div>
+      `, triggerEl);
+
+      document.getElementById('btn-confirm-retry').addEventListener('click', () => {
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        state.records.unshift({
+          id: `rec_retry_${Date.now()}`,
+          taskId: rec.taskId,
+          titleZh: rec.titleZh,
+          titleEn: rec.titleEn,
+          groupZh: rec.groupZh,
+          groupEn: rec.groupEn,
+          mode: rec.mode,
+          date: TODAY,
+          time: `${hh}:${mm}`,
+          daysAgo: 0,
+          status: 'PASSED',
+          score: 100,
+          aiScore: 100,
+          overrideReasonZh: '',
+          overrideReasonEn: '',
+          mediaType: rec.mediaType === 'none' ? 'none' : rec.mediaType,
+          mediaExpired: false,
+          retentionDays: 90,
+          audioDuration: '00:32',
+          handwriting: rec.mode === 'photo' ? 'A' : null,
+          handwritingCommentZh: '重练书写工整清晰，全部正确。',
+          handwritingCommentEn: 'Clean handwriting on retry; all correct.',
+          taskRemoved: false,
+          diff: [{ type: 'equal', text: state.lang === 'zh' ? '重练全对达标，已从待攻克错题回顾列表移出。' : 'Retried with 100% accuracy and cleared from Mistake Review.' }],
+          noteZh: '自由重练全对达标，该任务已自动从「错题回顾」移出。',
+          noteEn: 'Free retry passed at 100%; removed automatically from Mistake Review.'
+        });
+        closeModal();
+        showToast(t('retrySuccessToast')(getTitle(rec)), 'emerald');
+        render();
+      });
+    }
+
+    function bindMainEvents() {
+      document.querySelectorAll('[data-hdate]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedDate = state.selectedDate === btn.dataset.hdate ? null : btn.dataset.hdate;
+          state.visibleCount = PAGE_SIZE;
+          render();
+        });
+      });
+
+      const clearDate = document.getElementById('btn-clear-date');
+      if (clearDate) clearDate.addEventListener('click', () => {
+        state.selectedDate = null;
+        render();
+      });
+
+      document.querySelectorAll('[data-rfilter]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.recordFilter = btn.dataset.rfilter;
+          state.visibleCount = PAGE_SIZE;
+          if (state.recordFilter === 'failed') {
+            if (location.hash !== '#mistakes') history.replaceState(null, '', '#mistakes');
+          } else if (location.hash === '#mistakes') {
+            history.replaceState(null, '', location.pathname + location.search);
+          }
+          render();
+        });
+      });
+
+      const exitMistakes = document.getElementById('btn-exit-mistakes');
+      if (exitMistakes) exitMistakes.addEventListener('click', () => {
+        state.recordFilter = 'all';
+        if (location.hash === '#mistakes') {
+          history.replaceState(null, '', location.pathname + location.search);
+        }
+        render();
+      });
+
+      const resetFilters = document.getElementById('btn-reset-filters');
+      if (resetFilters) resetFilters.addEventListener('click', () => {
+        state.selectedDate = null;
+        state.recordFilter = 'all';
+        if (location.hash === '#mistakes') {
+          history.replaceState(null, '', location.pathname + location.search);
+        }
+        render();
+      });
+
+      document.querySelectorAll('[data-open-rec]').forEach(btn => {
+        btn.addEventListener('click', (e) => openRecordDetail(btn.dataset.openRec, e.currentTarget));
+      });
+
+      document.querySelectorAll('[data-retry-id]').forEach(btn => {
+        btn.addEventListener('click', (e) => openRetryModal(btn.dataset.retryId, e.currentTarget));
+      });
+
+      const loadMore = document.getElementById('btn-load-more');
+      if (loadMore) loadMore.addEventListener('click', () => {
+        state.visibleCount += PAGE_SIZE;
+        render();
+      });
+
+      const emptyHome = document.getElementById('btn-empty-home');
+      if (emptyHome) emptyHome.addEventListener('click', () => showToast(t('backHomeTip')));
+    }
+
+    function render() {
+      document.documentElement.lang = state.lang === 'zh' ? 'zh-CN' : 'en-US';
+      applyShellLayout();
+      renderConsole();
+      renderTopbar();
+      document.getElementById('app-main').innerHTML = renderOverviewAndHeatmap() + renderTimelineSection();
+      bindMainEvents();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function applyHashRoute() {
+      if (location.hash === '#mistakes') {
+        state.viewMode = 'normal';
+        state.recordFilter = 'failed';
+      }
+    }
+
+    // 绑定控制台按钮
+    document.getElementById('btn-lang').addEventListener('click', () => {
+      state.lang = state.lang === 'zh' ? 'en' : 'zh';
+      render();
+    });
+    document.getElementById('btn-vp-mobile').addEventListener('click', () => {
+      state.viewport = 'mobile';
+      render();
+    });
+    document.getElementById('btn-vp-tablet').addEventListener('click', () => {
+      state.viewport = 'tablet';
+      render();
+    });
+    document.getElementById('btn-mode-normal').addEventListener('click', () => {
+      state.viewMode = 'normal';
+      state.recordFilter = 'all';
+      state.selectedDate = null;
+      state.visibleCount = PAGE_SIZE;
+      if (location.hash === '#mistakes') history.replaceState(null, '', location.pathname + location.search);
+      render();
+    });
+    document.getElementById('btn-mode-mistakes').addEventListener('click', () => {
+      state.viewMode = 'normal';
+      state.recordFilter = 'failed';
+      state.selectedDate = null;
+      if (location.hash !== '#mistakes') history.replaceState(null, '', '#mistakes');
+      render();
+    });
+    document.getElementById('btn-mode-empty').addEventListener('click', () => {
+      state.viewMode = 'empty';
+      state.selectedDate = null;
+      render();
+    });
+
+    // 支持 Escape 关闭抽屉或弹窗并归还焦点
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const modalRoot = document.getElementById('modal-root');
+      if (modalRoot && !modalRoot.classList.contains('hidden')) {
+        closeModal();
+        return;
+      }
+      const drawerRoot = document.getElementById('drawer-root');
+      if (drawerRoot && !drawerRoot.classList.contains('hidden')) {
+        closeDrawer();
+      }
+    });
+
+    // 监听 #mistakes hash 变化（支持从 M0 iframe 嵌入联动）
+    window.addEventListener('hashchange', () => {
+      if (location.hash === '#mistakes') {
+        state.viewMode = 'normal';
+        state.recordFilter = 'failed';
+      } else {
+        state.recordFilter = 'all';
+      }
+      render();
+    });
+
+    applyHashRoute();
+    render();
+  </script>
+</body>
+</html>

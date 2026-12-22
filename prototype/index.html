@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<!-- /** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */ -->
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Vipaa 原型目录索引 (Prototype Hub)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"PingFang SC"', '"Hiragino Sans GB"', '"Microsoft YaHei"', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          },
+          boxShadow: {
+            card: '0 4px 16px -4px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04)'
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- z-20 统一顶部品牌渐变通栏 -->
+  <header class="sticky top-0 z-20 bg-gradient-to-r from-indigo-600 to-indigo-500 text-white shadow-sm">
+    <div class="max-w-4xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="h-9 w-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+          <i data-lucide="layout-grid" class="w-5 h-5"></i>
+        </span>
+        <div class="min-w-0">
+          <h1 class="text-[17px] font-semibold tracking-tight truncate">Vipaa 原型目录</h1>
+          <p class="text-[11px] text-indigo-100 truncate">方案 A · Soft UI Evolution + Indigo · 北京时间 UTC+8</p>
+        </div>
+      </div>
+      <a href="m0_workspace_home.html" class="h-9 px-3.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition">
+        <i data-lucide="play" class="w-3.5 h-3.5"></i>
+        进入整合预览
+      </a>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-4xl w-full mx-auto px-4 py-6 space-y-6">
+
+    <!-- 整合入口卡片 -->
+    <section class="rounded-2xl bg-white border border-indigo-200 shadow-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div class="space-y-1">
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-semibold">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>推荐从这里开始
+        </div>
+        <h2 class="text-base font-bold text-slate-900">M0 应用外壳整合壳（已嵌入 M1 / M2 / M3 / M4）</h2>
+        <p class="text-xs text-slate-600 leading-relaxed">统一 UGC 4 Tab 底栏（首页 / 任务库 / 创作 / 我的），二级子页一律隐藏底栏；「首页」保留紧凑 2 格快捷条与待复习首屏露出，「任务库 / 创作 / 学习设置 / 沉浸学习 / 学习记录」均通过 iframe 嵌入对应独立原型。</p>
+      </div>
+      <a href="m0_workspace_home.html" class="h-11 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition">
+        <span>打开 M0 整合壳</span>
+        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+      </a>
+    </section>
+
+    <!-- 业务模块原型列表 -->
+    <section class="space-y-3">
+      <h2 class="text-sm font-semibold text-slate-700">核心业务模块原型</h2>
+      <div id="core-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+    </section>
+
+    <!-- 辅助与历史参考 -->
+    <section class="space-y-3">
+      <h2 class="text-sm font-semibold text-slate-700">视觉规范与早期参考</h2>
+      <div id="ref-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+    </section>
+
+  </main>
+
+  <footer class="py-6 text-center text-[11px] text-slate-500">
+    Vipaa Prototype Hub · 100% Tailwind CSS · 仅白名单 CDN
+  </footer>
+
+  <script>
+    const CORE_PAGES = [
+      {
+        code: 'M0',
+        title: '首页、我的与统一 4 Tab 外壳（整合壳）',
+        file: 'm0_workspace_home.html',
+        badge: '整合入口',
+        badgeCls: 'bg-indigo-100 text-indigo-700',
+        desc: '统一渐变顶栏与 ? 帮助抽屉、4 Tab 底栏（二级页隐藏）、紧凑 2 格快捷条、微信浏览器轻提示、纯邮箱认证（5 分钟码 / 180s 冷却 / 记住我 7 天滑动续期），并嵌入 M1–M4。',
+        links: [
+          { label: '首页', href: 'm0_workspace_home.html' },
+          { label: '我的', href: 'm0_workspace_home.html#me' }
+        ]
+      },
+      {
+        code: 'M1',
+        title: '任务组创作、持续追加、订阅码与任务库',
+        file: 'm1_content_and_distribution.html',
+        badge: '一期 MVP',
+        badgeCls: 'bg-emerald-100 text-emerald-700',
+        desc: '单组 300 题、创作宽屏 1024px、批量追加自动去重、AI 整理提示词、TTS 每日 50 题配额、8 位订阅码与分享文案、任务库 +N 新题与「已移出」一键恢复。',
+        links: [
+          { label: '创作', href: 'm1_content_and_distribution.html#creator' },
+          { label: '分发码', href: 'm1_content_and_distribution.html#distribute' },
+          { label: '任务库', href: 'm1_content_and_distribution.html#library' }
+        ]
+      },
+      {
+        code: 'M2',
+        title: '今日待办、复习曲线、自由练习与离线续学',
+        file: 'm2_review_queue_and_study.html',
+        badge: '一期 MVP',
+        badgeCls: 'bg-emerald-100 text-emerald-700',
+        desc: '逾期升序优先救活、移至今日队尾、分母防倒挂、防假掌握回退 1 级提示、24h 草稿恢复、最多置顶 2 组与固定 UTC+8 学习设置。',
+        links: [
+          { label: '首页队列', href: 'm2_review_queue_and_study.html#home' },
+          { label: '自由练习', href: 'm2_review_queue_and_study.html#free' },
+          { label: '学习设置', href: 'm2_review_queue_and_study.html#settings' }
+        ]
+      },
+      {
+        code: 'M3',
+        title: 'AI 多模态批改、人工通过与配额降级',
+        file: 'm3_ai_grading_and_override.html',
+        badge: '一期 MVP',
+        badgeCls: 'bg-emerald-100 text-emerald-700',
+        desc: '二级沉浸学习页（隐藏底栏）、本机静音拦截、剩余 >0 秒允许完成提交、糊图免扣 5 次/日、连续 2 次 <20% 自查脱困与拍图填空题号引导。',
+        links: [
+          { label: '语音背诵', href: 'm3_ai_grading_and_override.html#voice' },
+          { label: '拍图默写', href: 'm3_ai_grading_and_override.html#dictation' },
+          { label: '拍图填空', href: 'm3_ai_grading_and_override.html#blanks' }
+        ]
+      },
+      {
+        code: 'M4',
+        title: '学习统计、100 天热力图与错题回顾',
+        file: 'm4_stats_and_records.html',
+        badge: '一期 MVP',
+        badgeCls: 'bg-emerald-100 text-emerald-700',
+        desc: '二级页（隐藏底栏）、UTC+8 近 100 天热力图（≥3 分钟或有待办全清零）、近 30 天平均准确率、按任务去重错题回顾（攻克即移出）、原题已移除兼容与每页 20 条分页。',
+        links: [
+          { label: '学习记录', href: 'm4_stats_and_records.html' },
+          { label: '错题回顾', href: 'm4_stats_and_records.html#mistakes' }
+        ]
+      }
+    ];
+
+    const REF_PAGES = [
+      {
+        code: 'UI',
+        title: '设计令牌活体规范（方案 A）',
+        file: 'ui_preview.html',
+        badge: 'SSOT 参考',
+        badgeCls: 'bg-sky-100 text-sky-700',
+        desc: '色板、圆角、z-index 层级、表单与按钮状态、bg-slate-900 筛选胶囊与 4 类业务卡片（含虚线归档卡）。',
+        links: [{ label: '打开规范页', href: 'ui_preview.html' }]
+      },
+      {
+        code: 'MVP',
+        title: '早期古诗文背诵单页草稿',
+        file: 'recite_poem_mvp.html',
+        badge: '历史参考',
+        badgeCls: 'bg-slate-200 text-slate-600',
+        desc: '立项初期验证背诵录音与逐字 Diff 的轻量单页草稿。',
+        links: [{ label: '打开参考', href: 'recite_poem_mvp.html' }]
+      }
+    ];
+
+    function renderCard(item, isRef = false) {
+      const cardCls = isRef
+        ? 'border border-dashed border-slate-300 bg-slate-50/70'
+        : 'border border-slate-200/80 bg-white shadow-card';
+      return `
+        <article class="rounded-2xl ${cardCls} p-4 flex flex-col justify-between gap-3">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded-lg bg-slate-900 text-white text-[11px] font-mono font-semibold">${item.code}</span>
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${item.badgeCls}">${item.badge}</span>
+              </div>
+              <a href="${item.file}" class="text-xs font-semibold text-indigo-600 hover:underline whitespace-nowrap">打开 →</a>
+            </div>
+            <h3 class="text-[15px] font-semibold text-slate-900 leading-snug">${item.title}</h3>
+            <p class="text-xs text-slate-600 leading-relaxed">${item.desc}</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 pt-1">
+            ${item.links.map(l => `
+              <a href="${l.href}" class="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-medium inline-flex items-center transition">${l.label}</a>
+            `).join('')}
+          </div>
+        </article>
+      `;
+    }
+
+    document.getElementById('core-list').innerHTML = CORE_PAGES.map(i => renderCard(i, false)).join('');
+    document.getElementById('ref-list').innerHTML = REF_PAGES.map(i => renderCard(i, true)).join('');
+    if (window.lucide) lucide.createIcons();
+  </script>
+</body>
+</html>

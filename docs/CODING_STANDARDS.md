@@ -40,11 +40,11 @@
 ### 3.3 账号体系复用
 
 - 账号身份与认证强制复用 `@topeetop/auth-core`（共享账号底座），**严禁**在 `vipaa.` Schema 下自建 `accounts` 表或存储密码哈希。
-- 业务表通过 `account_id VARCHAR(12)` 关联主体，学生档案/督学绑定关系在 `vipaa.` Schema 中维护。
+- 业务表通过 `account_id VARCHAR(12)` 关联主体（纯单账号 UGC 模式，不维护多孩档案或督学绑定表）。
 
 ### 3.4 时间、JSONB 与留痕规范
 
-- 所有时间字段统一使用 `TIMESTAMPTZ`（UTC 存储，前端按用户时区渲染）。
+- 所有时间字段统一使用 `TIMESTAMPTZ`（UTC 存储，业务自然日切分、配额重置与前端渲染统一固定按北京时间 `UTC+8` / `Asia/Shanghai`，严禁支持用户切换其他时区）。
 - 任务内容载荷（`payload`）、AI 原始批改响应（`ai_raw_result`）使用 `JSONB`，且必须通过 Zod Schema 校验。
 - 人工覆写必须保留 `manual_override BOOLEAN DEFAULT FALSE` 及覆写操作人/时间，严禁覆盖原始 AI 评分。
 
@@ -73,7 +73,7 @@
 ### 4.4 权限校验与防越权 (IDOR)
 
 - 权限校验必须在 Service 层闭环。
-- 查询、修改、删除任何归属用户/学生的资源（待办队列、打卡记录、原声录音、手写原图、API Key）时，SQL 必须物理强制附加 `account_id` / `student_id` 归属条件。
+- 查询、修改、删除任何归属用户的资源（待办队列、打卡记录、原声录音、手写原图、创作任务组、API Key）时，SQL 必须物理强制附加 `account_id` 归属条件。
 
 ## 5. 文件上传与多媒体存储规范 (File Upload & Storage)
 
@@ -103,5 +103,5 @@
 ## 8. 前端工程、双轨制路由与多角色场域隔离规范 (Frontend Architecture & Routing Standards)
 
 - 技术栈固定：Vue 3 (`<script setup lang="ts">`) + Pinia + Vue Router 4 + `vue-i18n` + TDesign + Tailwind CSS + `vite-plugin-pwa`。
-- 路由按角色工作台清晰分组（`/student/*`、`/studio/*`、`/admin/*`、`/auth/*`），并配合路由守卫校验登录态与角色权限。
+- 路由按功能域清晰分组（`/home`、`/library`、`/create`、`/me`、`/records`、`/study/*`、`/admin/*`、`/auth/*`），并配合路由守卫校验登录态与权限。
 - 状态管理（Pinia）与端侧离线持久化（IndexedDB）解耦，API 请求统一经封装客户端处理 `ApiError` 错误码与鉴权刷新。

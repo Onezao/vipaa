@@ -1,0 +1,2214 @@
+<!DOCTYPE html>
+<!-- /** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */ -->
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Vipaa — 今日待办、复习曲线、自由练习与离线续学</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"PingFang SC"', '"Hiragino Sans GB"', '"Microsoft YaHei"', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          },
+          boxShadow: {
+            card: '0 4px 16px -4px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04)',
+            float: '0 10px 28px -6px rgba(15, 23, 42, 0.14), 0 4px 10px -4px rgba(15, 23, 42, 0.06)',
+            modal: '0 24px 48px -12px rgba(15, 23, 42, 0.22)'
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="bg-slate-100 text-slate-900 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- 原型审阅控制台（非真实产品界面） -->
+  <header id="proto-console" class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 px-3 py-2">
+    <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2">
+        <span class="inline-flex h-2 w-2 rounded-full bg-indigo-500"></span>
+        <span class="font-semibold">Vipaa 交互控制台</span>
+        <span class="hidden sm:inline text-slate-300">| 今日待办 · 复习曲线 · 离线续学</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="btn-lang" type="button" class="px-2.5 py-1 rounded-md bg-slate-800 text-slate-100 hover:bg-slate-700 font-medium transition">EN / 中文</button>
+        <div class="inline-flex rounded-lg bg-slate-800 p-0.5">
+          <button id="btn-vp-mobile" type="button" class="px-2 py-1 rounded-md font-medium transition">手机 390</button>
+          <button id="btn-vp-tablet" type="button" class="px-2 py-1 rounded-md font-medium transition">平板 720</button>
+        </div>
+        <div class="inline-flex flex-wrap rounded-lg bg-slate-800 p-0.5">
+          <button id="btn-jump-normal" type="button" class="px-2 py-1 rounded-md font-medium transition">正常队列</button>
+          <button id="btn-jump-overflow" type="button" class="px-2 py-1 rounded-md font-medium transition">逾期截断</button>
+          <button id="btn-jump-done" type="button" class="px-2 py-1 rounded-md font-medium transition">清零加练</button>
+          <button id="btn-jump-empty" type="button" class="px-2 py-1 rounded-md font-medium transition">空库态</button>
+          <button id="btn-jump-study" type="button" class="px-2 py-1 rounded-md font-medium transition">沉浸学习</button>
+          <button id="btn-jump-free" type="button" class="px-2 py-1 rounded-md font-medium transition">自由练习</button>
+          <button id="btn-jump-settings" type="button" class="px-2 py-1 rounded-md font-medium transition">学习设置</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 手机 / 平板竖屏居中外壳 -->
+  <div id="shell-wrap" class="flex-1 flex justify-center sm:py-6 sm:px-4">
+    <div id="app-frame" class="w-full max-w-[390px] bg-slate-50 sm:rounded-[28px] sm:border sm:border-slate-300/80 sm:shadow-card flex flex-col min-h-[calc(100vh-44px)] sm:min-h-[812px] overflow-x-clip relative">
+      <!-- z-20 统一顶部渐变通栏（60px） -->
+      <header id="app-topbar" class="sticky top-0 z-20 h-[60px] bg-gradient-to-r from-indigo-600 to-indigo-500 text-white shadow-sm px-4 flex items-center justify-between gap-2 shrink-0 sm:rounded-t-[28px]"></header>
+
+      <!-- 主内容区 -->
+      <main id="app-main" class="flex-1 px-4 py-4 space-y-4 pb-24"></main>
+
+      <!-- z-20 底部固定 4 Tab 导航（仅一级 Tab 显示） -->
+      <nav id="app-tabbar" class="sticky bottom-0 z-20 bg-white/95 backdrop-blur border-t border-slate-200 pb-[env(safe-area-inset-bottom)] shrink-0 sm:rounded-b-[28px]"></nav>
+    </div>
+  </div>
+
+  <!-- z-40 / z-50 动态宽度底部抽屉 -->
+  <div id="drawer-root" class="hidden fixed inset-0 z-40" aria-hidden="true"></div>
+
+  <!-- z-40 / z-50 居中确认弹窗 -->
+  <div id="modal-root" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4" aria-hidden="true"></div>
+
+  <!-- z-[60] Toast 轻提示 -->
+  <div id="toast-root" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] pointer-events-none flex flex-col gap-2 items-center px-4"></div>
+
+  <script>
+    const INTERVALS = [1, 3, 10, 30, 60];
+    const MAX_PINNED_GROUPS = 2;
+    const TODAY = '2026-12-22';
+
+    const I18N = {
+      zh: {
+        tabHome: '首页',
+        tabLibrary: '任务库',
+        tabCreate: '创作',
+        tabMe: '我的',
+        titleStudy: '沉浸学习',
+        titleSettings: '学习设置',
+        titleRecords: '学习记录',
+        titleFree: '单篇自由练习',
+        back: '返回',
+        helpLabel: '帮助说明',
+        closeLabel: '关闭',
+        startNext: '开始下一项',
+        extraRound: '加练一组',
+        extraRoundHint: '加练一组（最多 5 项）',
+        todayProgress: '今日完成进度',
+        capHintPrefix: '上限',
+        capNew: '新学',
+        capRev: '复习',
+        validDuration: '今日有效时长',
+        streak: '连续打卡',
+        days: '天',
+        mins: '分钟',
+        recent14: '近 14 天学习热力',
+        view100: '查看 100 天热力图',
+        litToday: '今日热力图已点亮！',
+        needMinsPrefix: '再学',
+        needMinsSuffix: '分钟（或清空今日待办）即可点亮今日热力图并延续连续打卡',
+        needMinsShort: '分钟点亮',
+        litShort: '今日已点亮',
+        shortcutRedeem: '输入订阅码',
+        shortcutMistakes: '错题回顾',
+        filterAll: '全部',
+        filterReview: '待复习',
+        filterNew: '今日新学',
+        sectionReview: '待复习',
+        sectionNew: '今日新学',
+        sectionDone: '今日已完成',
+        reviewSortHint: '置顶优先 · 逾期从短到长',
+        newSortHint: '置顶优先 · 多组轮询',
+        pinned: '优先置顶',
+        pinAction: '置顶',
+        unpinAction: '取消置顶',
+        pinMaxReached: '最多同时置顶 2 个任务组，请先取消旧置顶',
+        overduePrefix: '逾期',
+        overdueToday: '今日到期',
+        moveToTail: '移至今日队尾',
+        moveToTailLong: '移至今日队尾（稍后再练）',
+        movedToTailToast: '已移至今日队尾，仍在今日待办内、不推迟到明天',
+        deferredTag: '已移至队尾',
+        failedTodayTag: '今日待重练',
+        rolledBackTag: '已安排巩固',
+        goReview: '去复习',
+        goLearn: '去学习',
+        retryNow: '重练',
+        viewDetail: '查看详情 →',
+        oneTime: '一次性',
+        multiReview: '多次记忆类',
+        roundFmt: (s, k) => `第 ${s}/${k} 轮`,
+        estMinFmt: m => `约 ${m} 分钟`,
+        nextDueFmt: d => `下次 ${d}`,
+        noReviewNeeded: '无需再复习',
+        doneMastered: '已掌握',
+        doneToday: '今日已达标',
+        overflowMsg: n => `另有 <strong>${n}</strong> 项待复习，完成当前队列后可加练或明日继续。`,
+        congratsTitle: '今日待办已全部清零',
+        congratsDesc: '复习节奏保持得很棒，明天 00:00（北京时间）将自动生成新队列。',
+        noMoreTasks: '当前已学完全部计划，可去任务库自由练习或订阅新任务组',
+        noSubTitle: '还没有已订阅的任务组',
+        noSubDesc: '可先体验官方免费精选包，或输入创作者/官方分享的 8 位订阅码。',
+        starterPackBtn: '一键加入官方体验包并开练',
+        redeemBtn: '输入 8 位订阅码',
+        redeemDesc: '输入创作者或官方分享的 8 位订阅码，立即加入任务库。',
+        redeemHint: '演示可用码：VIP8K4M2 或 CLS9T3Q7',
+        redeemError: '请输入完整的 8 位订阅码',
+        redeemConfirm: '确认兑换',
+        redeemSuccess: code => `订阅码 ${code} 兑换成功！`,
+        freePractice: '自由练习',
+        enterFree: '进入单篇自由练习 →',
+        freeRuleBanner: '自由练习规则：未开始或已到期达标后正常推进；<strong>未到期不改变原到期日</strong>；<strong>已掌握默认不降级</strong>，未达标时仅可选「重新加入复习」。',
+        statusMastered: '已掌握',
+        statusUnstarted: '未开始',
+        statusNotDueFmt: d => `未到期 · 下次 ${d}`,
+        statusDueFmt: (s, k) => `待复习 · 第 ${s}/${k} 轮`,
+        sourceQueue: '今日待办',
+        sourceFree: '自由练习',
+        notDueBadge: '未到期 · 不改排期',
+        resumeTitle: '检测到未提交的练习',
+        resumeAudioFmt: s => `已暂存录音片段 ${s} 秒`,
+        resumePhoto: '已暂存手写照片',
+        resumeKeep: '本机保留 24 小时，提交成功或退出登录时清除。',
+        resumeBtn: '继续提交',
+        discardBtn: '放弃重做',
+        discardTitle: '放弃未提交草稿',
+        discardMsg: '确定清除本机暂存的练习内容吗？清除后无法恢复。',
+        discardConfirm: '确认放弃',
+        discardDone: '已清除本机草稿',
+        timerRunning: '有效计时中',
+        timerIdle: '无操作满 60 秒已暂停',
+        timerBg: '切后台已暂停',
+        simIdlePause: '模拟无操作暂停',
+        resumeTimer: '恢复计时',
+        playDemo: '播放示范朗读',
+        pauseDemo: '暂停示范音频',
+        startRecord: '开始录音背诵',
+        stopRecordFmt: s => `结束录音 (${s}s)`,
+        simBgVoice: '模拟录音中切后台 / 锁屏（自动结束并暂存草稿）',
+        photoHint: '点击拍照或从相册选择手写默写纸（支持弱网 24 小时本地暂存）',
+        simBgPhoto: '模拟拍完未提交断网（暂存草稿）',
+        simResultTitle: '演示提交批改结果',
+        longCycleTag: s => `第 ${s} 轮长周期`,
+        simPass: '模拟达标 (92%)',
+        simFail: '模拟未达标 (68%)',
+        simOverride: '人工通过',
+        simSelfCheck: '配额降级自查打卡',
+        rejoinReview: '重新加入复习',
+        rejoinHint: '（下次到期设为明天）',
+        rejoinDone: d => `已重新加入复习队列（下次到期：${d}）`,
+        draftTagFmt: t => `有未提交草稿（${t}）`,
+        curveTitle: '复习曲线进度（1 / 3 / 10 / 30 / 60 天）',
+        curveOnce: '一次性任务：首次达标即标记为已掌握，不进入后续复习曲线。',
+        curveStepNew: '新学',
+        newCap: '每日新学上限',
+        newCapHint: '范围 1 ~ 30，默认 2',
+        reviewCap: '每日复习上限',
+        reviewCapHint: '范围 5 ~ 100，默认 5',
+        fuzzyTitle: '古诗文模糊音容错',
+        fuzzyDesc: '开启后放宽平翘舌、前后鼻音等易混音判分（默认关闭）',
+        fuzzyOn: '已开启',
+        fuzzyOff: '已关闭',
+        timezone: '统计与切日时区',
+        timezoneVal: '北京时间（UTC+8）',
+        locked: '不可修改',
+        timezoneDesc: '全站自然日切分、复习到期判定、学习热力图与配额重置统一按北京时间每日 00:00 计算。',
+        saveSettings: '保存设置',
+        settingsSaved: (n, r) => `已保存：每日 ${n} 新学 + ${r} 复习，今日队列已重算`,
+        freezeTitle: '请假冻结模式',
+        phase2Badge: '二期规划',
+        freezeDesc: '支持全局或单任务组最长冻结 30 天，恢复时自动顺延到期日且不累计逾期。',
+        antiInvNote: (d, rem, tot) => `当前进度分母按「已完成 ${d} + 剩余队列 ${rem} = ${tot}」计算，调低上限不会出现比例倒挂。`,
+        heatmapTitle: '近 100 天学习热力图',
+        heatmapHint: '有效时长满 3 分钟点亮',
+        heatmapSelected: (d, m) => `选中：${d} · 有效时长 ${m} 分钟`,
+        less: '少',
+        more: '多',
+        recentLogs: '近期学习记录',
+        mistakesTitle: '错题回顾（近 90 天去重）',
+        goCreateTitle: '我创建的任务组',
+        createEmptyTitle: '还没有自建任务组',
+        createEmptyDesc: '可整理自己的错题或古诗文讲义自用，或生成 8 位订阅码分享给他人学习。',
+        createNewBtn: '+ 新建任务组',
+        meRole: '独立学习与创作账号',
+        meRecordsDesc: '近 100 天热力图、打卡历史与错题回顾',
+        meSettingsDesc: (n, r) => `每日 ${n} 新学 + ${r} 复习 · 北京时间 UTC+8`,
+        meLang: '界面语言',
+        cancel: '取消',
+        subjectAll: '全部',
+        subjectCn: '语文',
+        subjectEn: '英语',
+        modeVoice: '语音背诵',
+        modeDictation: '拍图默写',
+        modeCloze: '拍图填空',
+        addCodeBtn: '+ 订阅码',
+        emptyLibSub: '点击上方「+ 订阅码」添加任务组。',
+        masteryPct: p => `掌握进度 ${p}%`,
+        groupMeta: (c, m, mode) => `${c} 篇任务 · 已掌握 ${m} 篇 · ${mode}`,
+        groupMinRev: (cat, k) => `${cat} · 最少复习 ${k} 次`,
+        pinToggleOn: '设为优先置顶',
+        pinToggleOff: '取消优先置顶',
+        pinnedToast: title => `已将《${title}》设为优先置顶`,
+        unpinnedToast: '已取消优先置顶',
+        helpTitle: '使用说明',
+        helpCurveTitle: '自然日与复习曲线',
+        helpCurveBody: '全站统一按<strong>北京时间（UTC+8）每日 00:00</strong> 切分自然日（不可修改）；默认负荷 <strong>2 新学 + 5 复习</strong>。多次记忆类按 <strong>1 / 3 / 10 / 30 / 60 天</strong> 推进，达到最少复习次数后流转为已掌握。',
+        helpQueueTitle: '逾期升序与移至队尾',
+        helpQueueBody: '待复习按「置顶组（最多 2 组）→ 逾期天数从短到长」排序，优先救活刚到期记忆；临时不便作答可点击<strong>「移至今日队尾」</strong>，不推迟到明天且不堵死「开始下一项」。',
+        helpRollbackTitle: '长周期遗忘防假掌握',
+        helpRollbackBody: '第 2 轮及以上（3 / 10 / 30 / 60 天）当天首次未达标、随后当天重练达标时，可清空今日待办给予鼓励，但复习轮次<strong>回退 1 级</strong>（不低于第 1 轮），巩固记忆。',
+        helpDraftTitle: '离线续学与计时暂停',
+        helpDraftBody: '录音中切后台或锁屏自动结束并暂存本机 <strong>24 小时</strong>；前台连续无操作满 <strong>60 秒</strong> 自动暂停有效学习计时。'
+      },
+      en: {
+        tabHome: 'Home',
+        tabLibrary: 'Library',
+        tabCreate: 'Create',
+        tabMe: 'Me',
+        titleStudy: 'Study Session',
+        titleSettings: 'Study Settings',
+        titleRecords: 'Records',
+        titleFree: 'Free Practice',
+        back: 'Back',
+        helpLabel: 'Help',
+        closeLabel: 'Close',
+        startNext: 'Start Next',
+        extraRound: 'Practice More',
+        extraRoundHint: 'Practice More (up to 5)',
+        todayProgress: 'Today Progress',
+        capHintPrefix: 'Limit',
+        capNew: 'new',
+        capRev: 'review',
+        validDuration: 'Active Time',
+        streak: 'Streak',
+        days: 'd',
+        mins: 'min',
+        recent14: '14-Day Heatmap',
+        view100: 'View 100-Day Heatmap',
+        litToday: 'Today’s heatmap is lit!',
+        needMinsPrefix: 'Study',
+        needMinsSuffix: 'more min (or finish today’s queue) to light up today and keep your streak',
+        needMinsShort: 'min to light up',
+        litShort: 'Lit today',
+        shortcutRedeem: 'Redeem Code',
+        shortcutMistakes: 'Mistakes',
+        filterAll: 'All',
+        filterReview: 'Review',
+        filterNew: 'New',
+        sectionReview: 'Due Reviews',
+        sectionNew: 'New Today',
+        sectionDone: 'Completed Today',
+        reviewSortHint: 'Pinned first · Shortest overdue first',
+        newSortHint: 'Pinned first · Round-robin',
+        pinned: 'Pinned',
+        pinAction: 'Pin',
+        unpinAction: 'Unpin',
+        pinMaxReached: 'Up to 2 pinned groups allowed. Unpin one first.',
+        overduePrefix: 'Overdue',
+        overdueToday: 'Due today',
+        moveToTail: 'Move to tail',
+        moveToTailLong: 'Move to today’s tail (later)',
+        movedToTailToast: 'Moved to the end of today’s section (not postponed to tomorrow)',
+        deferredTag: 'Moved to tail',
+        failedTodayTag: 'Retry today',
+        rolledBackTag: 'Reinforced',
+        goReview: 'Review',
+        goLearn: 'Study',
+        retryNow: 'Retry',
+        viewDetail: 'Details →',
+        oneTime: 'One-time',
+        multiReview: 'Spaced review',
+        roundFmt: (s, k) => `Round ${s}/${k}`,
+        estMinFmt: m => `~${m} min`,
+        nextDueFmt: d => `Next ${d}`,
+        noReviewNeeded: 'No more review',
+        doneMastered: 'Mastered',
+        doneToday: 'Done today',
+        overflowMsg: n => `<strong>${n}</strong> more review(s) waiting. Finish today’s queue to practice more or continue tomorrow.`,
+        congratsTitle: 'All done for today!',
+        congratsDesc: 'Great momentum! Tomorrow’s queue refreshes at 00:00 (UTC+8).',
+        noMoreTasks: 'All planned items are done. Try Free Practice in Library or subscribe to a new group.',
+        noSubTitle: 'No subscribed groups yet',
+        noSubDesc: 'Start with the free official starter pack or redeem an 8-character code.',
+        starterPackBtn: 'Add Starter Pack & Start',
+        redeemBtn: 'Enter 8-Char Code',
+        redeemDesc: 'Enter an 8-character code shared by a creator or official source.',
+        redeemHint: 'Demo codes: VIP8K4M2 or CLS9T3Q7',
+        redeemError: 'Please enter a complete 8-character code',
+        redeemConfirm: 'Redeem',
+        redeemSuccess: code => `Code ${code} redeemed!`,
+        freePractice: 'Practice',
+        enterFree: 'Open Free Practice →',
+        freeRuleBanner: 'Free practice rules: unstarted/due items advance normally; <strong>not-due items keep their schedule</strong>; <strong>Mastered items never downgrade</strong> unless you tap Rejoin Review.',
+        statusMastered: 'Mastered',
+        statusUnstarted: 'Unstarted',
+        statusNotDueFmt: d => `Not due · Next ${d}`,
+        statusDueFmt: (s, k) => `Due · Round ${s}/${k}`,
+        sourceQueue: 'Today Queue',
+        sourceFree: 'Free Practice',
+        notDueBadge: 'Not due · Schedule kept',
+        resumeTitle: 'Unsubmitted draft found',
+        resumeAudioFmt: s => `Saved ${s}s audio clip`,
+        resumePhoto: 'Saved handwritten photo',
+        resumeKeep: 'Kept locally for 24h; cleared on submit or sign out.',
+        resumeBtn: 'Resume & Submit',
+        discardBtn: 'Discard',
+        discardTitle: 'Discard local draft',
+        discardMsg: 'Remove this saved local practice draft? This cannot be undone.',
+        discardConfirm: 'Discard',
+        discardDone: 'Local draft discarded',
+        timerRunning: 'Tracking active time',
+        timerIdle: 'Paused after 60s idle',
+        timerBg: 'Paused in background',
+        simIdlePause: 'Simulate 60s idle',
+        resumeTimer: 'Resume timer',
+        playDemo: 'Play reference',
+        pauseDemo: 'Pause reference',
+        startRecord: 'Start recording',
+        stopRecordFmt: s => `Stop (${s}s)`,
+        simBgVoice: 'Simulate background/lock (stop & save draft)',
+        photoHint: 'Take a photo or choose a handwritten sheet (24h local draft protection)',
+        simBgPhoto: 'Simulate offline after photo (save draft)',
+        simResultTitle: 'Demo grading result',
+        longCycleTag: s => `Round ${s} long cycle`,
+        simPass: 'Simulate Pass (92%)',
+        simFail: 'Simulate Fail (68%)',
+        simOverride: 'Manual Pass',
+        simSelfCheck: 'Self-check Done',
+        rejoinReview: 'Rejoin Review',
+        rejoinHint: '(Next due tomorrow)',
+        rejoinDone: d => `Added back to review queue (next due: ${d})`,
+        draftTagFmt: t => `Unsubmitted draft (${t})`,
+        curveTitle: 'Review Curve (1 / 3 / 10 / 30 / 60 days)',
+        curveOnce: 'One-time task: mastered on the first pass without spaced repetition.',
+        curveStepNew: 'New',
+        newCap: 'Daily New Limit',
+        newCapHint: 'Range 1–30, default 2',
+        reviewCap: 'Daily Review Limit',
+        reviewCapHint: 'Range 5–100, default 5',
+        fuzzyTitle: 'Fuzzy pronunciation tolerance',
+        fuzzyDesc: 'Relax similar initials/finals in classical poetry grading (default off)',
+        fuzzyOn: 'On',
+        fuzzyOff: 'Off',
+        timezone: 'Daily cutoff timezone',
+        timezoneVal: 'Beijing Time (UTC+8)',
+        locked: 'Locked',
+        timezoneDesc: 'Daily queue reset, due dates, heatmap, and quota resets are fixed at 00:00 Beijing Time.',
+        saveSettings: 'Save Settings',
+        settingsSaved: (n, r) => `Saved: ${n} new + ${r} review daily. Queue updated.`,
+        freezeTitle: 'Vacation Freeze',
+        phase2Badge: 'Phase 2',
+        freezeDesc: 'Pause all or selected groups for up to 30 days and shift due dates automatically.',
+        antiInvNote: (d, rem, tot) => `Progress denominator = ${d} done + ${rem} remaining = ${tot}, preventing inverted ratios when lowering caps.`,
+        heatmapTitle: '100-Day Heatmap',
+        heatmapHint: 'Lit at 3+ active min',
+        heatmapSelected: (d, m) => `Selected: ${d} · ${m} active min`,
+        less: 'Less',
+        more: 'More',
+        recentLogs: 'Recent Study Logs',
+        mistakesTitle: 'Mistakes (90-Day Deduplicated)',
+        goCreateTitle: 'My Created Groups',
+        createEmptyTitle: 'No created groups yet',
+        createEmptyDesc: 'Organize your own notes for self-study or share an 8-character code with others.',
+        createNewBtn: '+ New Group',
+        meRole: 'Personal learning & creator account',
+        meRecordsDesc: '100-day heatmap, history & mistakes',
+        meSettingsDesc: (n, r) => `${n} new + ${r} review daily · Beijing Time (UTC+8)`,
+        meLang: 'Language',
+        cancel: 'Cancel',
+        subjectAll: 'All',
+        subjectCn: 'Chinese',
+        subjectEn: 'English',
+        modeVoice: 'Recitation',
+        modeDictation: 'Dictation',
+        modeCloze: 'Fill-in',
+        addCodeBtn: '+ Code',
+        emptyLibSub: 'Tap "+ Code" above to subscribe to a group.',
+        masteryPct: p => `Mastered ${p}%`,
+        groupMeta: (c, m, mode) => `${c} items · ${m} mastered · ${mode}`,
+        groupMinRev: (cat, k) => `${cat} · Min ${k} reviews`,
+        pinToggleOn: 'Pin to top',
+        pinToggleOff: 'Unpin group',
+        pinnedToast: title => `Pinned "${title}"`,
+        unpinnedToast: 'Unpinned group',
+        helpTitle: 'Quick Guide',
+        helpCurveTitle: 'Daily Cutoff & Review Curve',
+        helpCurveBody: 'Fixed to <strong>Beijing Time (UTC+8) 00:00</strong> (locked). Default limit: <strong>2 new + 5 review</strong>. Spaced items follow <strong>1 / 3 / 10 / 30 / 60 days</strong>.',
+        helpQueueTitle: 'Shortest-Overdue & Move to Tail',
+        helpQueueBody: 'Due reviews sort by pinned groups (max 2) then <strong>shortest overdue first</strong>. Use <strong>Move to tail</strong> if an item is inconvenient right now without postponing to tomorrow.',
+        helpRollbackTitle: 'Anti-False-Mastery Rollback',
+        helpRollbackBody: 'On round 2+ (3/10/30/60 days), failing first and passing later the same day clears today’s item while <strong>stepping back 1 level</strong> (min round 1).',
+        helpDraftTitle: '24h Draft & Auto-Pause',
+        helpDraftBody: 'Recording in background auto-stops and saves locally for <strong>24 hours</strong>. Foreground inactivity pauses tracking after <strong>60 seconds</strong>.'
+      }
+    };
+
+    function t(key, ...args) {
+      const entry = I18N[state.lang]?.[key];
+      if (typeof entry === 'function') return entry(...args);
+      return entry !== undefined ? entry : key;
+    }
+
+    function modeLabel(modeKey) {
+      if (modeKey === 'voice') return t('modeVoice');
+      if (modeKey === 'dictation') return t('modeDictation');
+      return t('modeCloze');
+    }
+
+    function subjectLabel(subKey) {
+      if (subKey === 'cn') return t('subjectCn');
+      if (subKey === 'en') return t('subjectEn');
+      return t('subjectAll');
+    }
+
+    function addDays(base, offset) {
+      const d = new Date(base + 'T00:00:00Z');
+      d.setUTCDate(d.getUTCDate() + offset);
+      return d.toISOString().slice(0, 10);
+    }
+
+    function createInitialGroups() {
+      return [
+        { id: 'grp_cn_01', title: '七年级必背古诗文', subjectKey: 'cn', category: 'multi', minReviews: 5, pinned: true, subOrder: 1, modeKey: 'voice' },
+        { id: 'grp_en_01', title: '中考核心词汇默写', subjectKey: 'en', category: 'multi', minReviews: 5, pinned: false, subOrder: 2, modeKey: 'dictation' },
+        { id: 'grp_cn_02', title: '易错字词填空特训', subjectKey: 'cn', category: 'once', minReviews: 1, pinned: false, subOrder: 3, modeKey: 'cloze' }
+      ];
+    }
+
+    function createInitialTasks() {
+      return [
+        { id: 'tsk_01', groupId: 'grp_cn_01', order: 1, title: '《观沧海》全篇', modeKey: 'voice', estMin: 2, status: 'LEARNING', stage: 2, nextDue: addDays(TODAY, -3), failedToday: false, doneToday: false, rolledBack: false, deferredSeq: 0, content: '东临碣石，以观沧海。水何澹澹，山岛竦峙。树木丛生，百草丰茂。秋风萧瑟，洪波涌起。' },
+        { id: 'tsk_02', groupId: 'grp_cn_01', order: 2, title: '《次北固山下》', modeKey: 'voice', estMin: 2, status: 'LEARNING', stage: 1, nextDue: addDays(TODAY, -1), failedToday: false, doneToday: false, rolledBack: false, deferredSeq: 0, content: '客路青山外，行舟绿水前。潮平两岸阔，风正一帆悬。海日生残夜，江春入旧年。' },
+        { id: 'tsk_05', groupId: 'grp_cn_01', order: 3, title: '《天净沙·秋思》', modeKey: 'voice', estMin: 1, status: 'LEARNING', stage: 4, nextDue: TODAY, failedToday: false, doneToday: false, rolledBack: false, deferredSeq: 0, content: '枯藤老树昏鸦，小桥流水人家，古道西风瘦马。夕阳西下，断肠人在天涯。' },
+        { id: 'tsk_03', groupId: 'grp_en_01', order: 1, title: 'Unit 3 高频动词', modeKey: 'dictation', estMin: 3, status: 'LEARNING', stage: 3, nextDue: addDays(TODAY, -2), failedToday: false, doneToday: false, rolledBack: false, deferredSeq: 0, content: 'achieve / afford / appreciate / attend / avoid' },
+        { id: 'tsk_04', groupId: 'grp_en_01', order: 2, title: 'Unit 4 形容词搭配', modeKey: 'dictation', estMin: 2, status: 'LEARNING', stage: 2, nextDue: TODAY, failedToday: false, doneToday: false, rolledBack: false, deferredSeq: 0, content: 'be proud of / be strict with / be patient with' },
+        { id: 'tsk_06', groupId: 'grp_en_01', order: 3, title: 'Unit 5 介词短语', modeKey: 'dictation', estMin: 2, status: 'LEARNING', stage: 1, nextDue: addDays(TODAY, -1), failedToday: false, doneToday: false, rolledBack: false, deferredSeq: 0, content: 'in charge of / instead of / in spite of' },
+        { id: 'tsk_07', groupId: 'grp_cn_01', order: 4, title: '《闻王昌龄左迁龙标》', modeKey: 'voice', estMin: 1, status: 'LEARNING', stage: 2, nextDue: addDays(TODAY, -5), failedToday: false, doneToday: false, rolledBack: false, deferredSeq: 0, content: '杨花落尽子规啼，闻道龙标过五溪。我寄愁心与明月，随君直到夜郎西。' },
+        { id: 'tsk_08', groupId: 'grp_cn_01', order: 5, title: '《咏雪》选段', modeKey: 'voice', estMin: 2, status: 'UNSTARTED', stage: 0, nextDue: null, failedToday: false, doneToday: false, rolledBack: false, deferredSeq: 0, content: '撒盐空中差可拟，未若柳絮因风起。公大笑乐。' },
+        { id: 'tsk_09', groupId: 'grp_en_01', order: 4, title: 'Unit 6 连词辨析', modeKey: 'dictation', estMin: 2, status: 'UNSTARTED', stage: 0, nextDue: null, failedToday: false, doneToday: false, rolledBack: false, deferredSeq: 0, content: 'although / unless / until / whether' },
+        { id: 'tsk_10', groupId: 'grp_cn_02', order: 1, title: '形近字辨析（一）', modeKey: 'cloze', estMin: 1, status: 'UNSTARTED', stage: 0, nextDue: null, failedToday: false, doneToday: false, rolledBack: false, deferredSeq: 0, content: '（辩/辨）论赛上，她明（辩/辨）是非，赢得掌声。' },
+        { id: 'tsk_11', groupId: 'grp_cn_01', order: 6, title: '《论语》十二章节选', modeKey: 'voice', estMin: 2, status: 'LEARNING', stage: 3, nextDue: addDays(TODAY, 6), failedToday: false, doneToday: false, rolledBack: false, deferredSeq: 0, content: '学而时习之，不亦说乎？有朋自远方来，不亦乐乎？' },
+        { id: 'tsk_12', groupId: 'grp_cn_01', order: 7, title: '《静夜思》', modeKey: 'voice', estMin: 1, status: 'MASTERED', stage: 5, nextDue: null, failedToday: false, doneToday: false, rolledBack: false, deferredSeq: 0, content: '床前明月光，疑是地上霜。举头望明月，低头思故乡。' }
+      ];
+    }
+
+    const HEATMAP_100 = Array.from({ length: 100 }, (_, i) => {
+      const seed = (i * 17 + 9) % 13;
+      if (i === 99) return 2;
+      if (seed < 3) return 0;
+      if (seed < 6) return 4;
+      if (seed < 10) return 10;
+      return 18;
+    });
+
+    const state = {
+      lang: 'zh',
+      viewport: 'mobile',
+      tab: 'home',          // home | library | create | me
+      subPage: null,        // null | study | settings | groupDetail | records
+      selectedGroupId: null,
+      activeTaskId: null,
+      studySource: 'queue', // queue | free
+      queueFilter: 'all',   // all | review | new
+      libSubject: 'all',    // all | cn | en
+      dailyNewCap: 2,
+      dailyReviewCap: 5,
+      fuzzyTone: false,
+      extraQuota: 0,
+      tailCounter: 1,
+      validSeconds: 120,
+      streakDays: 12,
+      groups: createInitialGroups(),
+      tasks: createInitialTasks(),
+      recentMisses: [
+        { taskId: 'tsk_01', title: '《观沧海》全篇', group: '七年级必背古诗文', score: 78, note: '错字：“竦峙”误读', date: '昨天' },
+        { taskId: 'tsk_03', title: 'Unit 3 高频动词', group: '中考核心词汇默写', score: 72, note: '漏写 appreciate', date: '2 天前' }
+      ],
+      logs: [
+        { date: TODAY, title: '《静夜思》', modeKey: 'voice', resultZh: '已掌握', resultEn: 'Mastered', score: 96, mins: 1 },
+        { date: addDays(TODAY, -1), title: '《论语》十二章节选', modeKey: 'voice', resultZh: '达标 · 10 天后', resultEn: 'Passed · +10d', score: 91, mins: 2 }
+      ],
+      drafts: {},
+      studyTimer: {
+        running: false,
+        pausedReason: null,
+        elapsedSec: 0,
+        intervalId: null
+      },
+      isRecording: false,
+      recSeconds: 0,
+      recIntervalId: null,
+      audioPlaying: false,
+      studyResult: null,
+      selectedHeatmapIdx: 99,
+      recordsMistakeOnly: false,
+      emptyLibraryMode: false,
+      lastFocusedEl: null,
+      isEmbed: new URLSearchParams(location.search).get('embed') === '1'
+    };
+
+    function getGroup(id) {
+      return state.groups.find(g => g.id === id);
+    }
+
+    function getTask(id) {
+      return state.tasks.find(item => item.id === id);
+    }
+
+    function daysOverdue(task) {
+      if (!task.nextDue || task.nextDue >= TODAY) return 0;
+      const diff = new Date(TODAY + 'T00:00:00Z') - new Date(task.nextDue + 'T00:00:00Z');
+      return Math.floor(diff / 86400000);
+    }
+
+    // 排序：优先置顶（最多 2 组）→ 逾期天数从短到长升序 → 移至今日队尾置于末尾
+    function buildTodayQueue() {
+      if (state.emptyLibraryMode || state.groups.length === 0) {
+        return { reviews: [], news: [], overflowReviews: 0, doneItems: [], totalDue: 0, totalNew: 0 };
+      }
+
+      const dueTasks = state.tasks.filter(task =>
+        !task.doneToday && task.status === 'LEARNING' && task.nextDue && task.nextDue <= TODAY
+      );
+      dueTasks.sort((a, b) => {
+        const aDef = a.deferredSeq > 0 ? 1 : 0;
+        const bDef = b.deferredSeq > 0 ? 1 : 0;
+        if (aDef !== bDef) return aDef - bDef;
+        if (aDef && bDef && a.deferredSeq !== b.deferredSeq) return a.deferredSeq - b.deferredSeq;
+        const ga = getGroup(a.groupId), gb = getGroup(b.groupId);
+        if ((ga?.pinned ? 1 : 0) !== (gb?.pinned ? 1 : 0)) return (gb?.pinned ? 1 : 0) - (ga?.pinned ? 1 : 0);
+        const oa = daysOverdue(a), ob = daysOverdue(b);
+        if (oa !== ob) return oa - ob; // 逾期从短到长升序，优先救活刚到期记忆
+        if ((ga?.subOrder || 99) !== (gb?.subOrder || 99)) return (ga?.subOrder || 99) - (gb?.subOrder || 99);
+        return a.order - b.order;
+      });
+
+      const unstarted = state.tasks.filter(task => !task.doneToday && task.status === 'UNSTARTED');
+      const pinnedGroups = state.groups.filter(g => g.pinned).sort((a, b) => a.subOrder - b.subOrder);
+      const normalGroups = state.groups.filter(g => !g.pinned).sort((a, b) => a.subOrder - b.subOrder);
+      const roundRobin = [];
+
+      pinnedGroups.forEach(g => {
+        unstarted.filter(item => item.groupId === g.id).sort((a, b) => a.order - b.order).forEach(item => roundRobin.push(item));
+      });
+      const buckets = normalGroups.map(g => unstarted.filter(item => item.groupId === g.id).sort((a, b) => a.order - b.order));
+      let added = true;
+      let idx = 0;
+      while (added) {
+        added = false;
+        buckets.forEach(b => {
+          if (b[idx]) {
+            roundRobin.push(b[idx]);
+            added = true;
+          }
+        });
+        idx++;
+      }
+
+      roundRobin.sort((a, b) => {
+        const aDef = a.deferredSeq > 0 ? 1 : 0;
+        const bDef = b.deferredSeq > 0 ? 1 : 0;
+        if (aDef !== bDef) return aDef - bDef;
+        if (aDef && bDef) return a.deferredSeq - b.deferredSeq;
+        return 0;
+      });
+
+      const effectiveReviewCap = state.dailyReviewCap + state.extraQuota;
+      const reviews = dueTasks.slice(0, effectiveReviewCap);
+      const overflowReviews = Math.max(0, dueTasks.length - reviews.length);
+
+      const remainingExtra = Math.max(0, state.extraQuota - Math.max(0, dueTasks.length - state.dailyReviewCap));
+      const effectiveNewCap = state.dailyNewCap + remainingExtra;
+      const news = roundRobin.slice(0, effectiveNewCap);
+
+      const doneItems = state.tasks.filter(task => task.doneToday);
+      return { reviews, news, overflowReviews, doneItems, totalDue: dueTasks.length, totalNew: roundRobin.length };
+    }
+
+    function showToast(msg, tone = 'slate') {
+      const root = document.getElementById('toast-root');
+      const cls = tone === 'emerald'
+        ? 'bg-emerald-700 text-white'
+        : tone === 'amber'
+          ? 'bg-amber-700 text-white'
+          : tone === 'rose'
+            ? 'bg-rose-700 text-white'
+            : 'bg-slate-900 text-white';
+      const el = document.createElement('div');
+      el.className = `${cls} px-4 py-2.5 rounded-xl shadow-float text-xs font-medium max-w-[340px] text-center transition-all duration-200`;
+      el.textContent = msg;
+      root.appendChild(el);
+      setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-1');
+        setTimeout(() => el.remove(), 220);
+      }, 2400);
+    }
+
+    function saveFocus() {
+      if (document.activeElement && document.activeElement !== document.body) {
+        state.lastFocusedEl = document.activeElement;
+      }
+    }
+
+    function restoreFocus() {
+      if (state.lastFocusedEl && typeof state.lastFocusedEl.focus === 'function') {
+        try { state.lastFocusedEl.focus(); } catch (_) {}
+      }
+      state.lastFocusedEl = null;
+    }
+
+    function openDrawer(title, bodyHtml) {
+      saveFocus();
+      const root = document.getElementById('drawer-root');
+      const widthCls = state.viewport === 'mobile' ? 'max-w-[390px]' : 'max-w-[720px]';
+      root.innerHTML = `
+        <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px]" data-close-drawer="1"></div>
+        <div role="dialog" aria-modal="true" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full ${widthCls} z-50 bg-white rounded-t-3xl border border-slate-200 shadow-2xl max-h-[82vh] flex flex-col pb-[env(safe-area-inset-bottom)]">
+          <div class="flex items-center justify-between px-4 py-3.5 border-b border-slate-100 shrink-0">
+            <h3 class="text-base font-semibold text-slate-900">${title}</h3>
+            <button id="drawer-close-btn" type="button" data-close-drawer="1" aria-label="${t('closeLabel')}" class="h-8 w-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <div class="p-4 overflow-y-auto space-y-3">${bodyHtml}</div>
+        </div>
+      `;
+      root.classList.remove('hidden');
+      root.setAttribute('aria-hidden', 'false');
+      root.querySelectorAll('[data-close-drawer="1"]').forEach(el => {
+        el.addEventListener('click', closeDrawer);
+      });
+      if (window.lucide) lucide.createIcons();
+      const closeBtn = document.getElementById('drawer-close-btn');
+      if (closeBtn) closeBtn.focus();
+    }
+
+    function closeDrawer() {
+      const root = document.getElementById('drawer-root');
+      if (root.classList.contains('hidden')) return;
+      root.classList.add('hidden');
+      root.setAttribute('aria-hidden', 'true');
+      root.innerHTML = '';
+      restoreFocus();
+    }
+
+    function openModal(title, message, confirmLabel, onConfirm, isDanger = false) {
+      saveFocus();
+      const root = document.getElementById('modal-root');
+      const btnCls = isDanger
+        ? 'bg-rose-600 hover:bg-rose-700 text-white'
+        : 'bg-indigo-600 hover:bg-indigo-700 text-white';
+      root.innerHTML = `
+        <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px]" data-close-modal="1"></div>
+        <div role="alertdialog" aria-modal="true" class="relative z-50 w-full max-w-[340px] bg-white rounded-2xl border border-slate-200 shadow-modal p-5 space-y-4">
+          <div class="space-y-1.5">
+            <h3 class="text-base font-semibold text-slate-900">${title}</h3>
+            <p class="text-sm text-slate-600 leading-relaxed">${message}</p>
+          </div>
+          <div class="flex items-center justify-end gap-2">
+            <button id="modal-cancel-btn" type="button" data-close-modal="1" class="h-10 px-4 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-medium transition">${t('cancel')}</button>
+            <button id="modal-confirm-btn" type="button" class="h-10 px-4 rounded-xl ${btnCls} text-sm font-medium transition">${confirmLabel}</button>
+          </div>
+        </div>
+      `;
+      root.classList.remove('hidden');
+      root.setAttribute('aria-hidden', 'false');
+      root.querySelectorAll('[data-close-modal="1"]').forEach(el => el.addEventListener('click', closeModal));
+      document.getElementById('modal-confirm-btn').addEventListener('click', () => {
+        closeModal();
+        onConfirm();
+      });
+      document.getElementById('modal-cancel-btn').focus();
+    }
+
+    function closeModal() {
+      const root = document.getElementById('modal-root');
+      if (root.classList.contains('hidden')) return;
+      root.classList.add('hidden');
+      root.setAttribute('aria-hidden', 'true');
+      root.innerHTML = '';
+      restoreFocus();
+    }
+
+    function stopStudyTimers() {
+      if (state.studyTimer.intervalId) {
+        clearInterval(state.studyTimer.intervalId);
+        state.studyTimer.intervalId = null;
+      }
+      if (state.recIntervalId) {
+        clearInterval(state.recIntervalId);
+        state.recIntervalId = null;
+      }
+      state.studyTimer.running = false;
+      state.isRecording = false;
+      state.audioPlaying = false;
+    }
+
+    function startStudyTimer() {
+      if (state.studyTimer.intervalId) clearInterval(state.studyTimer.intervalId);
+      state.studyTimer.running = true;
+      state.studyTimer.pausedReason = null;
+      state.studyTimer.intervalId = setInterval(() => {
+        if (state.subPage !== 'study') {
+          stopStudyTimers();
+          return;
+        }
+        state.studyTimer.elapsedSec += 1;
+        state.validSeconds += 1;
+        const el = document.getElementById('study-elapsed-label');
+        if (el) el.textContent = formatSec(state.studyTimer.elapsedSec);
+      }, 1000);
+    }
+
+    function formatSec(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function heatmapColor(mins) {
+      if (mins < 3) return 'bg-slate-200';
+      if (mins <= 5) return 'bg-emerald-200';
+      if (mins <= 15) return 'bg-emerald-400';
+      return 'bg-emerald-600';
+    }
+
+    function moveTaskToTail(taskId, goBackHome = false) {
+      const task = getTask(taskId);
+      if (!task) return;
+      task.deferredSeq = state.tailCounter++;
+      showToast(t('movedToTailToast'), 'amber');
+      if (goBackHome) {
+        stopStudyTimers();
+        state.subPage = null;
+        state.tab = 'home';
+      }
+      render();
+    }
+
+    function renderTopbar() {
+      const topbar = document.getElementById('app-topbar');
+      if (state.isEmbed) {
+        topbar.classList.add('hidden');
+        return;
+      }
+      topbar.classList.remove('hidden');
+      const isSub = state.subPage !== null;
+      let title = t('tabHome');
+      if (state.subPage === 'study') title = t('titleStudy');
+      else if (state.subPage === 'settings') title = t('titleSettings');
+      else if (state.subPage === 'records') title = t('titleRecords');
+      else if (state.subPage === 'groupDetail') {
+        const g = getGroup(state.selectedGroupId);
+        title = g ? g.title : t('titleFree');
+      } else {
+        if (state.tab === 'library') title = t('tabLibrary');
+        if (state.tab === 'create') title = t('tabCreate');
+        if (state.tab === 'me') title = t('tabMe');
+      }
+
+      topbar.innerHTML = `
+        <div class="flex items-center gap-2 min-w-0">
+          ${isSub ? `
+            <button id="topbar-back" type="button" aria-label="${t('back')}" class="h-9 w-9 -ml-1.5 rounded-xl flex items-center justify-center hover:bg-white/15 active:scale-[0.98] transition shrink-0">
+              <i data-lucide="chevron-left" class="w-5 h-5"></i>
+            </button>
+          ` : ''}
+          <h1 class="text-[17px] font-semibold tracking-tight truncate">${title}</h1>
+        </div>
+        <button id="topbar-help" type="button" aria-label="${t('helpLabel')}" class="h-9 w-9 rounded-xl flex items-center justify-center hover:bg-white/15 active:scale-[0.98] transition shrink-0">
+          <i data-lucide="help-circle" class="w-5 h-5"></i>
+        </button>
+      `;
+
+      const backBtn = document.getElementById('topbar-back');
+      if (backBtn) {
+        backBtn.addEventListener('click', () => {
+          stopStudyTimers();
+          if (state.subPage === 'study' && state.studySource === 'free' && state.selectedGroupId) {
+            state.subPage = 'groupDetail';
+          } else {
+            state.subPage = null;
+          }
+          render();
+        });
+      }
+
+      document.getElementById('topbar-help').addEventListener('click', () => {
+        openDrawer(t('helpTitle'), `
+          <div class="space-y-2.5 text-sm text-slate-600 leading-relaxed">
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+              <p class="font-semibold text-slate-900 mb-1">${t('helpCurveTitle')}</p>
+              <p>${t('helpCurveBody')}</p>
+            </div>
+            <div class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200">
+              <p class="font-semibold text-indigo-900 mb-1">${t('helpQueueTitle')}</p>
+              <p>${t('helpQueueBody')}</p>
+            </div>
+            <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200">
+              <p class="font-semibold text-amber-900 mb-1">${t('helpRollbackTitle')}</p>
+              <p>${t('helpRollbackBody')}</p>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+              <p class="font-semibold text-slate-900 mb-1">${t('helpDraftTitle')}</p>
+              <p>${t('helpDraftBody')}</p>
+            </div>
+          </div>
+        `);
+      });
+    }
+
+    function renderTabbar() {
+      const bar = document.getElementById('app-tabbar');
+      // 铁律：仅一级主 Tab 页显示底栏，所有二级子页与 embed 嵌入态一律隐藏
+      if (state.subPage !== null || state.isEmbed) {
+        bar.classList.add('hidden');
+        return;
+      }
+      bar.classList.remove('hidden');
+      const items = [
+        { key: 'home', icon: 'home', label: t('tabHome') },
+        { key: 'library', icon: 'book-open', label: t('tabLibrary') },
+        { key: 'create', icon: 'pen-square', label: t('tabCreate') },
+        { key: 'me', icon: 'user', label: t('tabMe') }
+      ];
+      bar.innerHTML = `
+        <div class="h-16 grid grid-cols-4 items-center px-2">
+          ${items.map(item => {
+            const active = state.tab === item.key;
+            return `
+              <button type="button" data-tab="${item.key}" class="flex flex-col items-center justify-center gap-1 h-12 rounded-xl transition ${active ? 'text-indigo-600 font-semibold' : 'text-slate-500 hover:text-slate-800'}">
+                <i data-lucide="${item.icon}" class="w-5 h-5"></i>
+                <span class="text-[11px] leading-none">${item.label}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
+      bar.querySelectorAll('[data-tab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.tab = btn.dataset.tab;
+          state.subPage = null;
+          render();
+        });
+      });
+    }
+
+    function renderTaskCard(task, sectionType) {
+      const group = getGroup(task.groupId);
+      const overdue = daysOverdue(task);
+      const isUrgent = sectionType === 'review' && overdue > 0;
+      const isDone = sectionType === 'done';
+      const stageLabel = group?.category === 'once'
+        ? t('oneTime')
+        : task.status === 'UNSTARTED'
+          ? t('curveStepNew')
+          : t('roundFmt', task.stage, group?.minReviews || 5);
+
+      if (isDone) {
+        return `
+          <div class="box-border w-full rounded-2xl p-3.5 border border-dashed border-slate-300 bg-slate-50/70 flex items-center justify-between gap-3">
+            <div class="min-w-0 space-y-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                  <i data-lucide="check" class="w-3 h-3"></i>${task.status === 'MASTERED' ? t('doneMastered') : t('doneToday')}
+                </span>
+                ${task.rolledBack ? `<span class="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">${t('rolledBackTag')}</span>` : ''}
+              </div>
+              <p class="text-sm font-medium text-slate-600 truncate">${task.title}</p>
+              <p class="text-xs text-slate-500">${group?.title || ''} · ${task.nextDue ? t('nextDueFmt', task.nextDue) : t('noReviewNeeded')}</p>
+            </div>
+            <button type="button" data-open-task="${task.id}" data-source="free" class="text-xs font-medium text-slate-600 hover:underline whitespace-nowrap shrink-0">${t('viewDetail')}</button>
+          </div>
+        `;
+      }
+
+      const cardCls = isUrgent
+        ? 'border border-rose-200 border-l-4 border-l-rose-600 bg-rose-50/80'
+        : 'border border-slate-200/80 bg-white shadow-card';
+      const btnCls = isUrgent
+        ? 'border border-rose-300 bg-white text-rose-700 hover:bg-rose-50'
+        : 'border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100';
+
+      return `
+        <div class="box-border w-full rounded-2xl p-3.5 ${cardCls} space-y-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0 space-y-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${group?.pinned ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-100 text-indigo-700"><i data-lucide="pin" class="w-3 h-3"></i>${t('pinned')}</span>` : ''}
+                ${sectionType === 'review' ? (isUrgent
+                  ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-700">${t('overduePrefix')} ${overdue} ${t('days')}</span>`
+                  : `<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-100 text-amber-800">${t('overdueToday')}</span>`) : ''}
+                ${task.failedToday ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">${t('failedTodayTag')}</span>` : ''}
+                ${task.deferredSeq > 0 ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-200/80 text-slate-600">${t('deferredTag')}</span>` : ''}
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600">${modeLabel(task.modeKey)}</span>
+              </div>
+              <h4 class="text-[15px] font-semibold text-slate-900 leading-snug">${task.title}</h4>
+              <p class="text-xs text-slate-500">${group?.title || ''} · ${stageLabel} · ${t('estMinFmt', task.estMin)}</p>
+            </div>
+            <div class="flex flex-col items-end gap-1.5 shrink-0">
+              <button type="button" data-open-task="${task.id}" data-source="queue" class="h-7 px-3 rounded-lg text-xs font-semibold whitespace-nowrap active:scale-[0.98] transition ${btnCls}">
+                ${task.failedToday ? t('retryNow') : (sectionType === 'review' ? t('goReview') : t('goLearn'))}
+              </button>
+              <button type="button" data-move-tail="${task.id}" class="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-indigo-600 transition whitespace-nowrap">
+                <i data-lucide="arrow-down-to-line" class="w-3 h-3"></i>${t('moveToTail')}
+              </button>
+            </div>
+          </div>
+          ${state.drafts[task.id] ? `
+            <div class="flex items-center gap-1.5 text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+              <i data-lucide="cloud-off" class="w-3.5 h-3.5 shrink-0"></i>
+              <span>${t('draftTagFmt', state.drafts[task.id].savedAt)}</span>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function renderHome() {
+      const q = buildTodayQueue();
+      const remainingCount = q.reviews.length + q.news.length;
+      const doneCount = q.doneItems.length;
+      // 分母防倒挂：已完成计划项数 + 剩余未完成计划队列数
+      const totalPlanned = doneCount + remainingCount;
+      const pct = totalPlanned > 0 ? Math.round((doneCount / totalPlanned) * 100) : 0;
+      const activeMins = Math.floor(state.validSeconds / 60);
+      const litToday = activeMins >= 3 || (totalPlanned > 0 && remainingCount === 0);
+      const nextTask = q.reviews[0] || q.news[0] || null;
+      const last14 = HEATMAP_100.slice(86);
+      last14[13] = activeMins;
+
+      const summaryCard = `
+        <section class="rounded-2xl bg-white border border-slate-200/80 shadow-card p-4 space-y-3">
+          <div class="flex items-start justify-between gap-3">
+            <div class="space-y-0.5">
+              <p class="text-xs font-medium text-slate-500">${t('todayProgress')}</p>
+              <div class="flex items-baseline gap-2 flex-wrap">
+                <span class="text-2xl font-bold text-slate-900 tabular-nums">${doneCount} / ${totalPlanned}</span>
+                <span class="text-xs text-slate-500">${t('capHintPrefix')} ${state.dailyNewCap} ${t('capNew')} + ${state.dailyReviewCap} ${t('capRev')}</span>
+              </div>
+            </div>
+            <div class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold shrink-0">
+              <i data-lucide="flame" class="w-3.5 h-3.5"></i>${state.streakDays} ${t('days')}
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="h-2.5 w-full rounded-lg bg-slate-100 overflow-hidden">
+              <div class="h-full rounded-lg bg-indigo-600 transition-all duration-300" style="width:${pct}%"></div>
+            </div>
+            <div class="flex items-center justify-between text-xs text-slate-500">
+              <span>${t('validDuration')} <strong class="text-slate-800">${activeMins} ${t('mins')}</strong></span>
+              <span>${litToday ? t('litShort') : `${Math.max(1, 3 - activeMins)} ${t('needMinsShort')}`}</span>
+            </div>
+          </div>
+
+          ${!litToday ? `
+            <div class="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50/60 px-3 py-2 text-xs text-amber-800 leading-relaxed">
+              <i data-lucide="clock" class="w-4 h-4 shrink-0 mt-0.5"></i>
+              <span>${t('needMinsPrefix')} ${Math.max(1, 3 - activeMins)} ${t('needMinsSuffix')}</span>
+            </div>
+          ` : `
+            <div class="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-800">
+              <i data-lucide="sparkles" class="w-4 h-4 shrink-0"></i>
+              <span>${t('litToday')}</span>
+            </div>
+          `}
+
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-slate-500">${t('recent14')}</span>
+              <button id="btn-goto-records" type="button" class="text-indigo-600 font-medium hover:underline inline-flex items-center gap-0.5">
+                ${t('view100')}<i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <div class="grid grid-cols-[repeat(14,minmax(0,1fr))] gap-1">
+              ${last14.map(m => `<span class="h-3.5 rounded-[4px] ${heatmapColor(m)}" title="${m} ${t('mins')}"></span>`).join('')}
+            </div>
+          </div>
+
+          <button id="btn-start-next" type="button" class="w-full h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm transition">
+            <i data-lucide="${nextTask ? 'play' : 'plus-circle'}" class="w-4 h-4"></i>
+            ${nextTask ? t('startNext') : (state.emptyLibraryMode ? t('redeemBtn') : t('extraRound'))}
+          </button>
+        </section>
+      `;
+
+      // 紧凑 2 格单行快捷条（48–56px，纯图标 + 单行短标题，零副标题，零红点角标）
+      const shortcutBar = `
+        <section class="grid grid-cols-2 gap-2.5">
+          <button id="tool-code" type="button" class="h-[52px] rounded-2xl bg-white border border-slate-200/80 shadow-card px-3 flex items-center justify-center gap-2 hover:bg-slate-50 active:scale-[0.98] transition">
+            <i data-lucide="ticket" class="w-[18px] h-[18px] text-indigo-600 shrink-0"></i>
+            <span class="text-sm font-medium text-slate-800 whitespace-nowrap">${t('shortcutRedeem')}</span>
+          </button>
+          <button id="tool-miss" type="button" class="h-[52px] rounded-2xl bg-white border border-slate-200/80 shadow-card px-3 flex items-center justify-center gap-2 hover:bg-slate-50 active:scale-[0.98] transition">
+            <i data-lucide="rotate-ccw" class="w-[18px] h-[18px] text-rose-600 shrink-0"></i>
+            <span class="text-sm font-medium text-slate-800 whitespace-nowrap">${t('shortcutMistakes')}</span>
+          </button>
+        </section>
+      `;
+
+      let queueBody = '';
+      if (state.emptyLibraryMode || state.groups.length === 0) {
+        queueBody = `
+          <section class="rounded-2xl bg-white border border-slate-200/80 shadow-card p-5 text-center space-y-3">
+            <div class="mx-auto h-12 w-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+              <i data-lucide="package-open" class="w-6 h-6"></i>
+            </div>
+            <div class="space-y-1">
+              <h3 class="text-base font-semibold text-slate-900">${t('noSubTitle')}</h3>
+              <p class="text-xs text-slate-500 leading-relaxed">${t('noSubDesc')}</p>
+            </div>
+            <div class="flex flex-col gap-2 pt-1">
+              <button id="btn-add-starter" type="button" class="w-full h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">${t('starterPackBtn')}</button>
+              <button id="btn-empty-redeem" type="button" class="w-full h-10 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 text-sm font-medium transition">${t('redeemBtn')}</button>
+            </div>
+          </section>
+        `;
+      } else {
+        const filterPills = `
+          <div class="flex items-center gap-2 overflow-x-auto pb-0.5">
+            ${[
+              { key: 'all', label: `${t('filterAll')} (${remainingCount})` },
+              { key: 'review', label: `${t('filterReview')} (${q.reviews.length})` },
+              { key: 'new', label: `${t('filterNew')} (${q.news.length})` }
+            ].map(p => `
+              <button type="button" data-qfilter="${p.key}" class="h-8 px-3 rounded-full text-xs whitespace-nowrap transition ${state.queueFilter === p.key ? 'bg-slate-900 text-white font-semibold' : 'bg-slate-100 hover:bg-slate-200/80 text-slate-600 font-medium'}">${p.label}</button>
+            `).join('')}
+          </div>
+        `;
+
+        const allDone = remainingCount === 0;
+        const congratsCard = allDone ? `
+          <section class="rounded-2xl bg-white border border-emerald-200 shadow-card p-5 text-center space-y-3">
+            <div class="mx-auto h-12 w-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <i data-lucide="award" class="w-6 h-6"></i>
+            </div>
+            <div class="space-y-1">
+              <h3 class="text-base font-semibold text-slate-900">${t('congratsTitle')}</h3>
+              <p class="text-xs text-slate-500">${t('congratsDesc')}</p>
+            </div>
+            <button id="btn-extra-round" type="button" class="w-full h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">${t('extraRoundHint')}</button>
+          </section>
+        ` : '';
+
+        const reviewHtml = (state.queueFilter === 'all' || state.queueFilter === 'review') && q.reviews.length > 0 ? `
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-sm font-semibold text-slate-800">${t('sectionReview')} (${q.reviews.length})</h3>
+              <span class="text-[11px] text-slate-500">${t('reviewSortHint')}</span>
+            </div>
+            ${q.reviews.map(task => renderTaskCard(task, 'review')).join('')}
+            ${q.overflowReviews > 0 ? `
+              <div class="rounded-xl border border-amber-300 bg-amber-50/50 px-3.5 py-2.5 flex items-start gap-2 text-xs text-amber-800">
+                <i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                <span>${t('overflowMsg', q.overflowReviews)}</span>
+              </div>
+            ` : ''}
+          </div>
+        ` : '';
+
+        const newHtml = (state.queueFilter === 'all' || state.queueFilter === 'new') && q.news.length > 0 ? `
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-sm font-semibold text-slate-800">${t('sectionNew')} (${q.news.length})</h3>
+              <span class="text-[11px] text-slate-500">${t('newSortHint')}</span>
+            </div>
+            ${q.news.map(task => renderTaskCard(task, 'new')).join('')}
+          </div>
+        ` : '';
+
+        const doneHtml = state.queueFilter === 'all' && q.doneItems.length > 0 ? `
+          <div class="space-y-2.5 pt-1">
+            <h3 class="text-sm font-semibold text-slate-600">${t('sectionDone')} (${q.doneItems.length})</h3>
+            ${q.doneItems.map(task => renderTaskCard(task, 'done')).join('')}
+          </div>
+        ` : '';
+
+        queueBody = `${filterPills}${congratsCard}${reviewHtml}${newHtml}${doneHtml}`;
+      }
+
+      return `${summaryCard}${shortcutBar}${queueBody}`;
+    }
+
+    function renderLibrary() {
+      const subjects = ['all', 'cn', 'en'];
+      const filtered = state.emptyLibraryMode
+        ? []
+        : state.groups.filter(g => state.libSubject === 'all' || g.subjectKey === state.libSubject);
+
+      return `
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 overflow-x-auto">
+            ${subjects.map(s => `
+              <button type="button" data-lib-sub="${s}" class="h-8 px-3 rounded-full text-xs whitespace-nowrap transition ${state.libSubject === s ? 'bg-slate-900 text-white font-semibold' : 'bg-slate-100 hover:bg-slate-200/80 text-slate-600 font-medium'}">${subjectLabel(s)}</button>
+            `).join('')}
+          </div>
+          <button id="lib-redeem-btn" type="button" class="h-8 px-3 rounded-full border border-indigo-200 bg-indigo-50 text-indigo-700 text-xs font-semibold whitespace-nowrap">${t('addCodeBtn')}</button>
+        </div>
+
+        ${filtered.length === 0 ? `
+          <div class="rounded-2xl bg-white border border-slate-200/80 shadow-card p-6 text-center space-y-2">
+            <p class="text-sm font-semibold text-slate-800">${t('noSubTitle')}</p>
+            <p class="text-xs text-slate-500">${t('emptyLibSub')}</p>
+          </div>
+        ` : filtered.map(g => {
+          const gTasks = state.tasks.filter(item => item.groupId === g.id);
+          const mastered = gTasks.filter(item => item.status === 'MASTERED').length;
+          const pct = gTasks.length ? Math.round((mastered / gTasks.length) * 100) : 0;
+          return `
+            <div class="rounded-2xl bg-white border border-slate-200/80 shadow-card p-4 space-y-3">
+              <div class="flex items-start justify-between gap-2">
+                <div class="space-y-1 min-w-0">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    ${g.pinned ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-100 text-indigo-700"><i data-lucide="pin" class="w-3 h-3"></i>${t('pinned')}</span>` : ''}
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600">${subjectLabel(g.subjectKey)}</span>
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600">${g.category === 'once' ? t('oneTime') : t('multiReview')}</span>
+                  </div>
+                  <h3 class="text-base font-semibold text-slate-900">${g.title}</h3>
+                  <p class="text-xs text-slate-500">${t('groupMeta', gTasks.length, mastered, modeLabel(g.modeKey))}</p>
+                </div>
+                <button type="button" data-pin-group="${g.id}" class="h-8 px-2.5 rounded-lg text-xs font-medium border transition shrink-0 ${g.pinned ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'}">
+                  ${g.pinned ? t('unpinAction') : t('pinAction')}
+                </button>
+              </div>
+              <div class="space-y-1">
+                <div class="h-2 rounded-lg bg-slate-100 overflow-hidden">
+                  <div class="h-full rounded-lg bg-emerald-500" style="width:${pct}%"></div>
+                </div>
+                <div class="flex items-center justify-between text-xs text-slate-500">
+                  <span>${t('masteryPct', pct)}</span>
+                  <button type="button" data-open-group="${g.id}" class="text-indigo-600 font-semibold hover:underline">${t('enterFree')}</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      `;
+    }
+
+    function renderGroupDetail() {
+      const g = getGroup(state.selectedGroupId) || state.groups[0];
+      if (!g) return '';
+      const gTasks = state.tasks.filter(item => item.groupId === g.id).sort((a, b) => a.order - b.order);
+
+      return `
+        <div class="rounded-2xl bg-white border border-slate-200/80 shadow-card p-4 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700">${t('groupMinRev', g.category === 'once' ? t('oneTime') : t('multiReview'), g.minReviews)}</span>
+            <button type="button" data-pin-group="${g.id}" class="text-xs font-medium text-indigo-600 hover:underline">${g.pinned ? t('pinToggleOff') : t('pinToggleOn')}</button>
+          </div>
+          <p class="text-xs text-slate-500 leading-relaxed">${t('freeRuleBanner')}</p>
+        </div>
+        <div class="space-y-2.5">
+          ${gTasks.map(task => {
+            const isMastered = task.status === 'MASTERED';
+            const isNotDue = task.status === 'LEARNING' && task.nextDue && task.nextDue > TODAY;
+            const statusText = isMastered
+              ? t('statusMastered')
+              : task.status === 'UNSTARTED'
+                ? t('statusUnstarted')
+                : (isNotDue ? t('statusNotDueFmt', task.nextDue) : t('statusDueFmt', task.stage, g.minReviews));
+            const badgeCls = isMastered
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              : isNotDue
+                ? 'bg-sky-50 text-sky-700 border-sky-200'
+                : 'bg-slate-100 text-slate-600 border-slate-200';
+            return `
+              <div class="rounded-2xl bg-white border border-slate-200/80 shadow-card p-3.5 flex items-center justify-between gap-3">
+                <div class="min-w-0 space-y-1">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-medium border ${badgeCls}">${statusText}</span>
+                    <span class="text-[11px] text-slate-500">${modeLabel(task.modeKey)}</span>
+                  </div>
+                  <p class="text-sm font-semibold text-slate-900 truncate">${task.title}</p>
+                </div>
+                <button type="button" data-open-task="${task.id}" data-source="free" class="h-8 px-3 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold whitespace-nowrap shrink-0">
+                  ${t('freePractice')}
+                </button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderCreate() {
+      return `
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-semibold text-slate-800">${t('goCreateTitle')}</h2>
+          <button id="btn-create-new" type="button" class="h-9 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">${t('createNewBtn')}</button>
+        </div>
+        <section class="rounded-2xl bg-white border border-slate-200/80 shadow-card p-6 text-center space-y-3">
+          <div class="mx-auto h-12 w-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+            <i data-lucide="file-plus-2" class="w-6 h-6"></i>
+          </div>
+          <div class="space-y-1">
+            <h3 class="text-base font-semibold text-slate-900">${t('createEmptyTitle')}</h3>
+            <p class="text-xs text-slate-500 leading-relaxed">${t('createEmptyDesc')}</p>
+          </div>
+          <button id="btn-create-goto-lib" type="button" class="h-10 px-4 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold transition">${t('tabLibrary')}</button>
+        </section>
+      `;
+    }
+
+    function renderCurveStepper(task, group) {
+      if (group.category === 'once') {
+        return `
+          <div class="rounded-2xl bg-white border border-slate-200/80 shadow-card p-3.5 text-xs text-slate-600 flex items-center gap-2">
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+            <span>${t('curveOnce')}</span>
+          </div>
+        `;
+      }
+      const k = group.minReviews || 5;
+      const steps = [t('curveStepNew'), ...INTERVALS.slice(0, k).map(d => `${d}${t('days')}`)];
+      const currentIdx = task.status === 'MASTERED' ? steps.length : Math.min(task.stage, steps.length - 1);
+
+      return `
+        <section class="rounded-2xl bg-white border border-slate-200/80 shadow-card p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-xs font-semibold text-slate-700">${t('curveTitle')}</h3>
+            <span class="text-[11px] text-slate-500">K = ${k}</span>
+          </div>
+          <div class="grid grid-cols-6 gap-1">
+            ${steps.map((lbl, idx) => {
+              const done = idx < currentIdx || task.status === 'MASTERED';
+              const active = idx === currentIdx && task.status !== 'MASTERED';
+              const cls = done
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                : active
+                  ? 'bg-indigo-600 border-indigo-600 text-white font-semibold'
+                  : 'bg-slate-50 border-slate-200 text-slate-500';
+              return `<div class="h-8 rounded-lg border text-[11px] flex items-center justify-center ${cls}">${lbl}</div>`;
+            }).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderStudy() {
+      const task = getTask(state.activeTaskId) || state.tasks[0];
+      const group = getGroup(task?.groupId);
+      if (!task || !group) return '';
+      state.activeTaskId = task.id;
+      const draft = state.drafts[task.id];
+      const isVoice = task.modeKey === 'voice';
+      const isLongCycle = task.status === 'LEARNING' && task.stage >= 2;
+      const isNotDueFree = state.studySource === 'free' && task.status === 'LEARNING' && task.nextDue && task.nextDue > TODAY;
+
+      return `
+        ${draft ? `
+          <div class="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 space-y-2.5">
+            <div class="flex items-start gap-2">
+              <i data-lucide="cloud-off" class="w-[18px] h-[18px] text-amber-700 shrink-0 mt-0.5"></i>
+              <div class="text-xs text-amber-900 space-y-0.5">
+                <p class="font-semibold">${t('resumeTitle')}（${draft.savedAt}）</p>
+                <p>${draft.type === 'audio' ? t('resumeAudioFmt', draft.durationSec) : t('resumePhoto')} · ${t('resumeKeep')}</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btn-resume-draft" type="button" class="h-8 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold">${t('resumeBtn')}</button>
+              <button id="btn-discard-draft" type="button" class="h-8 px-3 rounded-lg bg-white border border-amber-300 text-amber-800 hover:bg-amber-100 text-xs font-medium">${t('discardBtn')}</button>
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- 有效学习计时状态条 -->
+        <div class="rounded-2xl bg-white border border-slate-200/80 shadow-card px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="h-2.5 w-2.5 rounded-full shrink-0 ${state.studyTimer.running ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
+            <span class="text-slate-600 truncate">${state.studyTimer.running ? t('timerRunning') : (state.studyTimer.pausedReason === 'idle' ? t('timerIdle') : t('timerBg'))}</span>
+            <strong id="study-elapsed-label" class="font-mono text-slate-900 shrink-0">${formatSec(state.studyTimer.elapsedSec)}</strong>
+          </div>
+          <button id="btn-toggle-idle" type="button" class="text-indigo-600 font-medium hover:underline whitespace-nowrap shrink-0">
+            ${state.studyTimer.running ? t('simIdlePause') : t('resumeTimer')}
+          </button>
+        </div>
+
+        ${renderCurveStepper(task, group)}
+
+        <!-- 任务内容卡 -->
+        <section class="rounded-2xl bg-white border border-slate-200/80 shadow-card p-4 space-y-3">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700">${state.studySource === 'free' ? t('sourceFree') : t('sourceQueue')}</span>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600">${modeLabel(task.modeKey)}</span>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600">${group.category === 'once' ? t('oneTime') : t('roundFmt', task.stage, group.minReviews)}</span>
+            ${isNotDueFree ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-sky-50 text-sky-700">${t('notDueBadge')}</span>` : ''}
+          </div>
+          <h2 class="text-lg font-bold text-slate-900">${task.title}</h2>
+          <p class="text-xs text-slate-500">${group.title}</p>
+
+          <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 text-[15px] leading-[1.8] text-slate-800">
+            ${task.content}
+          </div>
+
+          ${isVoice ? `
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <button id="btn-play-demo" type="button" class="h-10 px-3.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold inline-flex items-center gap-1.5 transition">
+                <i data-lucide="${state.audioPlaying ? 'pause' : 'volume-2'}" class="w-4 h-4"></i>
+                ${state.audioPlaying ? t('pauseDemo') : t('playDemo')}
+              </button>
+              <button id="btn-record-toggle" type="button" class="h-10 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition ${state.isRecording ? 'bg-rose-600 hover:bg-rose-700 text-white' : 'bg-indigo-600 hover:bg-indigo-700 text-white'}">
+                <i data-lucide="${state.isRecording ? 'square' : 'mic'}" class="w-4 h-4"></i>
+                ${state.isRecording ? t('stopRecordFmt', state.recSeconds) : t('startRecord')}
+              </button>
+            </div>
+            <button id="btn-sim-bg" type="button" class="w-full h-9 rounded-xl border border-amber-300 bg-amber-50/70 text-amber-800 hover:bg-amber-100 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition">
+              <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>${t('simBgVoice')}
+            </button>
+          ` : `
+            <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50/80 p-4 text-center space-y-2">
+              <i data-lucide="camera" class="w-6 h-6 text-slate-500 mx-auto"></i>
+              <p class="text-xs text-slate-600">${t('photoHint')}</p>
+              <button id="btn-sim-bg" type="button" class="h-8 px-3 rounded-lg border border-amber-300 bg-white text-amber-800 text-xs font-medium">${t('simBgPhoto')}</button>
+            </div>
+          `}
+
+          ${state.studySource === 'queue' && !task.doneToday ? `
+            <button id="btn-study-move-tail" type="button" class="w-full h-9 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition">
+              <i data-lucide="arrow-down-to-line" class="w-3.5 h-3.5"></i>${t('moveToTailLong')}
+            </button>
+          ` : ''}
+        </section>
+
+        <!-- 复习曲线状态机演示按钮 -->
+        <section class="rounded-2xl bg-white border border-slate-200/80 shadow-card p-4 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-xs font-semibold text-slate-700">${t('simResultTitle')}</h3>
+            ${isLongCycle ? `<span class="text-[11px] font-medium text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full">${t('longCycleTag', task.stage)}</span>` : ''}
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btn-sim-pass" type="button" class="h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">${t('simPass')}</button>
+            <button id="btn-sim-fail" type="button" class="h-10 rounded-xl bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-semibold transition">${t('simFail')}</button>
+            <button id="btn-sim-override" type="button" class="h-9 rounded-xl bg-sky-50 border border-sky-200 text-sky-700 hover:bg-sky-100 text-xs font-medium transition">${t('simOverride')}</button>
+            <button id="btn-sim-selfcheck" type="button" class="h-9 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 hover:bg-slate-200 text-xs font-medium transition">${t('simSelfCheck')}</button>
+          </div>
+        </section>
+
+        ${state.studyResult ? `
+          <section class="rounded-2xl border p-4 space-y-2.5 ${state.studyResult.passed ? 'bg-emerald-50/80 border-emerald-200' : 'bg-rose-50/80 border-rose-200'}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm font-bold ${state.studyResult.passed ? 'text-emerald-800' : 'text-rose-800'}">${state.studyResult.badge}</span>
+              <span class="text-xs font-mono font-semibold text-slate-700">${state.studyResult.score}%</span>
+            </div>
+            <p class="text-xs text-slate-700 leading-relaxed">${state.studyResult.message}</p>
+            ${state.studyResult.showRejoin ? `
+              <button id="btn-rejoin-review" type="button" class="h-9 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">${t('rejoinReview')}${t('rejoinHint')}</button>
+            ` : ''}
+          </section>
+        ` : ''}
+      `;
+    }
+
+    function renderRecords() {
+      const selMins = HEATMAP_100[state.selectedHeatmapIdx] ?? 0;
+      const offsetDays = 99 - state.selectedHeatmapIdx;
+      const selDate = addDays(TODAY, -offsetDays);
+
+      return `
+        <section class="rounded-2xl bg-white border border-slate-200/80 shadow-card p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-slate-900">${t('heatmapTitle')}</h2>
+            <span class="text-xs text-slate-500">${t('heatmapHint')}</span>
+          </div>
+          <div class="grid grid-cols-10 gap-1.5">
+            ${HEATMAP_100.map((m, idx) => `
+              <button type="button" data-hm="${idx}" aria-label="${addDays(TODAY, -(99 - idx))} ${m} ${t('mins')}" class="h-5 rounded-[4px] ${heatmapColor(m)} ${state.selectedHeatmapIdx === idx ? 'ring-2 ring-indigo-600 ring-offset-1' : ''} transition"></button>
+            `).join('')}
+          </div>
+          <div class="flex items-center justify-between text-[11px] text-slate-500 pt-1">
+            <span>${t('heatmapSelected', selDate, selMins)}</span>
+            <div class="flex items-center gap-1">
+              <span>${t('less')}</span>
+              <span class="h-2.5 w-2.5 rounded-[2px] bg-slate-200"></span>
+              <span class="h-2.5 w-2.5 rounded-[2px] bg-emerald-200"></span>
+              <span class="h-2.5 w-2.5 rounded-[2px] bg-emerald-400"></span>
+              <span class="h-2.5 w-2.5 rounded-[2px] bg-emerald-600"></span>
+              <span>${t('more')}</span>
+            </div>
+          </div>
+        </section>
+
+        ${state.recordsMistakeOnly ? `
+          <section class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-semibold text-slate-800">${t('mistakesTitle')}</h3>
+              <button id="btn-clear-mistake-filter" type="button" class="text-xs font-medium text-indigo-600 hover:underline">${t('filterAll')}</button>
+            </div>
+            ${state.recentMisses.map(m => `
+              <div class="rounded-2xl border border-rose-200 border-l-4 border-l-rose-600 bg-rose-50/70 p-3.5 space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <p class="text-sm font-semibold text-slate-900">${m.title}</p>
+                  <span class="text-xs font-mono font-semibold text-rose-700">${m.score}%</span>
+                </div>
+                <p class="text-xs text-slate-600">${m.group} · ${m.note} · ${m.date}</p>
+                <div class="pt-1 flex justify-end">
+                  <button type="button" data-open-task="${m.taskId}" data-source="free" class="h-7 px-3 rounded-lg border border-rose-300 bg-white text-rose-700 text-xs font-semibold">${t('retryNow')}</button>
+                </div>
+              </div>
+            `).join('')}
+          </section>
+        ` : `
+          <section class="space-y-2.5">
+            <h3 class="text-sm font-semibold text-slate-800">${t('recentLogs')}</h3>
+            ${state.logs.map(item => `
+              <div class="rounded-2xl bg-white border border-slate-200/80 shadow-card p-3.5 flex items-center justify-between gap-2">
+                <div class="space-y-0.5 min-w-0">
+                  <p class="text-sm font-semibold text-slate-900 truncate">${item.title}</p>
+                  <p class="text-xs text-slate-500">${item.date} · ${modeLabel(item.modeKey)} · ${item.mins} ${t('mins')}</p>
+                </div>
+                <div class="text-right shrink-0">
+                  <p class="text-xs font-semibold text-emerald-700">${state.lang === 'zh' ? item.resultZh : item.resultEn}</p>
+                  <p class="text-[11px] font-mono text-slate-500">${item.score}%</p>
+                </div>
+              </div>
+            `).join('')}
+          </section>
+        `}
+      `;
+    }
+
+    function renderMe() {
+      return `
+        <section class="rounded-2xl bg-white border border-slate-200/80 shadow-card p-4 flex items-center gap-3.5">
+          <div class="h-12 w-12 rounded-2xl bg-indigo-100 text-indigo-700 font-bold text-lg flex items-center justify-center shrink-0">宇</div>
+          <div class="min-w-0">
+            <h2 class="text-base font-semibold text-slate-900">林小宇</h2>
+            <p class="text-xs text-slate-500">xiaoyu@example.com · ${t('meRole')}</p>
+          </div>
+        </section>
+
+        <section class="rounded-2xl bg-white border border-slate-200/80 shadow-card overflow-hidden divide-y divide-slate-100">
+          <button id="btn-open-records" type="button" class="w-full min-h-[52px] px-4 py-3 flex items-center justify-between hover:bg-slate-50 transition">
+            <div class="flex items-center gap-3">
+              <i data-lucide="bar-chart-3" class="w-5 h-5 text-emerald-600"></i>
+              <div class="text-left">
+                <p class="text-sm font-medium text-slate-900">${t('titleRecords')}</p>
+                <p class="text-xs text-slate-500">${t('meRecordsDesc')}</p>
+              </div>
+            </div>
+            <i data-lucide="chevron-right" class="w-4 h-4 text-slate-500"></i>
+          </button>
+          <button id="btn-open-settings" type="button" class="w-full min-h-[52px] px-4 py-3 flex items-center justify-between hover:bg-slate-50 transition">
+            <div class="flex items-center gap-3">
+              <i data-lucide="sliders-horizontal" class="w-5 h-5 text-indigo-600"></i>
+              <div class="text-left">
+                <p class="text-sm font-medium text-slate-900">${t('titleSettings')}</p>
+                <p class="text-xs text-slate-500">${t('meSettingsDesc', state.dailyNewCap, state.dailyReviewCap)}</p>
+              </div>
+            </div>
+            <i data-lucide="chevron-right" class="w-4 h-4 text-slate-500"></i>
+          </button>
+          <div class="min-h-[52px] px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <i data-lucide="globe" class="w-5 h-5 text-slate-600"></i>
+              <span class="text-sm font-medium text-slate-900">${t('meLang')}</span>
+            </div>
+            <button id="me-toggle-lang" type="button" class="h-8 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition">${state.lang === 'zh' ? '简体中文' : 'English'}</button>
+          </div>
+        </section>
+      `;
+    }
+
+    function renderSettings() {
+      const q = buildTodayQueue();
+      const doneCount = q.doneItems.length;
+      const remainingCount = q.reviews.length + q.news.length;
+      const totalPlanned = doneCount + remainingCount;
+
+      return `
+        <section class="rounded-2xl bg-white border border-slate-200/80 shadow-card p-4 space-y-4">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <p class="text-sm font-semibold text-slate-900">${t('newCap')}</p>
+              <p class="text-xs text-slate-500">${t('newCapHint')}</p>
+            </div>
+            <div class="inline-flex items-center gap-2">
+              <button type="button" data-step="new-dec" aria-label="decrease new limit" class="h-9 w-9 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 font-semibold transition">−</button>
+              <span id="val-new-cap" class="w-8 text-center text-base font-bold tabular-nums">${state.dailyNewCap}</span>
+              <button type="button" data-step="new-inc" aria-label="increase new limit" class="h-9 w-9 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 font-semibold transition">+</button>
+            </div>
+          </div>
+
+          <div class="border-t border-slate-100 pt-4 flex items-center justify-between gap-3">
+            <div>
+              <p class="text-sm font-semibold text-slate-900">${t('reviewCap')}</p>
+              <p class="text-xs text-slate-500">${t('reviewCapHint')}</p>
+            </div>
+            <div class="inline-flex items-center gap-2">
+              <button type="button" data-step="rev-dec" aria-label="decrease review limit" class="h-9 w-9 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 font-semibold transition">−</button>
+              <span id="val-rev-cap" class="w-8 text-center text-base font-bold tabular-nums">${state.dailyReviewCap}</span>
+              <button type="button" data-step="rev-inc" aria-label="increase review limit" class="h-9 w-9 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 font-semibold transition">+</button>
+            </div>
+          </div>
+
+          <div class="rounded-xl bg-indigo-50/60 border border-indigo-200 px-3 py-2 text-[11px] text-indigo-800 leading-relaxed">
+            ${t('antiInvNote', doneCount, remainingCount, totalPlanned)}
+          </div>
+
+          <!-- 古诗文模糊音容错开关（默认关闭） -->
+          <div class="border-t border-slate-100 pt-4 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-slate-900">${t('fuzzyTitle')}</p>
+              <p class="text-xs text-slate-500">${t('fuzzyDesc')}</p>
+            </div>
+            <button id="btn-toggle-fuzzy" type="button" role="switch" aria-checked="${state.fuzzyTone}" class="relative inline-flex h-7 w-12 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ${state.fuzzyTone ? 'bg-indigo-600' : 'bg-slate-300'}">
+              <span class="sr-only">${state.fuzzyTone ? t('fuzzyOn') : t('fuzzyOff')}</span>
+              <span class="pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow transition duration-200 ${state.fuzzyTone ? 'translate-x-5' : 'translate-x-0'}"></span>
+            </button>
+          </div>
+
+          <!-- 固定北京时间（UTC+8），只读不可修改 -->
+          <div class="border-t border-slate-100 pt-4 space-y-1.5">
+            <label class="text-sm font-semibold text-slate-900 block">${t('timezone')}</label>
+            <div class="w-full h-10 px-3.5 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-700 flex items-center justify-between gap-2">
+              <span class="truncate font-medium">${t('timezoneVal')}</span>
+              <span class="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 shrink-0"><i data-lucide="lock" class="w-3.5 h-3.5"></i>${t('locked')}</span>
+            </div>
+            <p class="text-[11px] text-slate-500 leading-relaxed">${t('timezoneDesc')}</p>
+          </div>
+
+          <button id="btn-save-settings" type="button" class="w-full h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-sm font-semibold transition">
+            ${t('saveSettings')}
+          </button>
+        </section>
+
+        <!-- 二期功能预览：虚线未开放卡 -->
+        <section class="rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-4 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-semibold text-slate-700">${t('freezeTitle')}</h3>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-200 text-slate-600">${t('phase2Badge')}</span>
+          </div>
+          <p class="text-xs text-slate-500 leading-relaxed">${t('freezeDesc')}</p>
+        </section>
+      `;
+    }
+
+    function openRedeemDrawer() {
+      openDrawer(t('redeemBtn'), `
+        <p class="text-xs text-slate-500">${t('redeemDesc')}</p>
+        <input id="redeem-input" type="text" maxlength="8" placeholder="VIP8K4M2" class="w-full h-10 px-3.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono uppercase text-sm tracking-wider" />
+        <p id="redeem-error" class="hidden text-xs text-rose-600 font-medium"></p>
+        <p class="text-[11px] text-slate-500">${t('redeemHint')}</p>
+        <button id="redeem-submit" type="button" class="w-full h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">${t('redeemConfirm')}</button>
+      `);
+      document.getElementById('redeem-submit').addEventListener('click', () => {
+        const input = document.getElementById('redeem-input');
+        const err = document.getElementById('redeem-error');
+        const val = input.value.trim().toUpperCase();
+        if (val.length !== 8) {
+          err.textContent = t('redeemError');
+          err.classList.remove('hidden');
+          input.focus();
+          return;
+        }
+        state.emptyLibraryMode = false;
+        closeDrawer();
+        showToast(t('redeemSuccess', val), 'emerald');
+        render();
+      });
+    }
+
+    function enterStudy(taskId, source) {
+      state.activeTaskId = taskId;
+      state.studySource = source;
+      state.subPage = 'study';
+      state.studyResult = null;
+      state.studyTimer.elapsedSec = 0;
+      startStudyTimer();
+      render();
+    }
+
+    function applyStudyOutcome(kind) {
+      const task = getTask(state.activeTaskId);
+      const group = getGroup(task?.groupId);
+      if (!task || !group) return;
+
+      const isMastered = task.status === 'MASTERED';
+      const isNotDueFree = state.studySource === 'free' && task.status === 'LEARNING' && task.nextDue && task.nextDue > TODAY;
+
+      if (kind === 'fail') {
+        task.failedToday = true;
+        if (isMastered) {
+          state.studyResult = {
+            passed: false,
+            score: 68,
+            badge: state.lang === 'zh' ? '未达标 · 保持已掌握' : 'Not passed · Kept Mastered',
+            message: state.lang === 'zh'
+              ? '自由练习未达标不会自动降级。如需重新巩固，可点击下方按钮主动加入复习队列。'
+              : 'Free practice never downgrades Mastered items. Tap below only if you want to rejoin review.',
+            showRejoin: true
+          };
+        } else {
+          state.studyResult = {
+            passed: false,
+            score: 68,
+            badge: state.lang === 'zh' ? '未达标 · 保留在今日待办' : 'Not passed · Stays in queue',
+            message: task.stage >= 2
+              ? (state.lang === 'zh'
+                ? `当前为第 ${task.stage} 轮。若今日重练达标，将触发防假掌握回退 1 级。`
+                : `Round ${task.stage} item. Passing later today will step back 1 level to reinforce memory.`)
+              : (state.lang === 'zh'
+                ? '本次不推进复习阶段，可重练达标后再完成。'
+                : 'Stage unchanged. Retry until you pass today.'),
+            showRejoin: false
+          };
+        }
+        state.logs.unshift({
+          date: TODAY,
+          title: task.title,
+          modeKey: task.modeKey,
+          resultZh: '未达标待重练',
+          resultEn: 'Retry needed',
+          score: 68,
+          mins: 1
+        });
+        render();
+        return;
+      }
+
+      const score = kind === 'pass' ? 92 : (kind === 'override' ? 79 : 100);
+      const tagZh = kind === 'override' ? '人工通过' : (kind === 'selfcheck' ? '自查打卡' : '达标通过');
+      const tagEn = kind === 'override' ? 'Manual Pass' : (kind === 'selfcheck' ? 'Self-check' : 'Passed');
+      const tag = state.lang === 'zh' ? tagZh : tagEn;
+
+      if (isMastered) {
+        state.studyResult = {
+          passed: true,
+          score,
+          badge: `${tag} · ${state.lang === 'zh' ? '已记录加练' : 'Logged'}`,
+          message: state.lang === 'zh' ? '任务保持已掌握状态不变。' : 'Mastered status remains unchanged.',
+          showRejoin: false
+        };
+      } else if (isNotDueFree) {
+        state.studyResult = {
+          passed: true,
+          score,
+          badge: `${tag} · ${state.lang === 'zh' ? '不改排期' : 'Schedule kept'}`,
+          message: state.lang === 'zh'
+            ? `任务尚未到期，原下次复习日保持为 ${task.nextDue}。`
+            : `Item is not due yet. Next review remains ${task.nextDue}.`,
+          showRejoin: false
+        };
+      } else if (group.category === 'once') {
+        task.status = 'MASTERED';
+        task.doneToday = true;
+        task.nextDue = null;
+        state.studyResult = {
+          passed: true,
+          score,
+          badge: `${tag} · ${t('doneMastered')}`,
+          message: state.lang === 'zh' ? '一次性任务首次达标即标记为已掌握！' : 'One-time item mastered on first pass!',
+          showRejoin: false
+        };
+      } else if (task.status === 'UNSTARTED') {
+        task.status = 'LEARNING';
+        task.stage = 1;
+        task.doneToday = true;
+        task.failedToday = false;
+        task.nextDue = addDays(TODAY, 1);
+        state.studyResult = {
+          passed: true,
+          score,
+          badge: `${tag} · ${state.lang === 'zh' ? '开启复习' : 'Review started'}`,
+          message: state.lang === 'zh'
+            ? `下次复习已安排在明天（${task.nextDue}）。`
+            : `Next review scheduled for tomorrow (${task.nextDue}).`,
+          showRejoin: false
+        };
+      } else if (task.failedToday && task.stage >= 2) {
+        // 防假掌握：i_new = max(1, i - 1)
+        const prevStage = task.stage;
+        const newStage = Math.max(1, task.stage - 1);
+        const days = INTERVALS[newStage - 1];
+        task.stage = newStage;
+        task.nextDue = addDays(TODAY, days);
+        task.doneToday = true;
+        task.failedToday = false;
+        task.rolledBack = true;
+        state.studyResult = {
+          passed: true,
+          score,
+          badge: state.lang === 'zh' ? `${tag} · 回退至第 ${newStage} 轮` : `${tag} · Back to Round ${newStage}`,
+          message: state.lang === 'zh'
+            ? `本轮首次有遗忘，已为您巩固安排 ${days} 天后再复习（由第 ${prevStage} 轮回退至第 ${newStage} 轮，下次 ${task.nextDue}）。`
+            : `Since the first try today had gaps, we scheduled a reinforcement review in ${days} day(s) (Round ${prevStage} → ${newStage}, next ${task.nextDue}).`,
+          showRejoin: false
+        };
+      } else if (task.stage >= group.minReviews) {
+        task.status = 'MASTERED';
+        task.doneToday = true;
+        task.failedToday = false;
+        task.nextDue = null;
+        state.studyResult = {
+          passed: true,
+          score,
+          badge: `${tag} · ${t('doneMastered')}`,
+          message: state.lang === 'zh'
+            ? `已完成全部 ${group.minReviews} 轮复习，移出每日队列！`
+            : `Completed all ${group.minReviews} review rounds and mastered!`,
+          showRejoin: false
+        };
+      } else {
+        task.stage += 1;
+        const interval = INTERVALS[Math.min(task.stage - 1, INTERVALS.length - 1)];
+        task.nextDue = addDays(TODAY, interval);
+        task.doneToday = true;
+        task.failedToday = false;
+        state.studyResult = {
+          passed: true,
+          score,
+          badge: `${tag} · ${t('roundFmt', task.stage, group.minReviews)}`,
+          message: state.lang === 'zh'
+            ? `下次复习日设为 ${task.nextDue}（+${interval} 天）。`
+            : `Next review scheduled for ${task.nextDue} (+${interval}d).`,
+          showRejoin: false
+        };
+      }
+
+      delete state.drafts[task.id];
+      state.logs.unshift({
+        date: TODAY,
+        title: task.title,
+        modeKey: task.modeKey,
+        resultZh: tagZh,
+        resultEn: tagEn,
+        score,
+        mins: Math.max(1, Math.round(state.studyTimer.elapsedSec / 60) || 1)
+      });
+      showToast(state.studyResult.badge, 'emerald');
+      render();
+    }
+
+    function bindPageEvents() {
+      // Home
+      const startNext = document.getElementById('btn-start-next');
+      if (startNext) {
+        startNext.addEventListener('click', () => {
+          if (state.emptyLibraryMode) return openRedeemDrawer();
+          const q = buildTodayQueue();
+          const next = q.reviews[0] || q.news[0];
+          if (next) enterStudy(next.id, 'queue');
+          else {
+            state.extraQuota += 5;
+            showToast(t('extraRoundHint'), 'emerald');
+            render();
+          }
+        });
+      }
+
+      const extraBtn = document.getElementById('btn-extra-round');
+      if (extraBtn) {
+        extraBtn.addEventListener('click', () => {
+          const qBefore = buildTodayQueue();
+          state.extraQuota += 5;
+          const qAfter = buildTodayQueue();
+          if (qAfter.reviews.length + qAfter.news.length === qBefore.reviews.length + qBefore.news.length) {
+            showToast(t('noMoreTasks'), 'amber');
+          } else {
+            showToast(t('extraRoundHint'), 'emerald');
+          }
+          render();
+        });
+      }
+
+      const gotoRec = document.getElementById('btn-goto-records');
+      if (gotoRec) gotoRec.addEventListener('click', () => {
+        state.recordsMistakeOnly = false;
+        state.subPage = 'records';
+        render();
+      });
+
+      const toolCode = document.getElementById('tool-code');
+      if (toolCode) toolCode.addEventListener('click', openRedeemDrawer);
+      const toolMiss = document.getElementById('tool-miss');
+      if (toolMiss) toolMiss.addEventListener('click', () => {
+        state.recordsMistakeOnly = true;
+        state.subPage = 'records';
+        render();
+      });
+
+      const addStarter = document.getElementById('btn-add-starter');
+      if (addStarter) addStarter.addEventListener('click', () => {
+        state.emptyLibraryMode = false;
+        const first = buildTodayQueue().reviews[0] || buildTodayQueue().news[0];
+        if (first) enterStudy(first.id, 'queue');
+        else render();
+      });
+      const emptyRedeem = document.getElementById('btn-empty-redeem');
+      if (emptyRedeem) emptyRedeem.addEventListener('click', openRedeemDrawer);
+
+      document.querySelectorAll('[data-qfilter]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.queueFilter = btn.dataset.qfilter;
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-open-task]').forEach(btn => {
+        btn.addEventListener('click', () => enterStudy(btn.dataset.openTask, btn.dataset.source || 'queue'));
+      });
+
+      document.querySelectorAll('[data-move-tail]').forEach(btn => {
+        btn.addEventListener('click', () => moveTaskToTail(btn.dataset.moveTail, false));
+      });
+
+      // Library
+      document.querySelectorAll('[data-lib-sub]').forEach(btn => {
+        btn.addEventListener('click', () => { state.libSubject = btn.dataset.libSub; render(); });
+      });
+      const libRedeem = document.getElementById('lib-redeem-btn');
+      if (libRedeem) libRedeem.addEventListener('click', openRedeemDrawer);
+
+      document.querySelectorAll('[data-pin-group]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const g = getGroup(btn.dataset.pinGroup);
+          if (!g) return;
+          if (!g.pinned) {
+            const pinnedCount = state.groups.filter(x => x.pinned).length;
+            if (pinnedCount >= MAX_PINNED_GROUPS) {
+              showToast(t('pinMaxReached'), 'amber');
+              return;
+            }
+          }
+          g.pinned = !g.pinned;
+          showToast(g.pinned ? t('pinnedToast', g.title) : t('unpinnedToast'), 'emerald');
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-open-group]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedGroupId = btn.dataset.openGroup;
+          state.subPage = 'groupDetail';
+          render();
+        });
+      });
+
+      // Create
+      const btnCreateNew = document.getElementById('btn-create-new');
+      if (btnCreateNew) btnCreateNew.addEventListener('click', () => showToast(t('createEmptyDesc')));
+      const btnCreateLib = document.getElementById('btn-create-goto-lib');
+      if (btnCreateLib) btnCreateLib.addEventListener('click', () => { state.tab = 'library'; render(); });
+
+      // Study
+      const idleBtn = document.getElementById('btn-toggle-idle');
+      if (idleBtn) idleBtn.addEventListener('click', () => {
+        if (state.studyTimer.running) {
+          stopStudyTimers();
+          state.studyTimer.pausedReason = 'idle';
+          showToast(t('timerIdle'), 'amber');
+        } else {
+          startStudyTimer();
+          showToast(t('timerRunning'), 'emerald');
+        }
+        render();
+      });
+
+      const playBtn = document.getElementById('btn-play-demo');
+      if (playBtn) playBtn.addEventListener('click', () => {
+        state.audioPlaying = !state.audioPlaying;
+        render();
+      });
+
+      const recBtn = document.getElementById('btn-record-toggle');
+      if (recBtn) recBtn.addEventListener('click', () => {
+        if (state.isRecording) {
+          state.isRecording = false;
+          if (state.recIntervalId) clearInterval(state.recIntervalId);
+          state.drafts[state.activeTaskId] = { savedAt: state.lang === 'zh' ? '刚刚' : 'just now', type: 'audio', durationSec: Math.max(1, state.recSeconds) };
+          showToast(t('resumeTitle'), 'emerald');
+        } else {
+          state.isRecording = true;
+          state.recSeconds = 0;
+          state.recIntervalId = setInterval(() => {
+            state.recSeconds += 1;
+            const b = document.getElementById('btn-record-toggle');
+            if (b) b.innerHTML = `<i data-lucide="square" class="w-4 h-4"></i>${t('stopRecordFmt', state.recSeconds)}`;
+            if (window.lucide) lucide.createIcons();
+          }, 1000);
+        }
+        render();
+      });
+
+      const bgBtn = document.getElementById('btn-sim-bg');
+      if (bgBtn) bgBtn.addEventListener('click', () => {
+        const task = getTask(state.activeTaskId);
+        const dur = state.isRecording ? Math.max(5, state.recSeconds) : 38;
+        stopStudyTimers();
+        state.studyTimer.pausedReason = 'background';
+        state.drafts[state.activeTaskId] = {
+          savedAt: state.lang === 'zh' ? '刚刚' : 'just now',
+          type: task?.modeKey === 'voice' ? 'audio' : 'photo',
+          durationSec: dur
+        };
+        showToast(t('helpDraftTitle'), 'amber');
+        render();
+      });
+
+      const studyTail = document.getElementById('btn-study-move-tail');
+      if (studyTail) studyTail.addEventListener('click', () => moveTaskToTail(state.activeTaskId, true));
+
+      const resumeBtn = document.getElementById('btn-resume-draft');
+      if (resumeBtn) resumeBtn.addEventListener('click', () => applyStudyOutcome('pass'));
+
+      const discardBtn = document.getElementById('btn-discard-draft');
+      if (discardBtn) discardBtn.addEventListener('click', () => {
+        openModal(t('discardTitle'), t('discardMsg'), t('discardConfirm'), () => {
+          delete state.drafts[state.activeTaskId];
+          showToast(t('discardDone'));
+          render();
+        }, true);
+      });
+
+      const simPass = document.getElementById('btn-sim-pass');
+      if (simPass) simPass.addEventListener('click', () => applyStudyOutcome('pass'));
+      const simFail = document.getElementById('btn-sim-fail');
+      if (simFail) simFail.addEventListener('click', () => applyStudyOutcome('fail'));
+      const simOverride = document.getElementById('btn-sim-override');
+      if (simOverride) simOverride.addEventListener('click', () => applyStudyOutcome('override'));
+      const simSelf = document.getElementById('btn-sim-selfcheck');
+      if (simSelf) simSelf.addEventListener('click', () => applyStudyOutcome('selfcheck'));
+
+      const rejoinBtn = document.getElementById('btn-rejoin-review');
+      if (rejoinBtn) rejoinBtn.addEventListener('click', () => {
+        const task = getTask(state.activeTaskId);
+        if (!task) return;
+        task.status = 'LEARNING';
+        task.stage = 1;
+        task.nextDue = addDays(TODAY, 1);
+        state.studyResult.showRejoin = false;
+        showToast(t('rejoinDone', task.nextDue), 'emerald');
+        render();
+      });
+
+      // Records
+      document.querySelectorAll('[data-hm]').forEach(btn => {
+        btn.addEventListener('click', () => { state.selectedHeatmapIdx = Number(btn.dataset.hm); render(); });
+      });
+      const clearMiss = document.getElementById('btn-clear-mistake-filter');
+      if (clearMiss) clearMiss.addEventListener('click', () => { state.recordsMistakeOnly = false; render(); });
+
+      // Me
+      const openRec = document.getElementById('btn-open-records');
+      if (openRec) openRec.addEventListener('click', () => { state.recordsMistakeOnly = false; state.subPage = 'records'; render(); });
+      const openSet = document.getElementById('btn-open-settings');
+      if (openSet) openSet.addEventListener('click', () => { state.subPage = 'settings'; render(); });
+      const meLang = document.getElementById('me-toggle-lang');
+      if (meLang) meLang.addEventListener('click', () => { state.lang = state.lang === 'zh' ? 'en' : 'zh'; render(); });
+
+      // Settings
+      document.querySelectorAll('[data-step]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const act = btn.dataset.step;
+          if (act === 'new-dec') state.dailyNewCap = Math.max(1, state.dailyNewCap - 1);
+          if (act === 'new-inc') state.dailyNewCap = Math.min(30, state.dailyNewCap + 1);
+          if (act === 'rev-dec') state.dailyReviewCap = Math.max(5, state.dailyReviewCap - 1);
+          if (act === 'rev-inc') state.dailyReviewCap = Math.min(100, state.dailyReviewCap + 1);
+          render();
+        });
+      });
+
+      const fuzzyBtn = document.getElementById('btn-toggle-fuzzy');
+      if (fuzzyBtn) fuzzyBtn.addEventListener('click', () => {
+        state.fuzzyTone = !state.fuzzyTone;
+        render();
+      });
+
+      const saveSet = document.getElementById('btn-save-settings');
+      if (saveSet) saveSet.addEventListener('click', () => {
+        showToast(t('settingsSaved', state.dailyNewCap, state.dailyReviewCap), 'emerald');
+        if (!state.isEmbed) {
+          state.subPage = null;
+          state.tab = 'home';
+        }
+        render();
+      });
+    }
+
+    function applyEmbedLayout() {
+      if (!state.isEmbed) return;
+      const consoleHeader = document.getElementById('proto-console');
+      if (consoleHeader) consoleHeader.classList.add('hidden');
+      const shellWrap = document.getElementById('shell-wrap');
+      if (shellWrap) shellWrap.className = 'flex-1 flex flex-col w-full';
+      const frame = document.getElementById('app-frame');
+      if (frame) frame.className = 'w-full bg-slate-50 flex flex-col min-h-screen relative';
+      const main = document.getElementById('app-main');
+      if (main) {
+        main.classList.remove('pb-24');
+        main.classList.add('pb-6');
+      }
+    }
+
+    function render() {
+      if (!state.isEmbed) {
+        const frame = document.getElementById('app-frame');
+        frame.classList.toggle('max-w-[390px]', state.viewport === 'mobile');
+        frame.classList.toggle('max-w-[720px]', state.viewport === 'tablet');
+      }
+
+      document.getElementById('btn-vp-mobile').className = `px-2 py-1 rounded-md font-medium transition ${state.viewport === 'mobile' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'}`;
+      document.getElementById('btn-vp-tablet').className = `px-2 py-1 rounded-md font-medium transition ${state.viewport === 'tablet' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'}`;
+
+      renderTopbar();
+      renderTabbar();
+
+      const main = document.getElementById('app-main');
+      if (!state.isEmbed) {
+        if (state.subPage !== null) {
+          main.classList.remove('pb-24');
+          main.classList.add('pb-8');
+        } else {
+          main.classList.remove('pb-8');
+          main.classList.add('pb-24');
+        }
+      }
+
+      if (state.subPage === 'study') main.innerHTML = renderStudy();
+      else if (state.subPage === 'settings') main.innerHTML = renderSettings();
+      else if (state.subPage === 'records') main.innerHTML = renderRecords();
+      else if (state.subPage === 'groupDetail') main.innerHTML = renderGroupDetail();
+      else if (state.tab === 'library') main.innerHTML = renderLibrary();
+      else if (state.tab === 'create') main.innerHTML = renderCreate();
+      else if (state.tab === 'me') main.innerHTML = renderMe();
+      else main.innerHTML = renderHome();
+
+      bindPageEvents();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function applyHashRoute() {
+      const h = location.hash.replace('#', '').trim().toLowerCase();
+      stopStudyTimers();
+      if (h === 'settings') {
+        state.tab = 'me';
+        state.subPage = 'settings';
+      } else if (h === 'study') {
+        state.tab = 'home';
+        state.studySource = 'queue';
+        state.activeTaskId = state.activeTaskId || 'tsk_01';
+        state.subPage = 'study';
+        state.studyResult = null;
+        startStudyTimer();
+      } else if (h === 'free') {
+        state.tab = 'library';
+        state.selectedGroupId = state.groups[0]?.id || 'grp_cn_01';
+        state.subPage = 'groupDetail';
+      } else if (h === 'records') {
+        state.tab = 'me';
+        state.subPage = 'records';
+      } else if (h === 'library') {
+        state.tab = 'library';
+        state.subPage = null;
+      } else if (h === 'create') {
+        state.tab = 'create';
+        state.subPage = null;
+      } else if (h === 'me') {
+        state.tab = 'me';
+        state.subPage = null;
+      } else if (h === 'home' || h === '') {
+        state.tab = 'home';
+        state.subPage = null;
+      }
+      render();
+    }
+
+    // 控制台事件
+    document.getElementById('btn-lang').addEventListener('click', () => {
+      state.lang = state.lang === 'zh' ? 'en' : 'zh';
+      render();
+    });
+    document.getElementById('btn-vp-mobile').addEventListener('click', () => {
+      state.viewport = 'mobile';
+      render();
+    });
+    document.getElementById('btn-vp-tablet').addEventListener('click', () => {
+      state.viewport = 'tablet';
+      render();
+    });
+    document.getElementById('btn-jump-normal').addEventListener('click', () => {
+      stopStudyTimers();
+      state.emptyLibraryMode = false;
+      state.dailyNewCap = 2;
+      state.dailyReviewCap = 5;
+      state.extraQuota = 0;
+      state.validSeconds = 120;
+      state.tasks = createInitialTasks();
+      state.drafts = { tsk_01: { savedAt: '3 分钟前', type: 'audio', durationSec: 38 } };
+      state.tab = 'home';
+      state.subPage = null;
+      render();
+    });
+    document.getElementById('btn-jump-overflow').addEventListener('click', () => {
+      stopStudyTimers();
+      state.emptyLibraryMode = false;
+      state.dailyReviewCap = 3;
+      state.extraQuota = 0;
+      state.tasks = createInitialTasks();
+      state.tab = 'home';
+      state.subPage = null;
+      showToast('已演示：复习上限调至 3，触发逾期截断提示', 'amber');
+      render();
+    });
+    document.getElementById('btn-jump-done').addEventListener('click', () => {
+      stopStudyTimers();
+      state.emptyLibraryMode = false;
+      state.tasks = createInitialTasks();
+      state.tasks.forEach(item => {
+        if (item.status === 'LEARNING' && item.nextDue && item.nextDue <= TODAY) item.doneToday = true;
+        if (item.status === 'UNSTARTED') item.doneToday = true;
+      });
+      state.validSeconds = 240;
+      state.tab = 'home';
+      state.subPage = null;
+      render();
+    });
+    document.getElementById('btn-jump-empty').addEventListener('click', () => {
+      stopStudyTimers();
+      state.emptyLibraryMode = true;
+      state.tab = 'home';
+      state.subPage = null;
+      render();
+    });
+    document.getElementById('btn-jump-study').addEventListener('click', () => {
+      state.emptyLibraryMode = false;
+      state.drafts = { tsk_01: { savedAt: '3 分钟前', type: 'audio', durationSec: 38 } };
+      enterStudy('tsk_01', 'queue');
+    });
+    document.getElementById('btn-jump-free').addEventListener('click', () => {
+      stopStudyTimers();
+      state.emptyLibraryMode = false;
+      state.selectedGroupId = state.groups[0]?.id || 'grp_cn_01';
+      state.subPage = 'groupDetail';
+      render();
+    });
+    document.getElementById('btn-jump-settings').addEventListener('click', () => {
+      stopStudyTimers();
+      state.tab = 'me';
+      state.subPage = 'settings';
+      render();
+    });
+
+    // Escape 关闭弹窗/抽屉并恢复焦点
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        closeModal();
+        closeDrawer();
+      }
+    });
+
+    window.addEventListener('hashchange', applyHashRoute);
+
+    // 初始加载
+    state.drafts = { tsk_01: { savedAt: '3 分钟前', type: 'audio', durationSec: 38 } };
+    applyEmbedLayout();
+    applyHashRoute();
+  </script>
+</body>
+</html>

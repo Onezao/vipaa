@@ -1,0 +1,2178 @@
+<!DOCTYPE html>
+<!-- /** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */ -->
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Vipaa — 任务组创作、热更新、订阅码与任务库</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"PingFang SC"', '"Hiragino Sans GB"', '"Microsoft YaHei"', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          },
+          boxShadow: {
+            card: '0 4px 16px -4px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04)',
+            float: '0 10px 28px -6px rgba(15, 23, 42, 0.14), 0 4px 10px -4px rgba(15, 23, 42, 0.06)',
+            modal: '0 24px 48px -12px rgba(15, 23, 42, 0.22)'
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="bg-slate-100 text-slate-900 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- 审阅控制台（仅用于演示切换，非真实产品界面） -->
+  <header id="proto-toolbar" class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 px-3 py-2">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2">
+        <a href="index.html" id="proto-dir-link" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition">目录</a>
+        <span id="proto-title-label" class="font-semibold tracking-tight text-white">内容创作与任务库演示</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="btn-lang" type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 text-slate-100 hover:bg-slate-700 font-medium transition">
+          <i data-lucide="globe" class="w-3.5 h-3.5"></i>
+          <span id="btn-lang-label">中文 / EN</span>
+        </button>
+        <div class="inline-flex rounded-lg bg-slate-800 p-0.5" role="group" aria-label="Viewport">
+          <button id="btn-vp-mobile" type="button" class="px-2 py-1 rounded-md font-medium transition">手机 390</button>
+          <button id="btn-vp-tablet" type="button" class="px-2 py-1 rounded-md font-medium transition">平板 720</button>
+          <button id="btn-vp-wide" type="button" class="px-2 py-1 rounded-md font-medium transition">创作宽屏 1024</button>
+        </div>
+        <div class="inline-flex rounded-lg bg-slate-800 p-0.5" role="group" aria-label="View">
+          <button id="btn-jump-creator" type="button" class="px-2 py-1 rounded-md font-medium transition">创作</button>
+          <button id="btn-jump-creator-empty" type="button" class="px-2 py-1 rounded-md font-medium transition">创作空态</button>
+          <button id="btn-jump-lib" type="button" class="px-2 py-1 rounded-md font-medium transition">任务库</button>
+          <button id="btn-jump-lib-empty" type="button" class="px-2 py-1 rounded-md font-medium transition">空库态</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 应用外壳容器 -->
+  <div id="shell-wrap" class="flex-1 flex justify-center sm:py-5 sm:px-4">
+    <div id="app-frame" class="w-full max-w-[390px] bg-slate-50 sm:rounded-[28px] sm:border sm:border-slate-300/80 sm:shadow-card flex flex-col min-h-[calc(100vh-44px)] sm:min-h-[812px] overflow-x-clip relative transition-all duration-200">
+      <!-- z-20 统一顶部渐变通栏（60px） -->
+      <header id="app-topbar" class="sticky top-0 z-20 h-[60px] bg-gradient-to-r from-indigo-600 to-indigo-500 text-white shadow-sm px-4 flex items-center justify-between gap-2 shrink-0 sm:rounded-t-[28px]"></header>
+
+      <!-- 主内容区 -->
+      <main id="app-main" class="flex-1 px-4 py-4 space-y-4 pb-24"></main>
+
+      <!-- z-20 统一 4 Tab 底部导航（仅一级主 Tab 展示，二级子页一律隐藏） -->
+      <nav id="app-tabbar" class="sticky bottom-0 z-20 bg-white/95 backdrop-blur border-t border-slate-200 pb-[env(safe-area-inset-bottom)] shrink-0 sm:rounded-b-[28px]" aria-label="Primary navigation"></nav>
+    </div>
+  </div>
+
+  <!-- z-40 / z-50 动态宽度底部抽屉 -->
+  <div id="drawer-root" class="hidden fixed inset-0 z-40" aria-hidden="true"></div>
+
+  <!-- z-40 / z-50 居中确认弹窗 -->
+  <div id="modal-root" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4" aria-hidden="true"></div>
+
+  <!-- z-[60] Toast 轻提示 -->
+  <div id="toast-root" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] pointer-events-none flex flex-col gap-2 items-center px-4" aria-live="polite"></div>
+
+  <script>
+    const SAMPLE_IMPORT_JSON = `{
+  "title": "八年级上册古诗文精选",
+  "category": "多次记忆类",
+  "subCategory": "古诗文诵读",
+  "subject": "语文",
+  "type": "背诵助手",
+  "visibility": "私密",
+  "minReviews": 5,
+  "items": [
+    { "title": "《野望》", "content": "东皋薄暮望，徙倚欲何依。树树皆秋色，山山唯落晖。牧人驱犊返，猎马带禽归。相顾无相识，长歌怀采薇。" },
+    { "title": "《黄鹤楼》", "content": "昔人已乘黄鹤去，此地空余黄鹤楼。黄鹤一去不复返，白云千载空悠悠。" }
+  ]
+}`;
+
+    const SAMPLE_APPEND_JSON = `{
+  "items": [
+    { "title": "《观沧海》", "content": "东临碣石，以观沧海。水何澹澹，山岛竦峙。树木丛生，百草丰茂。" },
+    { "title": "《闻王昌龄左迁龙标遥有此寄》", "content": "杨花落尽子规啼，闻道龙标过五溪。我寄愁心与明月，随君直到夜郎西。" },
+    { "title": "《行军九日思长安故园》", "content": "强欲登高去，无人送酒来。遥怜故园菊，应傍战场开。" }
+  ]
+}`;
+
+    const AI_PROMPT = {
+      'zh-CN': `请把下面这份讲义整理成 Vipaa 任务组 JSON 格式：
+1. 字段：title（组名）、category（"多次记忆类" 或 "一次性"）、subCategory（"古诗文诵读" / "段落默写" / "英语诵读" / "练习题-标准答案"）、subject（科目）、type（"背诵助手" / "练习题" / "临时试卷"）、minReviews（1~5）、items（数组，每项含 title 与 content，单题不超过 2000 字，最多 300 题）。
+2. 只输出纯 JSON，不要多余解释。
+以下是我要整理的讲义内容：\n[在此粘贴你的文本]`,
+      'en-US': `Please convert the following study notes into a Vipaa task group JSON:
+1. Fields: title, category ("Spaced Review" or "One-time"), subCategory ("Classical Recitation" / "Dictation" / "English Reading" / "Standard Quiz"), subject, type ("Recitation" / "Exercise" / "Quiz"), minReviews (1-5), items (array of { title, content }, max 2,000 chars/item, max 300 items).
+2. Output valid JSON only.
+Here are my notes:\n[Paste your text here]`
+    };
+
+    const PICKER_OPTIONS = {
+      subject: [
+        { value: '语文', label: { 'zh-CN': '语文', 'en-US': 'Chinese' } },
+        { value: '英语', label: { 'zh-CN': '英语', 'en-US': 'English' } },
+        { value: '历史', label: { 'zh-CN': '历史', 'en-US': 'History' } },
+        { value: '其他', label: { 'zh-CN': '其他', 'en-US': 'Other' } }
+      ],
+      category: [
+        { value: '多次记忆类', label: { 'zh-CN': '多次记忆类（间隔复习）', 'en-US': 'Spaced Review' } },
+        { value: '一次性', label: { 'zh-CN': '一次性（做完即止）', 'en-US': 'One-time' } }
+      ],
+      subCategory: [
+        { value: '古诗文诵读', label: { 'zh-CN': '古诗文诵读', 'en-US': 'Classical Recitation' } },
+        { value: '段落默写', label: { 'zh-CN': '段落默写', 'en-US': 'Paragraph Dictation' } },
+        { value: '英语诵读', label: { 'zh-CN': '英语诵读', 'en-US': 'English Reading' } },
+        { value: '练习题-标准答案', label: { 'zh-CN': '练习题-标准答案', 'en-US': 'Standard Quiz' } }
+      ],
+      type: [
+        { value: '背诵助手', label: { 'zh-CN': '背诵助手', 'en-US': 'Recitation' } },
+        { value: '练习题', label: { 'zh-CN': '练习题', 'en-US': 'Exercise' } },
+        { value: '临时试卷', label: { 'zh-CN': '临时试卷', 'en-US': 'Temporary Quiz' } }
+      ],
+      minReviews: [1, 2, 3, 4, 5].map(n => ({
+        value: n,
+        label: { 'zh-CN': `${n} 次`, 'en-US': `${n} reviews` }
+      }))
+    };
+
+    const I18N = {
+      'zh-CN': {
+        dirLink: '目录',
+        protoTitle: '内容创作与任务库演示',
+        vpMobile: '手机 390',
+        vpTablet: '平板 720',
+        vpWide: '创作宽屏 1024',
+        jumpCreator: '创作',
+        jumpCreatorEmpty: '创作空态',
+        jumpLib: '任务库',
+        jumpLibEmpty: '空库态',
+        tabHome: '首页',
+        tabLibrary: '任务库',
+        tabCreator: '创作',
+        tabMe: '我的',
+        creatorTitle: '创作',
+        libraryTitle: '任务库',
+        itemsTitle: '题目管理',
+        createTitle: '新建任务组',
+        sandboxTitle: '预览沙盒',
+        distributeTitle: '分发管理',
+        groupDetailTitle: '任务组详情',
+        helpTitle: '页面帮助',
+        back: '返回',
+        close: '关闭',
+        cancel: '取消',
+        confirm: '确认',
+        save: '保存',
+        all: '全部',
+        draft: '草稿',
+        published: '已发布',
+        takedown: '已下架',
+        privateLabel: '私密',
+        quotaGroups: (used, max) => `已建 ${used} / ${max} 组`,
+        quotaReached: '已达普通创作者 50 组上限，请先清理草稿或 0 订阅任务组',
+        newGroupBtn: '新建任务组',
+        manageItemsBtn: '管理题目',
+        distributeBtn: '分发订阅码',
+        sandboxBtn: '预览沙盒',
+        joinMyStudyBtn: '一键加入我的学习',
+        alreadyInStudyBtn: '已在我的任务库',
+        publishBtn: '发布',
+        takedownBtn: '下架',
+        republishBtn: '重新上架',
+        deletePermBtn: '彻底删除',
+        detailsLink: '查看详情 →',
+        itemsCount: (n) => `${n} / 300 题`,
+        subsCount: (n) => `${n} 人订阅`,
+        subsPrivacyHint: '仅统计累计人数，不暴露学习者明细',
+        creatorEmptyTitle: '整理你的第一份学习任务组',
+        creatorEmptyDesc: '你可以把日常整理的古诗文、英语短文或默写清单建为任务组：既能一键加入自己的学习计划，也能生成 8 位订阅码分享给同学或朋友。',
+        creatorEmptyImportBtn: 'JSON / YAML 粘贴导入',
+        lockedMetaTip: '大类 / 小类 / 类型在发布后已永久锁定，不可修改',
+        ttsQuotaLabel: (used, max) => `今日示范音配额：${used} / ${max} 题（北京时间 00:00 重置）`,
+        ttsQuotaFullTip: '今日示范音频生成额度已用完，剩余题目将于次日自动补齐或稍后手动重试，不阻断发布与学习。',
+        addItemBtn: '新增单题',
+        batchAppendBtn: '批量追加（JSON / YAML）',
+        batchAppendTitle: '批量追加题目（自动去重）',
+        batchAppendDesc: '粘贴含新题的 JSON 或 YAML，系统将自动按「标题 + 原文」跳过已有重复题，累计有效题数上限 300 题。',
+        loadDupSampleBtn: '加载含重复题示例',
+        copyAiPromptBtn: '一键复制 AI 整理提示词',
+        checkAndAppendBtn: '去重校验并追加',
+        dupSummary: (skipped, added) => `检测到 ${skipped} 道重复题已自动跳过，本次将新增 ${added} 道新题`,
+        noNewItemsErr: '粘贴的题目均已存在，没有可追加的新题',
+        editItemTitle: '编辑单题（热更新）',
+        newItemTitle: '新增单题',
+        hotUpdateTip: '仅建议修正错别字与多音字注音，热更新将 100% 保留学习者既有复习进度；如需更换全新篇目，请删除原题后新增单题。',
+        saveHotUpdate: '保存热更新',
+        bigChangeTitle: '检测到原文改动超过 50%',
+        bigChangeDesc: '改动较大，若为更换全新篇目建议删除原题后新增单题，以免混淆学习者已有掌握进度。是否仍仅更新文案？',
+        stillUpdate: '仍仅更新文案',
+        audioDraft: '草稿按需点播',
+        audioReady: '示范音已就绪',
+        audioPending: '音频准备中',
+        audioTomorrow: '待次日补齐',
+        audioFailed: '生成失败',
+        retryAudio: '重新生成音频',
+        retryAudioLimit: '单题每小时最多手动重试 3 次，请稍后再试',
+        editBtn: '编辑',
+        deleteBtn: '删除',
+        polyphoneLabel: '注音：',
+        defaultPinyin: '默认拼音对齐',
+        lastItemGuard: '已发布任务组至少保留 1 道有效题；如需停用请返回改为「下架任务组」',
+        delPubItemTitle: '确认移除该单题？',
+        delPubItemDesc: '移除后不再向学习者推送，任务库总题数将实时重算；历史打卡记录与热力图 100% 保留，回看时展示原文快照并附「原题已移除」标记。',
+        delDraftItemTitle: '确认删除该草稿单题？',
+        delDraftItemDesc: '草稿尚未发布，删除后不可恢复。',
+        tabForm: '表单新建',
+        tabImport: '粘贴 JSON / YAML',
+        groupNameLabel: '任务组名称',
+        groupNamePlaceholder: '例如：八年级上册古诗文必背',
+        subjectLabel: '科目',
+        categoryLabel: '大类',
+        subCategoryLabel: '小类（组级统一）',
+        typeLabel: '类型',
+        minReviewsLabel: '最少复习次数',
+        visibilityLabel: '可见性',
+        visibilityLockedTip: '普通创作者可见性锁定为「私密」',
+        specLimitsTip: '单组上限 300 题 · 单题原文上限 2,000 字',
+        createEmptySubmit: '创建草稿并逐题添加',
+        pasteCodeLabel: '粘贴 JSON 或 YAML 文本',
+        pastePlaceholder: '在此粘贴结构化任务组 JSON 或 YAML...',
+        loadSample: '加载示例模板',
+        saveDraft: '校验并保存草稿',
+        publishNow: '直接发布',
+        itemTitleLabel: '单题标题',
+        itemTitlePlaceholder: '例如：《望岳》',
+        itemContentLabel: '原文 / 题干',
+        itemPolyLabel: '多音字注音覆写（可选）',
+        itemPolyPlaceholder: '例如：澹(dàn) 竦(sǒng)',
+        sandboxBanner: '预览模式 · 不计入真实学习记录',
+        sandboxDraftAudioBtn: '按需试听本提示范音（草稿点播）',
+        sandboxReadyAudioBtn: '播放示范朗读',
+        sandboxAudioFallback: '当前示范音频暂不可用（准备中 / 待次日补齐 / 失败），学习者可直接跳过并立即开始录音背诵。',
+        sandboxMockRecite: '模拟开始录音背诵',
+        prevItem: '上一题',
+        nextItem: '下一题',
+        distQuota: (used, max) => `有效订阅码：${used} / ${max} 个`,
+        distDesc: '生成 8 位大写字母与数字订阅码（排除 0/O/1/I），不生成直达链接；仅统计人数与已用次数，不暴露学习者明细。',
+        newCodeBtn: '生成订阅码',
+        copyCodeBtn: '复制订阅码',
+        copyShareBtn: '复制分享文案',
+        revokeBtn: '作废',
+        singleCode: '单人一次性码',
+        sharedCode: '限额共享码',
+        statusActive: '生效中',
+        statusExhausted: '已用尽',
+        statusRevoked: '已作废',
+        statusExpired: '已过期',
+        genCodeTitle: '生成 8 位订阅码',
+        genCodeLimitLabel: '最大兑换人数上限',
+        genCodeExpireLabel: '有效期（可选）',
+        genCodeSubmit: '立即生成',
+        genCodeDoneTitle: '订阅码已生成',
+        genCodeDoneTip: '不生成直达兑换链接，可复制纯 8 位码或完整分享文案发到微信 / QQ 群。',
+        redeemBtn: '输入订阅码',
+        redeemTitle: '输入 8 位订阅码',
+        redeemDesc: '粘贴创作者分享的 8 位订阅码（自动去空格、不区分大小写），立即加入任务库。',
+        redeemPlaceholder: '例如：NEW7P2K4',
+        redeemHint: '演示码：NEW7P2K4（新组）· VIP8K4M2（已订阅）· EXH9T3Q7（已失效）',
+        redeemSubmit: '确认兑换',
+        statusInProgress: '进行中',
+        statusCompleted: '已完成',
+        newItemsBadge: (n) => `+${n} 新题`,
+        masteredProgress: (d, total) => `已掌握 ${d} / ${total}`,
+        pinBtn: '优先置顶',
+        unpinBtn: '取消置顶',
+        pinnedBadge: '置顶',
+        pinLimitToast: '最多同时置顶 2 个任务组，请先取消其他置顶',
+        removeLibBtn: '移出任务库',
+        enterPractice: '自由练习',
+        removedSectionTitle: (n) => `已移出（${n}）`,
+        removedSectionTip: '历史打卡与 100 天热力图已 100% 保留，随时可一键恢复学习（无需原一次性码仍有效）。',
+        restoreStudyBtn: '恢复学习',
+        emptyLibTitle: '还没有订阅任何任务组',
+        emptyLibDesc: '点击下方官方 10+ 岁体验包直接开练第 1 题，或输入 8 位订阅码加入创作者分享的任务组。',
+        starterJoinBtn: '一键加入并开练',
+        starterTag: '官方免费体验',
+        detailSubtitle: (by, d, total) => `by ${by} · 已掌握 ${d} / ${total} · 点击任意单篇发起自由练习`,
+        detailRemovedNote: '注：若创作者移除过历史题目，你的历史打卡记录仍保留原文快照并标注「原题已移除」。'
+      },
+      'en-US': {
+        dirLink: 'Hub',
+        protoTitle: 'Creator & Library Demo',
+        vpMobile: 'Phone 390',
+        vpTablet: 'Tablet 720',
+        vpWide: 'Creator Wide 1024',
+        jumpCreator: 'Create',
+        jumpCreatorEmpty: 'Empty Create',
+        jumpLib: 'Library',
+        jumpLibEmpty: 'Empty Library',
+        tabHome: 'Home',
+        tabLibrary: 'Library',
+        tabCreator: 'Create',
+        tabMe: 'Me',
+        creatorTitle: 'Create',
+        libraryTitle: 'Library',
+        itemsTitle: 'Manage Items',
+        createTitle: 'New Task Group',
+        sandboxTitle: 'Preview Sandbox',
+        distributeTitle: 'Distribution',
+        groupDetailTitle: 'Group Details',
+        helpTitle: 'Page Help',
+        back: 'Back',
+        close: 'Close',
+        cancel: 'Cancel',
+        confirm: 'Confirm',
+        save: 'Save',
+        all: 'All',
+        draft: 'Draft',
+        published: 'Published',
+        takedown: 'Taken down',
+        privateLabel: 'Private',
+        quotaGroups: (used, max) => `${used} / ${max} groups`,
+        quotaReached: 'Reached the 50-group limit. Remove a draft or 0-subscriber group first.',
+        newGroupBtn: 'New group',
+        manageItemsBtn: 'Items',
+        distributeBtn: 'Codes',
+        sandboxBtn: 'Preview',
+        joinMyStudyBtn: 'Add to my study',
+        alreadyInStudyBtn: 'In my library',
+        publishBtn: 'Publish',
+        takedownBtn: 'Take down',
+        republishBtn: 'Republish',
+        deletePermBtn: 'Delete',
+        detailsLink: 'Details →',
+        itemsCount: (n) => `${n} / 300 items`,
+        subsCount: (n) => `${n} subs`,
+        subsPrivacyHint: 'Total count only; learner details are never exposed',
+        creatorEmptyTitle: 'Create your first study group',
+        creatorEmptyDesc: 'Turn your poems, English passages, or dictation lists into a task group for personal study or share via an 8-character code.',
+        creatorEmptyImportBtn: 'Paste JSON / YAML',
+        lockedMetaTip: 'Category, sub-category & type are permanently locked after publishing',
+        ttsQuotaLabel: (used, max) => `Daily audio quota: ${used} / ${max} items (resets 00:00 UTC+8)`,
+        ttsQuotaFullTip: 'Daily audio quota reached. Remaining items will be generated tomorrow or via retry without blocking study.',
+        addItemBtn: 'Add item',
+        batchAppendBtn: 'Batch append (JSON/YAML)',
+        batchAppendTitle: 'Batch Append (Auto-dedupe)',
+        batchAppendDesc: 'Paste JSON or YAML items. Duplicates matching title + content are skipped automatically (max 300 valid items).',
+        loadDupSampleBtn: 'Load sample with duplicate',
+        copyAiPromptBtn: 'Copy AI formatting prompt',
+        checkAndAppendBtn: 'Dedupe & append',
+        dupSummary: (skipped, added) => `Skipped ${skipped} duplicate(s); ${added} new item(s) ready to add`,
+        noNewItemsErr: 'All pasted items already exist in this group',
+        editItemTitle: 'Edit Item (Hot-update)',
+        newItemTitle: 'Add Item',
+        hotUpdateTip: 'Best for fixing typos or pronunciation. Learner progress is 100% preserved. To replace with a new text, delete and add a new item.',
+        saveHotUpdate: 'Save hot-update',
+        bigChangeTitle: 'Over 50% of text changed',
+        bigChangeDesc: 'Large edit detected. If this is a new passage, delete and add a new item to avoid confusing progress. Still update text only?',
+        stillUpdate: 'Update text only',
+        audioDraft: 'On-demand in preview',
+        audioReady: 'Audio ready',
+        audioPending: 'Preparing audio',
+        audioTomorrow: 'Queued for tomorrow',
+        audioFailed: 'Audio failed',
+        retryAudio: 'Retry audio',
+        retryAudioLimit: 'Max 3 manual retries/hour reached. Try again later.',
+        editBtn: 'Edit',
+        deleteBtn: 'Delete',
+        polyphoneLabel: 'Pronunciation: ',
+        defaultPinyin: 'Default alignment',
+        lastItemGuard: 'A published group must keep at least 1 valid item. Take down the group instead.',
+        delPubItemTitle: 'Remove this item?',
+        delPubItemDesc: 'It will stop appearing in queues and group totals will recalculate. Past records stay intact with an "Original item removed" label.',
+        delDraftItemTitle: 'Delete this draft item?',
+        delDraftItemDesc: 'This draft has not been published and cannot be recovered.',
+        tabForm: 'Form',
+        tabImport: 'Paste JSON / YAML',
+        groupNameLabel: 'Group Name',
+        groupNamePlaceholder: 'e.g. Grade 8 Classical Poems',
+        subjectLabel: 'Subject',
+        categoryLabel: 'Category',
+        subCategoryLabel: 'Sub-category (Group-level)',
+        typeLabel: 'Type',
+        minReviewsLabel: 'Min Reviews',
+        visibilityLabel: 'Visibility',
+        visibilityLockedTip: 'Locked to Private for standard creators',
+        specLimitsTip: 'Up to 300 items/group · Up to 2,000 chars/item',
+        createEmptySubmit: 'Create draft & add items',
+        pasteCodeLabel: 'Paste JSON or YAML',
+        pastePlaceholder: 'Paste structured task group JSON or YAML...',
+        loadSample: 'Load sample',
+        saveDraft: 'Validate & save draft',
+        publishNow: 'Publish now',
+        itemTitleLabel: 'Item Title',
+        itemTitlePlaceholder: 'e.g. Ode to the West Wind',
+        itemContentLabel: 'Passage / Text',
+        itemPolyLabel: 'Pronunciation Override (Optional)',
+        itemPolyPlaceholder: 'e.g. read(red)',
+        sandboxBanner: 'Preview mode · Does not record real progress',
+        sandboxDraftAudioBtn: 'Play on-demand audio (Draft)',
+        sandboxReadyAudioBtn: 'Play reference audio',
+        sandboxAudioFallback: 'Reference audio unavailable. Learners can skip and start reciting immediately.',
+        sandboxMockRecite: 'Simulate recitation recording',
+        prevItem: 'Prev',
+        nextItem: 'Next',
+        distQuota: (used, max) => `Active codes: ${used} / ${max}`,
+        distDesc: '8-char uppercase codes (no 0/O/1/I), no direct URLs. Shows total counts only; learner details are never exposed.',
+        newCodeBtn: 'New code',
+        copyCodeBtn: 'Copy code',
+        copyShareBtn: 'Copy share text',
+        revokeBtn: 'Revoke',
+        singleCode: 'Single-use',
+        sharedCode: 'Shared limit',
+        statusActive: 'Active',
+        statusExhausted: 'Exhausted',
+        statusRevoked: 'Revoked',
+        statusExpired: 'Expired',
+        genCodeTitle: 'Generate 8-char Code',
+        genCodeLimitLabel: 'Max redemptions',
+        genCodeExpireLabel: 'Expiry date (optional)',
+        genCodeSubmit: 'Generate',
+        genCodeDoneTitle: 'Code generated',
+        genCodeDoneTip: 'No direct URL is generated. Copy the 8-char code or full share text for group chat.',
+        redeemBtn: 'Enter code',
+        redeemTitle: 'Enter 8-character Code',
+        redeemDesc: 'Paste the 8-character code (spaces ignored, case-insensitive) to add to your Library.',
+        redeemPlaceholder: 'e.g. NEW7P2K4',
+        redeemHint: 'Demo: NEW7P2K4 (new) · VIP8K4M2 (already joined) · EXH9T3Q7 (invalid)',
+        redeemSubmit: 'Redeem',
+        statusInProgress: 'In progress',
+        statusCompleted: 'Completed',
+        newItemsBadge: (n) => `+${n} new`,
+        masteredProgress: (d, total) => `Mastered ${d} / ${total}`,
+        pinBtn: 'Pin',
+        unpinBtn: 'Unpin',
+        pinnedBadge: 'Pinned',
+        pinLimitToast: 'You can pin up to 2 groups at once. Unpin another group first.',
+        removeLibBtn: 'Remove',
+        enterPractice: 'Practice',
+        removedSectionTitle: (n) => `Removed (${n})`,
+        removedSectionTip: 'History & 100-day heatmap are 100% preserved. Restore anytime without needing the original code.',
+        restoreStudyBtn: 'Restore study',
+        emptyLibTitle: 'Your Library is empty',
+        emptyLibDesc: 'Join an official starter pack for ages 10+ or redeem an 8-character code.',
+        starterJoinBtn: 'Join & start item 1',
+        starterTag: 'Official starter',
+        detailSubtitle: (by, d, total) => `by ${by} · Mastered ${d} / ${total} · Tap any item to practice`,
+        detailRemovedNote: 'Note: Removed items keep their text snapshot in history with an "Original item removed" label.'
+      }
+    };
+
+    const HELP_COPY = {
+      creator: {
+        'zh-CN': '在「创作」页可新建或持续连载你的任务组（上限 50 组、单组上限 300 题）。草稿与 0 订阅已发布组支持彻底删除，已有订阅者的任务组仅支持下架与重新上架。',
+        'en-US': 'Create and maintain up to 50 task groups (max 300 items each). Drafts and 0-subscriber groups can be deleted; groups with subscribers can only be taken down or republished.'
+      },
+      items: {
+        'zh-CN': '已发布组的大类、小类与类型永久锁定。支持单题热更新（不丢学习者进度，>50% 改动会二次确认）与 JSON/YAML 批量追加（自动跳过重复题）。示范音每日配额 50 题（北京时间重置）。',
+        'en-US': 'Category, sub-category, and type are locked once published. Supports hot-updates (preserving progress), batch append with auto-dedupe, and 50 items/day audio quota (UTC+8).'
+      },
+      create: {
+        'zh-CN': '支持「表单新建」与「JSON / YAML 粘贴导入」双模式；提供示例模板与一键复制 AI 整理提示词。普通创作者可见性锁定为私密。',
+        'en-US': 'Use Form or JSON/YAML import with sample templates and an AI formatting prompt. Visibility is locked to Private for standard creators.'
+      },
+      distribute: {
+        'zh-CN': '单任务组最多 20 个有效 8 位订阅码（排除 0/O/1/I），不生成直达链接，可复制纯码或分享文案。作废码不影响已订阅学习者，且不暴露个人学习明细。',
+        'en-US': 'Up to 20 active 8-char codes per group (no 0/O/1/I, no direct links). Revoking never affects existing learners.'
+      },
+      library: {
+        'zh-CN': '在「任务库」可按科目与状态筛选已订阅任务组，支持最多同时置顶 2 组、查看 +N 新题更新提示，或移出至底部「已移出」折叠区随时一键恢复学习。',
+        'en-US': 'Filter subscribed groups by subject or status, pin up to 2 priorities, spot +N new items, or restore removed groups anytime from the bottom section.'
+      },
+      sandbox: {
+        'zh-CN': '以真实学习者视角检查排版与示范音状态。草稿态支持按单题点播试听；本页面所有操作均不计入真实学习记录。',
+        'en-US': 'Preview the learner experience. Drafts support on-demand audio playback; no activity is recorded.'
+      }
+    };
+
+    const state = {
+      lang: 'zh-CN',
+      viewport: 'mobile', // 'mobile' | 'tablet' | 'wide'
+      view: 'creator', // 'creator' | 'library' | 'items' | 'create' | 'sandbox' | 'distribute' | 'detail'
+      creatorFilter: 'all',
+      creatorEmptyDemo: false,
+      libSubject: 'ALL',
+      libStatus: 'ALL', // 'ALL' | 'in_progress' | 'completed'
+      libEmptyDemo: false,
+      removedExpanded: false,
+      createMode: 'form', // 'form' | 'import'
+      createForm: {
+        title: '',
+        subject: '语文',
+        category: '多次记忆类',
+        subCategory: '古诗文诵读',
+        type: '背诵助手',
+        minReviews: 5
+      },
+      activeGroupId: 'tg-1',
+      activeLibGroupId: 'lg-1',
+      sandboxIndex: 0,
+      ttsDailyUsed: 18,
+      ttsDailyLimit: 50,
+      audioRetryCount: {},
+      creatorGroups: [
+        {
+          id: 'tg-1',
+          status: 'published',
+          subject: { 'zh-CN': '语文', 'en-US': 'Chinese' },
+          category: '多次记忆类',
+          subCategory: '古诗文诵读',
+          type: '背诵助手',
+          visibility: '私密',
+          minReviews: 5,
+          title: { 'zh-CN': '七年级上册古诗文必背', 'en-US': 'Grade 7 Classical Poems' },
+          subs: 18,
+          updatedAt: '2026-12-21',
+          items: [
+            { id: 'it-1', title: '《观沧海》', content: '东临碣石，以观沧海。水何澹澹，山岛竦峙。树木丛生，百草丰茂。', polyphone: '澹(dàn) 竦(sǒng) 峙(zhì)', audio: 'ready' },
+            { id: 'it-2', title: '《次北固山下》', content: '客路青山外，行舟绿水前。潮平两岸阔，风正一帆悬。', polyphone: '', audio: 'pending' },
+            { id: 'it-3', title: '《天净沙·秋思》', content: '枯藤老树昏鸦，小桥流水人家，古道西风瘦马。夕阳西下，断肠人在天涯。', polyphone: '藤(téng)', audio: 'failed' },
+            { id: 'it-4', title: '《峨眉山月歌》', content: '峨眉山月半轮秋，影入平羌江水流。夜发清溪向三峡，思君不见下渝州。', polyphone: '羌(qiāng)', audio: 'tomorrow' }
+          ]
+        },
+        {
+          id: 'tg-4',
+          status: 'published',
+          subject: { 'zh-CN': '英语', 'en-US': 'English' },
+          category: '多次记忆类',
+          subCategory: '英语诵读',
+          type: '背诵助手',
+          visibility: '私密',
+          minReviews: 4,
+          title: { 'zh-CN': '新概念二册短文自测（0 订阅可删）', 'en-US': 'English Short Passages (0 subs)' },
+          subs: 0,
+          updatedAt: '2026-12-22',
+          items: [
+            { id: 'it-41', title: 'Lesson 1 · A Private Conversation', content: 'Last week I went to the theatre. I had a very good seat. The play was very interesting.', polyphone: '', audio: 'ready' }
+          ]
+        },
+        {
+          id: 'tg-2',
+          status: 'draft',
+          subject: { 'zh-CN': '英语', 'en-US': 'English' },
+          category: '多次记忆类',
+          subCategory: '英语诵读',
+          type: '背诵助手',
+          visibility: '私密',
+          minReviews: 5,
+          title: { 'zh-CN': '期末英文短文冲刺草稿', 'en-US': 'Final Term English Draft' },
+          subs: 0,
+          updatedAt: '2026-12-21',
+          items: [
+            { id: 'it-21', title: 'The Road Not Taken (Stanza 1)', content: 'Two roads diverged in a yellow wood, and sorry I could not travel both.', polyphone: '', audio: 'draft' }
+          ]
+        },
+        {
+          id: 'tg-3',
+          status: 'takedown',
+          subject: { 'zh-CN': '历史', 'en-US': 'History' },
+          category: '一次性',
+          subCategory: '练习题-标准答案',
+          type: '临时试卷',
+          visibility: '私密',
+          minReviews: 1,
+          title: { 'zh-CN': '期中中国古代史要点默写', 'en-US': 'Midterm History Key Points' },
+          subs: 12,
+          updatedAt: '2026-11-05',
+          items: [
+            { id: 'it-31', title: '百家争鸣核心主张', content: '简述儒、道、法、墨四家核心代表人物与思想主张。', polyphone: '', audio: 'ready' }
+          ]
+        }
+      ],
+      codes: [
+        { id: 'c1', code: 'VIP8K4M2', groupId: 'tg-1', type: 'shared', used: 18, max: 45, status: 'active', expires: '2027-03-31' },
+        { id: 'c2', code: 'NEW7P2K4', groupId: 'tg-1', type: 'single', used: 0, max: 1, status: 'active', expires: '2027-02-28' },
+        { id: 'c3', code: 'EXH9T3Q7', groupId: 'tg-1', type: 'single', used: 1, max: 1, status: 'exhausted', expires: '2027-01-31' },
+        { id: 'c4', code: 'OLD4H2P9', groupId: 'tg-1', type: 'shared', used: 12, max: 30, status: 'revoked', expires: '2026-12-01' },
+        { id: 'c5', code: 'ENG3M8W5', groupId: 'tg-4', type: 'single', used: 0, max: 1, status: 'active', expires: '2027-06-30' }
+      ],
+      libGroups: [
+        {
+          id: 'lg-1',
+          sourceGroupId: 'tg-1',
+          code: 'VIP8K4M2',
+          creatorName: { 'zh-CN': '林语文', 'en-US': 'Ms. Lin' },
+          subject: { 'zh-CN': '语文', 'en-US': 'Chinese' },
+          type: '背诵助手',
+          title: { 'zh-CN': '七年级上册古诗文必背', 'en-US': 'Grade 7 Classical Poems' },
+          done: 2,
+          total: 4,
+          newItemsCount: 2,
+          pinned: true,
+          items: [
+            { title: '《观沧海》', status: 'mastered', next: { 'zh-CN': '已掌握', 'en-US': 'Mastered' } },
+            { title: '《次北固山下》', status: 'mastered', next: { 'zh-CN': '已掌握', 'en-US': 'Mastered' } },
+            { title: '《天净沙·秋思》', status: 'review', next: { 'zh-CN': '明日复习（第 3 轮）', 'en-US': 'Review tomorrow (Round 3)' } },
+            { title: '《峨眉山月歌》', status: 'new', next: { 'zh-CN': '新追加 · 待新学', 'en-US': 'Newly added' } }
+          ]
+        },
+        {
+          id: 'lg-2',
+          sourceGroupId: null,
+          code: 'ENG5R8N2',
+          creatorName: { 'zh-CN': 'Vipaa 官方', 'en-US': 'Vipaa Official' },
+          subject: { 'zh-CN': '英语', 'en-US': 'English' },
+          type: '背诵助手',
+          title: { 'zh-CN': '经典英文短文精读', 'en-US': 'Classic English Short Reads' },
+          done: 5,
+          total: 10,
+          newItemsCount: 0,
+          pinned: true,
+          items: [
+            { title: 'The Road Not Taken (Stanza 1)', status: 'review', next: { 'zh-CN': '今日到期（第 2 轮）', 'en-US': 'Due today (Round 2)' } },
+            { title: 'I Have a Dream (Excerpt)', status: 'new', next: { 'zh-CN': '待新学', 'en-US': 'To learn' } }
+          ]
+        },
+        {
+          id: 'lg-3',
+          sourceGroupId: null,
+          code: 'HIS6K9P3',
+          creatorName: { 'zh-CN': '周同学', 'en-US': 'Alex Zhou' },
+          subject: { 'zh-CN': '历史', 'en-US': 'History' },
+          type: '练习题',
+          title: { 'zh-CN': '中国古代朝代时间轴速记', 'en-US': 'Ancient Dynasties Timeline' },
+          done: 6,
+          total: 6,
+          newItemsCount: 0,
+          pinned: false,
+          items: [
+            { title: '先秦至秦汉时间线', status: 'mastered', next: { 'zh-CN': '已掌握', 'en-US': 'Mastered' } },
+            { title: '隋唐至明清时间线', status: 'mastered', next: { 'zh-CN': '已掌握', 'en-US': 'Mastered' } }
+          ]
+        }
+      ],
+      removedLibGroups: [
+        {
+          id: 'lg-rm-1',
+          sourceGroupId: null,
+          code: 'OLD9K2M4',
+          creatorName: { 'zh-CN': '陈学长', 'en-US': 'Senior Chen' },
+          subject: { 'zh-CN': '语文', 'en-US': 'Chinese' },
+          type: '背诵助手',
+          title: { 'zh-CN': '六年级古诗文巩固包', 'en-US': 'Grade 6 Poems Review' },
+          done: 4,
+          total: 8,
+          newItemsCount: 0,
+          pinned: false,
+          items: [
+            { title: '《石灰吟》', status: 'mastered', next: { 'zh-CN': '已掌握', 'en-US': 'Mastered' } },
+            { title: '《竹石》', status: 'review', next: { 'zh-CN': '已保留进度（第 2 轮）', 'en-US': 'Progress kept (Round 2)' } }
+          ]
+        }
+      ]
+    };
+
+    let lastFocusedEl = null;
+    const isEmbed = new URLSearchParams(location.search).get('embed') === '1';
+
+    const t = (k) => I18N[state.lang][k];
+    const tx = (v) => (typeof v === 'string' ? v : (v?.[state.lang] || v?.['zh-CN'] || ''));
+    const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const getGroup = (id) => state.creatorGroups.find(g => g.id === id) || state.creatorGroups[0];
+    const getLibGroup = (id) => state.libGroups.find(g => g.id === id) || state.libGroups[0];
+    const isCreatorFamilyView = (v) => ['creator', 'items', 'create', 'sandbox', 'distribute'].includes(v);
+    const isSubView = (v) => ['items', 'create', 'sandbox', 'distribute', 'detail'].includes(v);
+
+    function getActiveWidthClass() {
+      if (isEmbed) return 'max-w-full';
+      if (state.viewport === 'mobile') return 'max-w-[390px]';
+      if (state.viewport === 'wide' && isCreatorFamilyView(state.view)) return 'max-w-[1024px]';
+      return 'max-w-[720px]';
+    }
+
+    function showToast(msg) {
+      const root = document.getElementById('toast-root');
+      const el = document.createElement('div');
+      el.className = 'pointer-events-auto rounded-xl bg-slate-900/95 px-4 py-2.5 text-xs font-medium text-white shadow-float transition-opacity duration-200 max-w-[340px] text-center';
+      el.textContent = msg;
+      root.appendChild(el);
+      setTimeout(() => { el.classList.add('opacity-0'); setTimeout(() => el.remove(), 220); }, 2500);
+    }
+
+    function copyText(text, successMsg) {
+      navigator.clipboard?.writeText(text).catch(() => {});
+      showToast(successMsg);
+    }
+
+    function buildShareCopy(code, groupTitle) {
+      if (state.lang === 'en-US') {
+        return `[Vipaa Study Share] Join "${groupTitle}"!\nOpen Vipaa -> Library -> Enter Code: ${code}`;
+      }
+      return `【Vipaa 学习任务分享】邀请你加入《${groupTitle}》\n打开 Vipaa → 进入「任务库」点击「输入订阅码」，粘贴 8 位订阅码即可开始学习：${code}`;
+    }
+
+    function openDrawer(title, bodyHtml) {
+      lastFocusedEl = document.activeElement;
+      const root = document.getElementById('drawer-root');
+      const widthCls = getActiveWidthClass();
+      root.classList.remove('hidden');
+      root.setAttribute('aria-hidden', 'false');
+      root.innerHTML = `
+        <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-[1px]" data-close-overlay="1"></div>
+        <div id="drawer-panel" role="dialog" aria-modal="true" aria-label="${esc(title)}" class="absolute inset-x-0 bottom-0 z-50 mx-auto ${widthCls} rounded-t-3xl border-t border-slate-200 bg-white shadow-modal flex flex-col max-h-[86vh] pb-[env(safe-area-inset-bottom)]">
+          <div class="flex items-center justify-between px-5 pt-4 pb-3 border-b border-slate-100 shrink-0">
+            <h2 class="text-base font-semibold text-slate-900">${esc(title)}</h2>
+            <button type="button" id="btn-drawer-close" data-close-overlay="1" aria-label="${esc(t('close'))}" class="inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 transition">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <div class="overflow-y-auto overscroll-contain px-5 py-4 space-y-3.5">${bodyHtml}</div>
+        </div>
+      `;
+      window.lucide?.createIcons();
+      const focusTarget = root.querySelector('input, textarea, button:not(#btn-drawer-close)') || document.getElementById('btn-drawer-close');
+      focusTarget?.focus();
+    }
+
+    function openConfirmModal(title, desc, confirmLabel, onConfirm, danger = false) {
+      lastFocusedEl = document.activeElement;
+      const root = document.getElementById('modal-root');
+      root.classList.remove('hidden');
+      root.setAttribute('aria-hidden', 'false');
+      root.innerHTML = `
+        <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-[1px]" data-close-overlay="1"></div>
+        <div role="dialog" aria-modal="true" aria-label="${esc(title)}" class="relative z-50 w-full max-w-[340px] rounded-2xl border border-slate-200 bg-white p-5 shadow-modal space-y-4">
+          <div class="space-y-1.5">
+            <h3 class="text-base font-semibold text-slate-900">${esc(title)}</h3>
+            <p class="text-xs text-slate-600 leading-relaxed">${esc(desc)}</p>
+          </div>
+          <div class="flex items-center justify-end gap-2">
+            <button type="button" id="btn-modal-cancel" data-close-overlay="1" class="h-10 rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition">${esc(t('cancel'))}</button>
+            <button type="button" id="btn-modal-ok" class="h-10 rounded-xl ${danger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-indigo-600 hover:bg-indigo-700'} px-4 text-xs font-semibold text-white transition">${esc(confirmLabel)}</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('btn-modal-ok')?.addEventListener('click', () => {
+        closeOverlays();
+        onConfirm();
+      });
+      document.getElementById('btn-modal-cancel')?.focus();
+    }
+
+    function closeOverlays() {
+      ['drawer-root', 'modal-root'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) { el.classList.add('hidden'); el.setAttribute('aria-hidden', 'true'); el.innerHTML = ''; }
+      });
+      if (lastFocusedEl && typeof lastFocusedEl.focus === 'function' && document.contains(lastFocusedEl)) {
+        lastFocusedEl.focus();
+      }
+      lastFocusedEl = null;
+    }
+
+    function textDiffRatio(oldStr, newStr) {
+      const a = oldStr.replace(/\s+/g, '');
+      const b = newStr.replace(/\s+/g, '');
+      if (!a.length) return b.length ? 1 : 0;
+      let same = 0;
+      const minLen = Math.min(a.length, b.length);
+      for (let i = 0; i < minLen; i++) if (a[i] === b[i]) same++;
+      return 1 - same / Math.max(a.length, b.length);
+    }
+
+    function parseStructuredText(raw) {
+      const trimmed = raw.trim();
+      if (!trimmed) throw new Error(state.lang === 'en-US' ? 'Input cannot be empty' : '输入内容不能为空');
+      if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+        return JSON.parse(trimmed);
+      }
+      // 轻量 YAML 解析演示（支持 title / subject / category / items 列表）
+      const lines = trimmed.split(/\r?\n/);
+      const result = { items: [] };
+      let currentItem = null;
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line || line.startsWith('#')) continue;
+        if (line.startsWith('- title:')) {
+          currentItem = { title: line.replace(/^- title:\s*/, '').replace(/^["']|["']$/g, ''), content: '' };
+          result.items.push(currentItem);
+        } else if (line.startsWith('content:') && currentItem) {
+          currentItem.content = line.replace(/^content:\s*/, '').replace(/^["']|["']$/g, '');
+        } else if (line.includes(':') && !line.startsWith('items:')) {
+          const idx = line.indexOf(':');
+          const k = line.slice(0, idx).trim();
+          const v = line.slice(idx + 1).trim().replace(/^["']|["']$/g, '');
+          result[k] = k === 'minReviews' ? Number(v) : v;
+        }
+      }
+      if (!result.title && result.items.length === 0) {
+        throw new Error(state.lang === 'en-US' ? 'Line 1: Invalid JSON or YAML structure' : '第 1 行：无法识别的 JSON / YAML 格式，请先点击「加载示例模板」参考');
+      }
+      return result;
+    }
+
+    function pillCls(active, sm = false) {
+      const sz = sm ? 'h-6 px-2.5 text-[11px]' : 'h-8 px-3 text-xs';
+      return `${sz} shrink-0 rounded-full border-0 whitespace-nowrap transition ${active ? 'bg-slate-900 text-white font-semibold' : 'bg-slate-100 hover:bg-slate-200/80 text-slate-600 font-medium'}`;
+    }
+
+    function getTopbarMeta() {
+      const v = state.view;
+      if (v === 'creator') return { title: t('creatorTitle'), isSub: false, helpKey: 'creator' };
+      if (v === 'library') return { title: t('libraryTitle'), isSub: false, helpKey: 'library' };
+      if (v === 'items') return { title: t('itemsTitle'), isSub: true, helpKey: 'items', backTo: 'creator' };
+      if (v === 'create') return { title: t('createTitle'), isSub: true, helpKey: 'create', backTo: 'creator' };
+      if (v === 'distribute') return { title: t('distributeTitle'), isSub: true, helpKey: 'distribute', backTo: 'creator' };
+      if (v === 'sandbox') return { title: t('sandboxTitle'), isSub: true, helpKey: 'sandbox', backTo: 'items' };
+      return { title: t('groupDetailTitle'), isSub: true, helpKey: 'library', backTo: 'library' };
+    }
+
+    function renderTopbar() {
+      const topbar = document.getElementById('app-topbar');
+      if (isEmbed) { topbar.classList.add('hidden'); topbar.innerHTML = ''; return; }
+      topbar.classList.remove('hidden');
+      const meta = getTopbarMeta();
+      topbar.innerHTML = `
+        <div class="flex items-center gap-1.5 min-w-0">
+          ${meta.isSub ? `<button type="button" data-back="${meta.backTo}" aria-label="${esc(t('back'))}" class="inline-flex h-10 w-10 -ml-2 items-center justify-center rounded-xl text-white/95 hover:bg-white/15 active:scale-95 transition"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>` : ''}
+          <h1 class="text-lg font-semibold tracking-tight text-white truncate">${esc(meta.title)}</h1>
+        </div>
+        <button type="button" data-help="${meta.helpKey}" aria-label="${esc(t('helpTitle'))}" class="inline-flex h-10 w-10 -mr-1 items-center justify-center rounded-xl text-white/95 hover:bg-white/15 active:scale-95 transition"><i data-lucide="help-circle" class="w-5 h-5"></i></button>
+      `;
+    }
+
+    function renderTabbar() {
+      const nav = document.getElementById('app-tabbar');
+      const main = document.getElementById('app-main');
+      if (isEmbed || isSubView(state.view)) {
+        nav.classList.add('hidden');
+        nav.innerHTML = '';
+        main.classList.remove('pb-24');
+        main.classList.add('pb-6');
+        return;
+      }
+      nav.classList.remove('hidden');
+      main.classList.remove('pb-6');
+      main.classList.add('pb-24');
+      const itemCls = (active) => `flex flex-col items-center justify-center gap-1 text-[11px] transition ${active ? 'font-semibold text-indigo-600' : 'font-medium text-slate-500 hover:text-slate-800'}`;
+      nav.innerHTML = `
+        <div class="grid grid-cols-4 h-16 px-1">
+          <button type="button" data-go-toast="${esc(state.lang === 'en-US' ? 'Switch to Home tab' : '切换至「首页」')}" class="${itemCls(false)}">
+            <i data-lucide="home" class="w-5 h-5"></i><span>${esc(t('tabHome'))}</span>
+          </button>
+          <button type="button" data-nav="library" class="${itemCls(state.view === 'library')}">
+            <i data-lucide="book-open" class="w-5 h-5"></i><span>${esc(t('tabLibrary'))}</span>
+          </button>
+          <button type="button" data-nav="creator" class="${itemCls(state.view === 'creator')}">
+            <i data-lucide="pen-tool" class="w-5 h-5"></i><span>${esc(t('tabCreator'))}</span>
+          </button>
+          <button type="button" data-go-toast="${esc(state.lang === 'en-US' ? 'Switch to Me tab' : '切换至「我的」')}" class="${itemCls(false)}">
+            <i data-lucide="user" class="w-5 h-5"></i><span>${esc(t('tabMe'))}</span>
+          </button>
+        </div>
+      `;
+    }
+
+    function renderCreator() {
+      const used = state.creatorGroups.length;
+      const reachedMax = used >= 50;
+      const isWide = state.viewport === 'wide';
+
+      if (state.creatorEmptyDemo || used === 0) {
+        return `
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-slate-600">${esc(t('quotaGroups')(0, 50))}</span>
+            <button type="button" data-nav="create" class="shrink-0 inline-flex h-8 items-center gap-1 rounded-lg bg-indigo-600 px-2.5 text-xs font-medium text-white hover:bg-indigo-700 active:scale-[0.98] transition">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i><span>${esc(t('newGroupBtn'))}</span>
+            </button>
+          </div>
+          <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center space-y-4 shadow-card">
+            <div class="mx-auto h-12 w-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+              <i data-lucide="pen-tool" class="w-6 h-6"></i>
+            </div>
+            <div class="space-y-1.5 max-w-md mx-auto">
+              <h2 class="text-base font-semibold text-slate-900">${esc(t('creatorEmptyTitle'))}</h2>
+              <p class="text-xs text-slate-600 leading-relaxed">${esc(t('creatorEmptyDesc'))}</p>
+            </div>
+            <div class="flex ${isWide ? 'flex-row' : 'flex-col'} items-center justify-center gap-2.5 pt-1">
+              <button type="button" data-open-create="form" class="h-9 ${isWide ? 'w-auto' : 'w-full'} px-4 rounded-xl bg-indigo-600 text-xs font-semibold text-white hover:bg-indigo-700 transition inline-flex items-center justify-center gap-1.5">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i><span>${esc(t('newGroupBtn'))}</span>
+              </button>
+              <button type="button" data-open-create="import" class="h-9 ${isWide ? 'w-auto' : 'w-full'} px-4 rounded-xl border border-indigo-200 bg-indigo-50 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition inline-flex items-center justify-center gap-1.5">
+                <i data-lucide="file-code" class="w-3.5 h-3.5"></i><span>${esc(t('creatorEmptyImportBtn'))}</span>
+              </button>
+            </div>
+          </div>
+        `;
+      }
+
+      const filters = [['all', t('all')], ['draft', t('draft')], ['published', t('published')], ['takedown', t('takedown')]];
+      const list = state.creatorFilter === 'all' ? state.creatorGroups : state.creatorGroups.filter(g => g.status === state.creatorFilter);
+      const gridCls = isWide ? 'grid grid-cols-2 gap-3.5' : 'space-y-3';
+
+      return `
+        <!-- 第一行：配额 + 主按钮（与筛选胶囊分行，390px 零折行碰撞） -->
+        <div class="flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <span class="text-xs font-semibold text-slate-700">${esc(t('quotaGroups')(used, 50))}</span>
+            <p class="text-[11px] text-slate-500 truncate">${esc(t('subsPrivacyHint'))}</p>
+          </div>
+          <button type="button" id="btn-creator-new" ${reachedMax ? 'disabled' : ''} class="shrink-0 inline-flex h-8 items-center gap-1 rounded-lg ${reachedMax ? 'bg-slate-200 text-slate-500 cursor-not-allowed' : 'bg-indigo-600 text-white hover:bg-indigo-700 active:scale-[0.98]'} px-2.5 text-xs font-medium transition">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i><span>${esc(t('newGroupBtn'))}</span>
+          </button>
+        </div>
+
+        <!-- 第二行：状态筛选胶囊 -->
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          ${filters.map(([k, l]) => `<button type="button" data-creator-filter="${k}" class="${pillCls(state.creatorFilter === k)}">${esc(l)}</button>`).join('')}
+        </div>
+
+        <!-- 任务组卡片列表 -->
+        <div class="${gridCls}">
+          ${list.map(g => {
+            const isDraft = g.status === 'draft';
+            const isDown = g.status === 'takedown';
+            const canDeletePerm = isDraft || (g.status === 'published' && g.subs === 0);
+            const alreadyJoined = state.libGroups.some(l => l.sourceGroupId === g.id);
+            const cardCls = isDown
+              ? 'border border-dashed border-slate-300 bg-slate-50/70'
+              : (isDraft ? 'border border-amber-300 bg-amber-50/50' : 'border border-slate-200/80 bg-white shadow-card');
+            const badgeCls = isDown
+              ? 'bg-slate-200/80 text-slate-600'
+              : (isDraft ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-emerald-50 text-emerald-700 border border-emerald-200');
+            const badgeTxt = isDown ? t('takedown') : (isDraft ? t('draft') : t('published'));
+            return `
+              <article class="box-border w-full rounded-2xl ${cardCls} p-4 space-y-3 flex flex-col justify-between">
+                <div class="space-y-2">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="rounded-full bg-white/90 border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-600">${esc(tx(g.subject))}</span>
+                    <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold ${badgeCls}">${esc(badgeTxt)}</span>
+                    <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 inline-flex items-center gap-0.5"><i data-lucide="lock" class="w-3 h-3"></i>${esc(t('privateLabel'))}</span>
+                  </div>
+                  <div>
+                    <h2 class="text-sm font-semibold ${isDown ? 'text-slate-700' : 'text-slate-900'} leading-snug">${esc(tx(g.title))}</h2>
+                    <p class="mt-1 text-[11px] text-slate-500">${esc(g.category)} · ${esc(g.subCategory)} · ${esc(g.type)}</p>
+                    <p class="mt-1 text-xs ${isDown ? 'text-slate-500' : 'text-slate-600'} font-medium">${esc(t('itemsCount')(g.items.length))} · ${esc(t('subsCount')(g.subs))} · ${g.updatedAt}</p>
+                  </div>
+                </div>
+
+                <div class="space-y-2 pt-1 border-t border-slate-200/60">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    ${isDown ? `
+                      <button type="button" data-republish="${g.id}" class="h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition">${esc(t('republishBtn'))}</button>
+                      <button type="button" data-open-items="${g.id}" class="ml-auto text-xs font-semibold text-slate-600 hover:text-slate-900 hover:underline">${esc(t('detailsLink'))}</button>
+                    ` : `
+                      <button type="button" data-open-items="${g.id}" class="h-8 rounded-lg border ${isDraft ? 'border-amber-300 bg-white text-amber-900 hover:bg-amber-50' : 'border-indigo-200 bg-indigo-50/80 text-indigo-700 hover:bg-indigo-100/70'} px-2.5 text-xs font-semibold transition">${esc(t('manageItemsBtn'))}</button>
+                      ${!isDraft ? `<button type="button" data-open-dist="${g.id}" class="h-8 rounded-lg border border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-50 px-2.5 text-xs font-semibold transition">${esc(t('distributeBtn'))}</button>` : ''}
+                      <button type="button" data-open-sandbox="${g.id}" class="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">${esc(t('sandboxBtn'))}</button>
+                    `}
+                  </div>
+
+                  ${!isDown ? `
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                      <div>
+                        ${!isDraft ? `
+                          <button type="button" data-join-self="${g.id}" class="inline-flex items-center gap-1 text-xs font-semibold ${alreadyJoined ? 'text-emerald-700' : 'text-indigo-600 hover:underline'}">
+                            <i data-lucide="${alreadyJoined ? 'check-circle-2' : 'book-plus'}" class="w-3.5 h-3.5"></i>
+                            <span>${esc(alreadyJoined ? t('alreadyInStudyBtn') : t('joinMyStudyBtn'))}</span>
+                          </button>
+                        ` : `
+                          <button type="button" data-publish="${g.id}" class="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline">
+                            <i data-lucide="send" class="w-3.5 h-3.5"></i><span>${esc(t('publishBtn'))}</span>
+                          </button>
+                        `}
+                      </div>
+                      <div class="flex items-center gap-3">
+                        ${!isDraft && g.subs >= 1 ? `<button type="button" data-takedown="${g.id}" class="text-xs font-semibold text-rose-600 hover:underline">${esc(t('takedownBtn'))}</button>` : ''}
+                        ${!isDraft && g.subs === 0 ? `<button type="button" data-takedown="${g.id}" class="text-xs font-medium text-slate-600 hover:underline">${esc(t('takedownBtn'))}</button>` : ''}
+                        ${canDeletePerm ? `<button type="button" data-delete-group="${g.id}" class="text-xs font-semibold text-rose-600 hover:underline">${esc(t('deletePermBtn'))}</button>` : ''}
+                      </div>
+                    </div>
+                  ` : ''}
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderItems() {
+      const g = getGroup(state.activeGroupId);
+      const isPub = g.status === 'published';
+      const isDown = g.status === 'takedown';
+      const isWide = state.viewport === 'wide';
+      const quotaPct = Math.min(100, Math.round((state.ttsDailyUsed / state.ttsDailyLimit) * 100));
+
+      const audioBadge = (it) => {
+        if (it.audio === 'draft') return `<span class="rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600">${esc(t('audioDraft'))}</span>`;
+        if (it.audio === 'ready') return `<span class="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">${esc(t('audioReady'))}</span>`;
+        if (it.audio === 'pending') return `<span class="rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-800">${esc(t('audioPending'))}</span>`;
+        if (it.audio === 'tomorrow') return `<span class="rounded-full bg-sky-50 border border-sky-200 px-2 py-0.5 text-[10px] font-semibold text-sky-700">${esc(t('audioTomorrow'))}</span>`;
+        return `<span class="rounded-full bg-rose-50 border border-rose-200 px-2 py-0.5 text-[10px] font-semibold text-rose-700">${esc(t('audioFailed'))}</span>`;
+      };
+
+      return `
+        <section class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card space-y-3">
+          <div class="flex ${isWide ? 'flex-row items-start justify-between' : 'flex-col'} gap-2.5">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <h2 class="text-base font-semibold text-slate-900">${esc(tx(g.title))}</h2>
+                <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 whitespace-nowrap shrink-0">${esc(t('itemsCount')(g.items.length))}</span>
+              </div>
+              <p class="mt-0.5 text-xs text-slate-600 leading-relaxed">${esc(g.category)} · ${esc(g.subCategory)} · ${esc(g.type)} · ${esc(t('privateLabel'))}</p>
+            </div>
+            ${!isDown ? `
+              <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button type="button" data-add-item="${g.id}" class="inline-flex h-9 items-center gap-1 rounded-xl bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700 whitespace-nowrap transition">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i><span>${esc(t('addItemBtn'))}</span>
+                </button>
+                <button type="button" data-batch-append="${g.id}" class="inline-flex h-9 items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 whitespace-nowrap transition">
+                  <i data-lucide="file-plus-2" class="w-3.5 h-3.5"></i><span>${esc(t('batchAppendBtn'))}</span>
+                </button>
+              </div>
+            ` : ''}
+          </div>
+
+          ${isPub || isDown ? `
+            <p class="flex items-center gap-1.5 rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2 text-[11px] font-medium text-slate-600">
+              <i data-lucide="lock" class="w-3.5 h-3.5 shrink-0 text-slate-500"></i>
+              <span>${esc(t('lockedMetaTip'))}</span>
+            </p>
+          ` : ''}
+
+          <!-- 创作者今日示范音配额 -->
+          <div class="rounded-xl bg-indigo-50/50 border border-indigo-100 px-3 py-2 space-y-1.5">
+            <div class="flex items-start justify-between gap-2 text-[11px]">
+              <span class="font-medium text-indigo-950 flex items-start gap-1.5 min-w-0 leading-snug"><i data-lucide="volume-2" class="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5"></i><span>${esc(t('ttsQuotaLabel')(state.ttsDailyUsed, state.ttsDailyLimit))}</span></span>
+              <span class="font-semibold text-indigo-700 shrink-0 tabular-nums">${quotaPct}%</span>
+            </div>
+            <div class="h-1.5 w-full rounded-full bg-indigo-100 overflow-hidden">
+              <div class="h-1.5 rounded-full ${state.ttsDailyUsed >= state.ttsDailyLimit ? 'bg-amber-500' : 'bg-indigo-600'} transition-all" style="width:${quotaPct}%"></div>
+            </div>
+          </div>
+        </section>
+
+        <div class="${isWide ? 'grid grid-cols-2 gap-3' : 'space-y-2.5'}">
+          ${g.items.map((it, idx) => {
+            const fail = it.audio === 'failed';
+            const cls = fail ? 'border border-rose-200 border-l-4 border-l-rose-600 bg-rose-50/80' : 'border border-slate-200/80 bg-white shadow-card';
+            const retries = state.audioRetryCount[it.id] || 0;
+            return `
+              <article class="box-border w-full rounded-2xl ${cls} p-3.5 space-y-2 flex flex-col justify-between">
+                <div class="space-y-1.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-slate-100 text-[11px] font-semibold text-slate-700">${idx + 1}</span>
+                      <h3 class="text-sm font-semibold text-slate-900 truncate">${esc(it.title)}</h3>
+                    </div>
+                    ${audioBadge(it)}
+                  </div>
+                  <p class="text-xs text-slate-600 line-clamp-2 leading-relaxed">${esc(it.content)}</p>
+                </div>
+                <div class="flex items-center justify-between gap-2 pt-1">
+                  <div>
+                    ${fail && !isDown ? `
+                      <button type="button" data-retry-audio="${it.id}" class="h-7 rounded-lg border border-rose-200 bg-white px-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 transition">${esc(t('retryAudio'))} (${retries}/3)</button>
+                    ` : `
+                      <span class="text-[11px] text-slate-500">${it.polyphone ? esc(t('polyphoneLabel') + it.polyphone) : esc(t('defaultPinyin'))}</span>
+                    `}
+                  </div>
+                  ${!isDown ? `
+                    <div class="flex items-center gap-3">
+                      <button type="button" data-edit-item="${it.id}" class="text-xs font-semibold text-indigo-600 hover:underline">${esc(t('editBtn'))}</button>
+                      <button type="button" data-del-item="${it.id}" class="text-xs font-semibold text-rose-600 hover:underline">${esc(t('deleteBtn'))}</button>
+                    </div>
+                  ` : ''}
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderCreate() {
+      const cf = state.createForm;
+      const isWide = state.viewport === 'wide';
+      const getOptLabel = (key, val) => {
+        const found = PICKER_OPTIONS[key]?.find(o => o.value === val);
+        return found ? tx(found.label) : String(val);
+      };
+      return `
+        <div class="grid grid-cols-2 gap-1 rounded-xl bg-slate-200/70 p-1 text-xs font-semibold">
+          <button type="button" data-create-mode="form" class="h-9 rounded-lg transition ${state.createMode === 'form' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">${esc(t('tabForm'))}</button>
+          <button type="button" data-create-mode="import" class="h-9 rounded-lg transition ${state.createMode === 'import' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">${esc(t('tabImport'))}</button>
+        </div>
+
+        ${state.createMode === 'form' ? `
+          <form id="form-create-group" class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card space-y-3.5" novalidate>
+            <div class="space-y-1">
+              <label for="cg-title" class="block text-xs font-semibold text-slate-700">${esc(t('groupNameLabel'))}</label>
+              <input id="cg-title" type="text" value="${esc(cf.title)}" placeholder="${esc(t('groupNamePlaceholder'))}" class="h-10 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
+            </div>
+
+            <div class="grid ${isWide ? 'grid-cols-2' : 'grid-cols-1'} gap-3">
+              <div class="space-y-1">
+                <span class="block text-xs font-semibold text-slate-700">${esc(t('subjectLabel'))}</span>
+                <button type="button" data-open-picker="subject" class="h-10 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-left flex items-center justify-between hover:border-indigo-400 transition">
+                  <span class="truncate">${esc(getOptLabel('subject', cf.subject))}</span>
+                  <i data-lucide="chevron-down" class="w-4 h-4 text-slate-500 shrink-0"></i>
+                </button>
+              </div>
+              <div class="space-y-1">
+                <span class="block text-xs font-semibold text-slate-700">${esc(t('categoryLabel'))}</span>
+                <button type="button" data-open-picker="category" class="h-10 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-left flex items-center justify-between hover:border-indigo-400 transition">
+                  <span class="truncate">${esc(getOptLabel('category', cf.category))}</span>
+                  <i data-lucide="chevron-down" class="w-4 h-4 text-slate-500 shrink-0"></i>
+                </button>
+              </div>
+              <div class="space-y-1">
+                <span class="block text-xs font-semibold text-slate-700">${esc(t('subCategoryLabel'))}</span>
+                <button type="button" data-open-picker="subCategory" class="h-10 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-left flex items-center justify-between hover:border-indigo-400 transition">
+                  <span class="truncate">${esc(getOptLabel('subCategory', cf.subCategory))}</span>
+                  <i data-lucide="chevron-down" class="w-4 h-4 text-slate-500 shrink-0"></i>
+                </button>
+              </div>
+              <div class="space-y-1">
+                <span class="block text-xs font-semibold text-slate-700">${esc(t('typeLabel'))}</span>
+                <button type="button" data-open-picker="type" class="h-10 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-left flex items-center justify-between hover:border-indigo-400 transition">
+                  <span class="truncate">${esc(getOptLabel('type', cf.type))}</span>
+                  <i data-lucide="chevron-down" class="w-4 h-4 text-slate-500 shrink-0"></i>
+                </button>
+              </div>
+              ${cf.category === '多次记忆类' ? `
+                <div class="space-y-1">
+                  <span class="block text-xs font-semibold text-slate-700">${esc(t('minReviewsLabel'))}</span>
+                  <button type="button" data-open-picker="minReviews" class="h-10 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-left flex items-center justify-between hover:border-indigo-400 transition">
+                    <span>${esc(getOptLabel('minReviews', cf.minReviews))}</span>
+                    <i data-lucide="chevron-down" class="w-4 h-4 text-slate-500 shrink-0"></i>
+                  </button>
+                </div>
+              ` : ''}
+              <div class="space-y-1">
+                <span class="block text-xs font-semibold text-slate-700">${esc(t('visibilityLabel'))}</span>
+                <div class="h-10 w-full rounded-xl border border-slate-200 bg-slate-100/80 px-3.5 text-sm text-slate-600 flex items-center justify-between">
+                  <span class="inline-flex items-center gap-1.5 font-medium"><i data-lucide="lock" class="w-3.5 h-3.5 text-slate-500"></i>${esc(t('privateLabel'))}</span>
+                  <span class="text-[11px] text-slate-500">${esc(state.lang === 'en-US' ? 'Locked' : '已锁定')}</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2 text-[11px] text-slate-600 space-y-0.5">
+              <p>${esc(t('visibilityLockedTip'))}</p>
+              <p>${esc(t('specLimitsTip'))}</p>
+            </div>
+            <button type="submit" class="h-10 w-full rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 active:scale-[0.98] transition">${esc(t('createEmptySubmit'))}</button>
+          </form>
+        ` : `
+          <div class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label for="import-textarea" class="text-xs font-semibold text-slate-700">${esc(t('pasteCodeLabel'))}</label>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="btn-load-sample" class="h-8 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition inline-flex items-center gap-1">
+                  <i data-lucide="file-text" class="w-3.5 h-3.5"></i><span>${esc(t('loadSample'))}</span>
+                </button>
+                <button type="button" data-copy-ai-prompt="1" class="h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition inline-flex items-center gap-1">
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-600"></i><span>${esc(t('copyAiPromptBtn'))}</span>
+                </button>
+              </div>
+            </div>
+            <textarea id="import-textarea" rows="10" placeholder="${esc(t('pastePlaceholder'))}" class="w-full rounded-xl border border-slate-300 bg-slate-50/50 p-3 font-mono text-xs text-slate-900 leading-relaxed focus:border-indigo-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100"></textarea>
+            <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-500">
+              <span>${esc(t('specLimitsTip'))}</span>
+              <span>${esc(t('visibilityLockedTip'))}</span>
+            </div>
+            <div id="import-error" class="hidden rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 leading-relaxed"></div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <button type="button" data-import-submit="draft" class="h-9 rounded-xl border border-indigo-200 bg-indigo-50 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition">${esc(t('saveDraft'))}</button>
+              <button type="button" data-import-submit="published" class="h-9 rounded-xl bg-indigo-600 text-xs font-semibold text-white hover:bg-indigo-700 transition">${esc(t('publishNow'))}</button>
+            </div>
+          </div>
+        `}
+      `;
+    }
+
+    function renderSandbox() {
+      const g = getGroup(state.activeGroupId);
+      const total = g.items.length || 1;
+      const idx = Math.min(state.sandboxIndex, total - 1);
+      const it = g.items[idx] || { title: '示例篇目', content: '暂无题目内容', audio: 'draft' };
+      const isAudioUsable = it.audio === 'ready';
+      const isDraftAudio = it.audio === 'draft';
+
+      return `
+        <div class="rounded-xl border border-amber-300 bg-amber-50/70 px-3.5 py-2.5 text-xs font-semibold text-amber-900 flex items-center gap-2">
+          <i data-lucide="eye" class="w-4 h-4 shrink-0"></i><span>${esc(t('sandboxBanner'))}</span>
+        </div>
+
+        <article class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">${esc(g.subCategory)}</span>
+            <span class="text-xs font-medium text-slate-500">${idx + 1} / ${total}</span>
+          </div>
+
+          <h2 class="text-lg font-semibold text-slate-900">${esc(it.title)}</h2>
+          <p class="text-base leading-[1.85] text-slate-800">${esc(it.content)}</p>
+
+          ${isDraftAudio ? `
+            <button type="button" data-sandbox-play-draft="${it.id}" class="w-full rounded-xl bg-indigo-50 border border-indigo-200 px-3.5 py-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 flex items-center justify-center gap-2 transition">
+              <i data-lucide="volume-2" class="w-4 h-4 shrink-0"></i>
+              <span>${esc(t('sandboxDraftAudioBtn'))}</span>
+            </button>
+          ` : (isAudioUsable ? `
+            <button type="button" data-go-toast="${esc(state.lang === 'en-US' ? 'Playing standard reference audio...' : '正在播放平台标准示范朗读音频...')}" class="w-full rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 flex items-center justify-center gap-2 transition">
+              <i data-lucide="play-circle" class="w-4 h-4 shrink-0"></i>
+              <span>${esc(t('sandboxReadyAudioBtn'))}</span>
+            </button>
+          ` : `
+            <div class="rounded-xl bg-amber-50/70 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900 flex items-start gap-2 leading-relaxed">
+              <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 mt-0.5 text-amber-700"></i>
+              <span>${esc(t('sandboxAudioFallback'))}</span>
+            </div>
+          `)}
+
+          <button type="button" data-go-toast="${esc(state.lang === 'en-US' ? 'Preview mode: recording not saved' : '预览模式不触发真实录音与批改，不写入学习记录')}" class="h-10 w-full rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition inline-flex items-center justify-center gap-2">
+            <i data-lucide="mic" class="w-4 h-4"></i><span>${esc(t('sandboxMockRecite'))}</span>
+          </button>
+
+          ${total > 1 ? `
+            <div class="flex items-center justify-between pt-1">
+              <button type="button" data-sandbox-step="-1" ${idx === 0 ? 'disabled' : ''} class="h-9 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed hover:bg-slate-50 transition">${esc(t('prevItem'))}</button>
+              <button type="button" data-sandbox-step="1" ${idx >= total - 1 ? 'disabled' : ''} class="h-9 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed hover:bg-slate-50 transition">${esc(t('nextItem'))}</button>
+            </div>
+          ` : ''}
+        </article>
+      `;
+    }
+
+    function renderDistribute() {
+      const g = getGroup(state.activeGroupId);
+      const groupCodes = state.codes.filter(c => c.groupId === g.id);
+      const activeCount = groupCodes.filter(c => c.status === 'active').length;
+      const reachedMax = activeCount >= 20;
+      const isWide = state.viewport === 'wide';
+
+      return `
+        <section class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card space-y-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <h2 class="text-sm font-semibold text-slate-900 truncate">${esc(tx(g.title))}</h2>
+              <p class="mt-0.5 text-xs font-medium text-indigo-700">${esc(t('distQuota')(activeCount, 20))} · ${esc(t('subsCount')(g.subs))}</p>
+            </div>
+            <button type="button" id="btn-gen-code" ${reachedMax ? 'disabled' : ''} class="shrink-0 inline-flex h-9 items-center gap-1 rounded-xl ${reachedMax ? 'bg-slate-200 text-slate-500 cursor-not-allowed' : 'bg-indigo-600 text-white hover:bg-indigo-700'} px-3 text-xs font-semibold transition">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i><span>${esc(t('newCodeBtn'))}</span>
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500 leading-relaxed">${esc(t('distDesc'))}</p>
+        </section>
+
+        <div class="${isWide ? 'grid grid-cols-2 gap-3' : 'space-y-3'}">
+          ${groupCodes.map(c => {
+            const inactive = c.status !== 'active';
+            const cardCls = inactive ? 'border border-dashed border-slate-300 bg-slate-50/70' : 'border border-slate-200/80 bg-white shadow-card';
+            const stText = c.status === 'active' ? t('statusActive') : (c.status === 'exhausted' ? t('statusExhausted') : (c.status === 'expired' ? t('statusExpired') : t('statusRevoked')));
+            const stCls = inactive ? 'bg-slate-200/80 text-slate-600' : 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+            return `
+              <article class="box-border w-full rounded-2xl ${cardCls} p-3.5 space-y-2.5">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${stCls}">${esc(stText)}</span>
+                      <span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700">${esc(c.type === 'single' ? t('singleCode') : t('sharedCode'))}</span>
+                    </div>
+                    <div class="mt-2 font-mono text-lg font-semibold tracking-widest ${inactive ? 'text-slate-600' : 'text-slate-900'}">${esc(c.code)}</div>
+                    <p class="mt-0.5 text-xs text-slate-500">${c.used} / ${c.max} · ${esc(c.expires || (state.lang === 'en-US' ? 'No expiry' : '长期有效'))}</p>
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                  ${!inactive ? `
+                    <button type="button" data-copy-code="${c.code}" class="h-8 rounded-lg bg-indigo-600 px-2.5 text-xs font-semibold text-white hover:bg-indigo-700 inline-flex items-center gap-1 transition">
+                      <i data-lucide="copy" class="w-3.5 h-3.5"></i><span>${esc(t('copyCodeBtn'))}</span>
+                    </button>
+                    <button type="button" data-copy-share="${c.code}" data-share-group="${esc(tx(g.title))}" class="h-8 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 inline-flex items-center gap-1 transition">
+                      <i data-lucide="share-2" class="w-3.5 h-3.5"></i><span>${esc(t('copyShareBtn'))}</span>
+                    </button>
+                    <button type="button" data-revoke="${c.id}" class="h-8 rounded-lg border border-rose-200 bg-white px-2.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 transition">${esc(t('revokeBtn'))}</button>
+                  ` : `<span class="text-xs text-slate-500">${esc(stText)}</span>`}
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderLibrary() {
+      if (state.libEmptyDemo || state.libGroups.length === 0) {
+        return `
+          <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-center space-y-3 shadow-card">
+            <h2 class="text-sm font-semibold text-slate-900">${esc(t('emptyLibTitle'))}</h2>
+            <p class="text-xs text-slate-600 leading-relaxed">${esc(t('emptyLibDesc'))}</p>
+            <button type="button" id="btn-open-redeem" class="inline-flex h-10 items-center gap-1.5 rounded-xl bg-indigo-50 border border-indigo-200 px-4 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition">
+              <i data-lucide="key" class="w-4 h-4"></i><span>${esc(t('redeemTitle'))}</span>
+            </button>
+          </div>
+          <article class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card space-y-3">
+            <div class="flex items-center gap-1.5">
+              <span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">${esc(t('starterTag'))}</span>
+              <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">${esc(state.lang === 'en-US' ? 'Chinese' : '语文')}</span>
+            </div>
+            <div>
+              <h3 class="text-sm font-semibold text-slate-900">${esc(state.lang === 'en-US' ? 'Junior High Classical Poems Starter (10)' : '初中必背古诗文精选（10 篇）')}</h3>
+              <p class="mt-0.5 text-xs text-slate-600">${esc(state.lang === 'en-US' ? 'Includes reference audio and character-level alignment. Start item 1 immediately.' : '含示范朗读与逐字拼音对齐，加入即刻直达第 1 篇背诵。')}</p>
+            </div>
+            <button type="button" id="btn-join-starter" class="h-10 w-full rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition">${esc(t('starterJoinBtn'))}</button>
+          </article>
+          ${renderRemovedSection()}
+        `;
+      }
+
+      const subjects = ['ALL', ...Array.from(new Set(state.libGroups.map(g => g.subject['zh-CN'])))];
+      const statuses = [['ALL', t('all')], ['in_progress', t('statusInProgress')], ['completed', t('statusCompleted')]];
+
+      const filtered = state.libGroups.filter(g => {
+        if (state.libSubject !== 'ALL' && g.subject['zh-CN'] !== state.libSubject) return false;
+        const doneAll = g.total > 0 && g.done >= g.total;
+        if (state.libStatus === 'in_progress' && doneAll) return false;
+        if (state.libStatus === 'completed' && !doneAll) return false;
+        return true;
+      });
+      const sorted = [...filtered].sort((a, b) => Number(b.pinned) - Number(a.pinned));
+
+      return `
+        <!-- 正文顶部操作行：+ 输入订阅码轻按钮 + 状态筛选 -->
+        <div class="flex items-center justify-between gap-2">
+          <button type="button" id="btn-open-redeem" class="shrink-0 inline-flex h-9 items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 active:scale-[0.98] transition">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i><span>${esc(t('redeemBtn'))}</span>
+          </button>
+          <div class="flex items-center gap-1 overflow-x-auto pb-0.5">
+            ${statuses.map(([k, l]) => `<button type="button" data-lib-status="${k}" class="${pillCls(state.libStatus === k, true)}">${esc(l)}</button>`).join('')}
+          </div>
+        </div>
+
+        <!-- 科目筛选胶囊 -->
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          ${subjects.map(s => `<button type="button" data-lib-sub="${esc(s)}" class="${pillCls(state.libSubject === s)}">${esc(s === 'ALL' ? t('all') : s)}</button>`).join('')}
+        </div>
+
+        <!-- 已订阅任务组卡片 -->
+        <div class="space-y-3">
+          ${sorted.map(g => {
+            const pct = g.total ? Math.round((g.done / g.total) * 100) : 0;
+            return `
+              <article class="box-border w-full rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card space-y-3">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">${esc(tx(g.subject))}</span>
+                      ${g.pinned ? `<span class="inline-flex items-center gap-0.5 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700"><i data-lucide="pin" class="w-3 h-3"></i>${esc(t('pinnedBadge'))}</span>` : ''}
+                      ${g.newItemsCount > 0 ? `<span class="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">${esc(t('newItemsBadge')(g.newItemsCount))}</span>` : ''}
+                    </div>
+                    <h2 class="mt-2 text-sm font-semibold text-slate-900 truncate">${esc(tx(g.title))}</h2>
+                    <p class="mt-0.5 text-xs text-slate-500">by ${esc(tx(g.creatorName))} · ${esc(t('masteredProgress')(g.done, g.total))}</p>
+                  </div>
+                  <button type="button" data-open-lib="${g.id}" class="shrink-0 h-8 rounded-lg border border-indigo-200 bg-indigo-50/80 px-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100/70 transition">${esc(t('enterPractice'))}</button>
+                </div>
+
+                <div class="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                  <div class="h-1.5 rounded-full bg-emerald-500 transition-all" style="width:${pct}%"></div>
+                </div>
+
+                <div class="flex items-center justify-between gap-2 text-xs pt-0.5">
+                  <button type="button" data-pin-lib="${g.id}" class="inline-flex items-center gap-1 font-semibold ${g.pinned ? 'text-indigo-600' : 'text-slate-700 hover:text-indigo-600'}">
+                    <i data-lucide="pin" class="w-3.5 h-3.5"></i><span>${esc(g.pinned ? t('unpinBtn') : t('pinBtn'))}</span>
+                  </button>
+                  <button type="button" data-rm-lib="${g.id}" class="font-semibold text-rose-600 hover:underline">${esc(t('removeLibBtn'))}</button>
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </div>
+
+        ${renderRemovedSection()}
+      `;
+    }
+
+    function renderRemovedSection() {
+      const n = state.removedLibGroups.length;
+      if (n === 0) return '';
+      return `
+        <section class="pt-2 space-y-2.5">
+          <button type="button" id="btn-toggle-removed" aria-expanded="${state.removedExpanded ? 'true' : 'false'}" class="w-full flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition">
+            <span>${esc(t('removedSectionTitle')(n))}</span>
+            <i data-lucide="${state.removedExpanded ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4 text-slate-500"></i>
+          </button>
+          ${state.removedExpanded ? `
+            <div class="space-y-2.5">
+              <p class="text-[11px] text-slate-500 px-1 leading-relaxed">${esc(t('removedSectionTip'))}</p>
+              ${state.removedLibGroups.map(g => `
+                <article class="box-border w-full rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-3.5 flex items-center justify-between gap-3">
+                  <div class="min-w-0">
+                    <h3 class="text-sm font-semibold text-slate-700 truncate">${esc(tx(g.title))}</h3>
+                    <p class="mt-0.5 text-xs text-slate-500">by ${esc(tx(g.creatorName))} · ${esc(t('masteredProgress')(g.done, g.total))}</p>
+                  </div>
+                  <button type="button" data-restore-lib="${g.id}" class="shrink-0 h-8 rounded-lg border border-indigo-200 bg-white px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 transition">${esc(t('restoreStudyBtn'))}</button>
+                </article>
+              `).join('')}
+            </div>
+          ` : ''}
+        </section>
+      `;
+    }
+
+    function renderGroupDetail() {
+      const g = getLibGroup(state.activeLibGroupId);
+      return `
+        <div class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card space-y-1.5">
+          <h2 class="text-base font-semibold text-slate-900">${esc(tx(g.title))}</h2>
+          <p class="text-xs text-slate-600">${esc(t('detailSubtitle')(tx(g.creatorName), g.done, g.total))}</p>
+        </div>
+
+        <div class="rounded-2xl border border-slate-200/80 bg-white shadow-card overflow-hidden divide-y divide-slate-100">
+          ${g.items.map((it, i) => `
+            <button type="button" data-go-toast="${esc(state.lang === 'en-US' ? `Start free practice: ${it.title}` : `进入《${it.title}》自由练习`)}" class="w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-slate-50 transition">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-slate-100 text-[11px] font-semibold text-slate-600">${i + 1}</span>
+                <div class="min-w-0">
+                  <div class="text-sm font-medium text-slate-900 truncate">${esc(it.title)}</div>
+                  <div class="text-xs text-slate-500">${esc(tx(it.next))}</div>
+                </div>
+              </div>
+              <span class="text-xs font-semibold text-indigo-600 shrink-0">${esc(t('enterPractice'))} →</span>
+            </button>
+          `).join('')}
+        </div>
+
+        <p class="text-[11px] text-slate-500 px-1 leading-relaxed">${esc(t('detailRemovedNote'))}</p>
+      `;
+    }
+
+    function updateConsoleBar() {
+      const dir = document.getElementById('proto-dir-link');
+      if (dir) dir.textContent = t('dirLink');
+      const titleEl = document.getElementById('proto-title-label');
+      if (titleEl) titleEl.textContent = t('protoTitle');
+      const setBtn = (id, label, on) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.textContent = label;
+        el.className = `px-2 py-1 rounded-md font-medium transition ${on ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'}`;
+      };
+      setBtn('btn-vp-mobile', t('vpMobile'), state.viewport === 'mobile');
+      setBtn('btn-vp-tablet', t('vpTablet'), state.viewport === 'tablet');
+      setBtn('btn-vp-wide', t('vpWide'), state.viewport === 'wide');
+      setBtn('btn-jump-creator', t('jumpCreator'), isCreatorFamilyView(state.view) && !state.creatorEmptyDemo);
+      setBtn('btn-jump-creator-empty', t('jumpCreatorEmpty'), state.view === 'creator' && state.creatorEmptyDemo);
+      setBtn('btn-jump-lib', t('jumpLib'), (state.view === 'library' || state.view === 'detail') && !state.libEmptyDemo);
+      setBtn('btn-jump-lib-empty', t('jumpLibEmpty'), state.view === 'library' && state.libEmptyDemo);
+    }
+
+    function render() {
+      document.documentElement.lang = state.lang;
+      const frame = document.getElementById('app-frame');
+      if (!isEmbed && frame) {
+        frame.classList.remove('max-w-[390px]', 'max-w-[720px]', 'max-w-[1024px]');
+        frame.classList.add(getActiveWidthClass());
+      }
+      updateConsoleBar();
+      renderTopbar();
+      renderTabbar();
+
+      const main = document.getElementById('app-main');
+      if (state.view === 'creator') main.innerHTML = renderCreator();
+      else if (state.view === 'items') main.innerHTML = renderItems();
+      else if (state.view === 'create') main.innerHTML = renderCreate();
+      else if (state.view === 'sandbox') main.innerHTML = renderSandbox();
+      else if (state.view === 'distribute') main.innerHTML = renderDistribute();
+      else if (state.view === 'detail') main.innerHTML = renderGroupDetail();
+      else main.innerHTML = renderLibrary();
+
+      window.lucide?.createIcons();
+    }
+
+    function openPickerDrawer(fieldKey) {
+      const options = PICKER_OPTIONS[fieldKey] || [];
+      const current = state.createForm[fieldKey];
+      const titleMap = {
+        subject: t('subjectLabel'),
+        category: t('categoryLabel'),
+        subCategory: t('subCategoryLabel'),
+        type: t('typeLabel'),
+        minReviews: t('minReviewsLabel')
+      };
+      openDrawer(titleMap[fieldKey] || '', `
+        <div class="space-y-2">
+          ${options.map(o => {
+            const active = o.value === current;
+            return `
+              <button type="button" data-pick-key="${fieldKey}" data-pick-val="${esc(o.value)}" class="w-full min-h-[48px] rounded-xl border px-4 py-2.5 text-sm text-left flex items-center justify-between transition ${active ? 'border-indigo-500 bg-indigo-50/70 text-indigo-700 font-semibold' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}">
+                <span>${esc(tx(o.label))}</span>
+                ${active ? '<i data-lucide="check" class="w-4 h-4 text-indigo-600"></i>' : ''}
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `);
+    }
+
+    function openItemEditor(group, existingItem) {
+      const isNew = !existingItem;
+      const it = existingItem || { title: '', content: '', polyphone: '' };
+      openDrawer(isNew ? t('newItemTitle') : t('editItemTitle'), `
+        ${!isNew ? `<p class="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900 leading-relaxed">${esc(t('hotUpdateTip'))}</p>` : ''}
+        <div class="space-y-1">
+          <label for="ei-title" class="block text-xs font-semibold text-slate-700">${esc(t('itemTitleLabel'))}</label>
+          <input id="ei-title" type="text" value="${esc(it.title)}" placeholder="${esc(t('itemTitlePlaceholder'))}" class="h-10 w-full rounded-xl border border-slate-300 px-3.5 text-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
+        </div>
+        <div class="space-y-1">
+          <div class="flex items-center justify-between">
+            <label for="ei-content" class="block text-xs font-semibold text-slate-700">${esc(t('itemContentLabel'))}</label>
+            <span id="ei-counter" class="text-[11px] text-slate-500">${it.content.length} / 2000</span>
+          </div>
+          <textarea id="ei-content" rows="5" class="w-full rounded-xl border border-slate-300 p-3 text-sm leading-relaxed focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100">${esc(it.content)}</textarea>
+        </div>
+        <div class="space-y-1">
+          <label for="ei-poly" class="block text-xs font-semibold text-slate-700">${esc(t('itemPolyLabel'))}</label>
+          <input id="ei-poly" type="text" value="${esc(it.polyphone || '')}" placeholder="${esc(t('itemPolyPlaceholder'))}" class="h-10 w-full rounded-xl border border-slate-300 px-3.5 text-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
+        </div>
+        <button type="button" id="btn-ei-save" class="h-10 w-full rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition">${esc(isNew ? t('save') : t('saveHotUpdate'))}</button>
+      `);
+      const ta = document.getElementById('ei-content');
+      const counter = document.getElementById('ei-counter');
+      ta?.addEventListener('input', () => {
+        const len = ta.value.length;
+        counter.textContent = `${len} / 2000`;
+        counter.className = len > 2000 ? 'text-[11px] font-semibold text-rose-600' : 'text-[11px] text-slate-500';
+      });
+      document.getElementById('btn-ei-save')?.addEventListener('click', () => {
+        const title = document.getElementById('ei-title').value.trim();
+        const content = ta.value.trim();
+        const polyphone = document.getElementById('ei-poly').value.trim();
+        if (!title || !content) { showToast(state.lang === 'en-US' ? 'Please enter title and text' : '请填写单题标题与原文内容'); return; }
+        if (content.length > 2000) { showToast(state.lang === 'en-US' ? 'Text exceeds 2,000 characters' : '单题原文不能超过 2,000 字'); return; }
+        if (isNew && group.items.length >= 300) { showToast(state.lang === 'en-US' ? 'Max 300 items per group' : '单任务组最多包含 300 道有效题'); return; }
+
+        const apply = () => {
+          const isPub = group.status === 'published';
+          let nextAudio = 'draft';
+          if (isPub) {
+            if (state.ttsDailyUsed < state.ttsDailyLimit) {
+              state.ttsDailyUsed += 1;
+              nextAudio = 'pending';
+            } else {
+              nextAudio = 'tomorrow';
+            }
+          }
+          if (isNew) {
+            group.items.push({ id: 'it-' + Date.now(), title, content, polyphone, audio: nextAudio });
+            syncLibNewItems(group.id, 1);
+            showToast(isPub
+              ? (nextAudio === 'tomorrow' ? t('ttsQuotaFullTip') : (state.lang === 'en-US' ? 'Item added; generating reference audio' : '已新增单题，正在异步生成示范音'))
+              : (state.lang === 'en-US' ? 'Draft item added (on-demand audio)' : '已添加草稿单题（不消耗今日示范音配额）'));
+          } else {
+            existingItem.title = title;
+            existingItem.content = content;
+            existingItem.polyphone = polyphone;
+            if (isPub) existingItem.audio = nextAudio;
+            showToast(state.lang === 'en-US' ? 'Hot-update saved; learner progress 100% preserved' : '热更新已生效，100% 保留学习者既有复习进度');
+          }
+          closeOverlays();
+          render();
+        };
+
+        if (!isNew && group.status === 'published' && textDiffRatio(existingItem.content, content) > 0.5) {
+          closeOverlays();
+          openConfirmModal(t('bigChangeTitle'), t('bigChangeDesc'), t('stillUpdate'), apply, false);
+        } else {
+          apply();
+        }
+      });
+    }
+
+    function syncLibNewItems(sourceGroupId, addedCount) {
+      const lib = state.libGroups.find(l => l.sourceGroupId === sourceGroupId);
+      const src = getGroup(sourceGroupId);
+      if (lib && src) {
+        lib.total = src.items.length;
+        lib.newItemsCount = (lib.newItemsCount || 0) + addedCount;
+      }
+    }
+
+    function openBatchAppendDrawer(group) {
+      openDrawer(t('batchAppendTitle'), `
+        <p class="text-xs text-slate-600 leading-relaxed">${esc(t('batchAppendDesc'))}</p>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" id="btn-append-sample" class="h-8 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition">${esc(t('loadDupSampleBtn'))}</button>
+          <button type="button" data-copy-ai-prompt="1" class="h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition inline-flex items-center gap-1"><i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-600"></i><span>${esc(t('copyAiPromptBtn'))}</span></button>
+        </div>
+        <textarea id="append-textarea" rows="8" placeholder="${esc(t('pastePlaceholder'))}" class="w-full rounded-xl border border-slate-300 bg-slate-50/50 p-3 font-mono text-xs text-slate-900 leading-relaxed focus:border-indigo-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100"></textarea>
+        <div id="append-feedback" class="hidden rounded-xl px-3 py-2 text-xs leading-relaxed"></div>
+        <button type="button" id="btn-append-run" class="h-10 w-full rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition">${esc(t('checkAndAppendBtn'))}</button>
+      `);
+      document.getElementById('btn-append-sample')?.addEventListener('click', () => {
+        const ta = document.getElementById('append-textarea');
+        if (ta) ta.value = SAMPLE_APPEND_JSON;
+      });
+      document.getElementById('btn-append-run')?.addEventListener('click', () => {
+        const raw = document.getElementById('append-textarea')?.value || '';
+        const fb = document.getElementById('append-feedback');
+        try {
+          const parsed = parseStructuredText(raw);
+          const incoming = Array.isArray(parsed) ? parsed : (parsed.items || []);
+          if (!Array.isArray(incoming) || incoming.length === 0) throw new Error(state.lang === 'en-US' ? 'Missing items array' : '缺少 items 题目数组');
+          const norm = (s) => String(s || '').replace(/\s+/g, '');
+          const existingKeys = new Set(group.items.map(x => norm(x.title) + '::' + norm(x.content)));
+          const toAdd = [];
+          let skipped = 0;
+          for (let i = 0; i < incoming.length; i++) {
+            const x = incoming[i];
+            if (!x.title || !x.content) throw new Error(state.lang === 'en-US' ? `Item ${i + 1} missing title or content` : `第 ${i + 1} 题缺少 title 或 content`);
+            if (x.content.length > 2000) throw new Error(state.lang === 'en-US' ? `Item ${i + 1} exceeds 2,000 chars` : `第 ${i + 1} 题原文超过 2,000 字上限`);
+            const key = norm(x.title) + '::' + norm(x.content);
+            if (existingKeys.has(key)) { skipped++; continue; }
+            existingKeys.add(key);
+            toAdd.push(x);
+          }
+          if (toAdd.length === 0) {
+            fb.className = 'rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900';
+            fb.textContent = t('noNewItemsErr');
+            return;
+          }
+          if (group.items.length + toAdd.length > 300) {
+            throw new Error(state.lang === 'en-US' ? 'Exceeds 300-item group limit' : '去重后累计题数超过 300 题上限');
+          }
+          toAdd.forEach((x, idx) => {
+            let audioState = 'draft';
+            if (group.status === 'published') {
+              if (state.ttsDailyUsed < state.ttsDailyLimit) { state.ttsDailyUsed += 1; audioState = 'pending'; }
+              else audioState = 'tomorrow';
+            }
+            group.items.push({ id: 'ap-' + Date.now() + '-' + idx, title: x.title, content: x.content, polyphone: x.polyphone || '', audio: audioState });
+          });
+          syncLibNewItems(group.id, toAdd.length);
+          closeOverlays();
+          render();
+          showToast(t('dupSummary')(skipped, toAdd.length));
+        } catch (err) {
+          fb.className = 'rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700';
+          fb.textContent = (state.lang === 'en-US' ? 'Validation error: ' : '校验失败：') + err.message;
+        }
+      });
+    }
+
+    function openGenerateCodeDrawer(group) {
+      let selectedType = 'shared';
+      const renderContent = () => `
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-pick-ctype="shared" class="h-9 rounded-xl border text-xs font-semibold transition ${selectedType === 'shared' ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-300 bg-white text-slate-700'}">${esc(t('sharedCode'))}</button>
+          <button type="button" data-pick-ctype="single" class="h-9 rounded-xl border text-xs font-semibold transition ${selectedType === 'single' ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-300 bg-white text-slate-700'}">${esc(t('singleCode'))}</button>
+        </div>
+        ${selectedType === 'shared' ? `
+          <div class="space-y-1">
+            <label for="gc-max" class="block text-xs font-semibold text-slate-700">${esc(t('genCodeLimitLabel'))}</label>
+            <input id="gc-max" type="number" min="2" max="500" value="30" class="h-10 w-full rounded-xl border border-slate-300 px-3.5 text-sm focus:border-indigo-600 focus:outline-none" />
+          </div>
+        ` : ''}
+        <div class="space-y-1">
+          <label for="gc-exp" class="block text-xs font-semibold text-slate-700">${esc(t('genCodeExpireLabel'))}</label>
+          <input id="gc-exp" type="date" value="2027-06-30" class="h-10 w-full rounded-xl border border-slate-300 px-3.5 text-sm focus:border-indigo-600 focus:outline-none" />
+        </div>
+        <p class="text-[11px] text-slate-500">${esc(t('genCodeDoneTip'))}</p>
+        <button type="button" id="btn-gc-submit" class="h-10 w-full rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition">${esc(t('genCodeSubmit'))}</button>
+      `;
+
+      const mount = () => {
+        openDrawer(t('genCodeTitle'), renderContent());
+        document.querySelectorAll('[data-pick-ctype]').forEach(btn => {
+          btn.addEventListener('click', () => { selectedType = btn.dataset.pickCtype; mount(); });
+        });
+        document.getElementById('btn-gc-submit')?.addEventListener('click', () => {
+          const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+          let code = '';
+          for (let i = 0; i < 8; i++) code += chars[Math.floor(Math.random() * chars.length)];
+          const maxVal = selectedType === 'single' ? 1 : Math.max(2, Number(document.getElementById('gc-max')?.value || 30));
+          const expires = document.getElementById('gc-exp')?.value || '';
+          state.codes.unshift({ id: 'c-' + Date.now(), code, groupId: group.id, type: selectedType, used: 0, max: maxVal, status: 'active', expires });
+          render();
+          openDrawer(t('genCodeDoneTitle'), `
+            <div class="rounded-2xl bg-indigo-50/70 border border-indigo-200 p-4 text-center space-y-1.5">
+              <div class="font-mono text-2xl font-bold tracking-[0.2em] text-indigo-950">${esc(code)}</div>
+              <p class="text-xs text-slate-600">${esc(tx(group.title))}</p>
+            </div>
+            <p class="text-xs text-slate-500 leading-relaxed">${esc(t('genCodeDoneTip'))}</p>
+            <div class="grid grid-cols-2 gap-2.5">
+              <button type="button" data-copy-code="${code}" class="h-9 rounded-xl bg-indigo-600 text-xs font-semibold text-white hover:bg-indigo-700 transition">${esc(t('copyCodeBtn'))}</button>
+              <button type="button" data-copy-share="${code}" data-share-group="${esc(tx(group.title))}" class="h-9 rounded-xl border border-indigo-200 bg-indigo-50 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition">${esc(t('copyShareBtn'))}</button>
+            </div>
+          `);
+        });
+      };
+      mount();
+    }
+
+    function openRedeemDrawer() {
+      openDrawer(t('redeemTitle'), `
+        <p class="text-xs text-slate-600 leading-relaxed">${esc(t('redeemDesc'))}</p>
+        <input id="redeem-input" type="text" maxlength="14" placeholder="${esc(t('redeemPlaceholder'))}" class="h-12 w-full rounded-xl border border-slate-300 px-4 font-mono text-base uppercase tracking-widest focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
+        <p id="redeem-err" class="hidden text-xs text-rose-700"></p>
+        <p class="text-[11px] text-slate-500">${esc(t('redeemHint'))}</p>
+        <button type="button" id="btn-redeem-ok" class="h-10 w-full rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition">${esc(t('redeemSubmit'))}</button>
+      `);
+      document.getElementById('btn-redeem-ok')?.addEventListener('click', () => {
+        const inp = document.getElementById('redeem-input');
+        const err = document.getElementById('redeem-err');
+        const code = (inp.value || '').replace(/\s+/g, '').toUpperCase();
+        inp.value = code;
+        const showErr = (m) => { err.textContent = m; err.classList.remove('hidden'); inp.classList.add('border-rose-400', 'bg-rose-50/40'); };
+        if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) return showErr(state.lang === 'en-US' ? 'Invalid 8-character code (no 0/O/1/I)' : '订阅码无效，请核对后重试（不含 0/O/1/I）');
+        if (state.libGroups.some(g => g.code === code)) return showErr(state.lang === 'en-US' ? 'You have already subscribed to this group' : '你已订阅该任务组');
+
+        const removedIdx = state.removedLibGroups.findIndex(g => g.code === code);
+        if (removedIdx >= 0) {
+          const [restored] = state.removedLibGroups.splice(removedIdx, 1);
+          state.libEmptyDemo = false;
+          state.libGroups.unshift(restored);
+          closeOverlays();
+          render();
+          showToast(state.lang === 'en-US' ? 'Restored group with previous progress' : '兑换成功，已自动恢复此前复习进度');
+          return;
+        }
+        if (code === 'EXH9T3Q7' || code === 'OLD4H2P9') return showErr(state.lang === 'en-US' ? 'This code has expired or been revoked' : '订阅码已失效');
+        if (code === 'NEW7P2K4' || state.codes.some(c => c.code === code && c.status === 'active')) {
+          state.libEmptyDemo = false;
+          state.libGroups.unshift({
+            id: 'lg-' + Date.now(),
+            sourceGroupId: null,
+            code,
+            creatorName: { 'zh-CN': '苏老师', 'en-US': 'Mr. Su' },
+            subject: { 'zh-CN': '语文', 'en-US': 'Chinese' },
+            type: '背诵助手',
+            title: { 'zh-CN': '八年级上册古诗文新组', 'en-US': 'Grade 8 Poems Pack' },
+            done: 0,
+            total: 6,
+            newItemsCount: 0,
+            pinned: false,
+            items: [{ title: '《野望》', status: 'new', next: { 'zh-CN': '待新学', 'en-US': 'To learn' } }]
+          });
+          closeOverlays();
+          render();
+          showToast(state.lang === 'en-US' ? 'Redeemed! Added to Library' : '兑换成功，已加入任务库');
+          return;
+        }
+        showErr(state.lang === 'en-US' ? 'Invalid code, please check and try again' : '订阅码无效，请核对后重试');
+      });
+    }
+
+    document.addEventListener('click', (e) => {
+      const target = e.target.closest('button, [data-close-overlay]');
+      if (!target) return;
+      if (target.dataset.closeOverlay) { closeOverlays(); return; }
+
+      if (target.id === 'btn-lang') { state.lang = state.lang === 'zh-CN' ? 'en-US' : 'zh-CN'; render(); return; }
+      if (target.id === 'btn-vp-mobile') { state.viewport = 'mobile'; render(); return; }
+      if (target.id === 'btn-vp-tablet') { state.viewport = 'tablet'; render(); return; }
+      if (target.id === 'btn-vp-wide') {
+        state.viewport = 'wide';
+        render();
+        if (!isCreatorFamilyView(state.view)) {
+          showToast(state.lang === 'en-US' ? 'Creator pages widen to 1024px; Library stays 720px' : '创作与题目管理页放宽至 1024px，任务库保持 720px 居中');
+        }
+        return;
+      }
+
+      if (target.id === 'btn-jump-creator') { state.creatorEmptyDemo = false; state.view = 'creator'; render(); return; }
+      if (target.id === 'btn-jump-creator-empty') { state.creatorEmptyDemo = true; state.view = 'creator'; render(); return; }
+      if (target.id === 'btn-jump-lib') { state.libEmptyDemo = false; state.view = 'library'; render(); return; }
+      if (target.id === 'btn-jump-lib-empty') { state.libEmptyDemo = true; state.view = 'library'; render(); return; }
+
+      if (target.dataset.back) { state.view = target.dataset.back; render(); return; }
+      if (target.dataset.nav) { state.view = target.dataset.nav; render(); return; }
+      if (target.id === 'btn-creator-new') {
+        if (state.creatorGroups.length >= 50) { showToast(t('quotaReached')); return; }
+        state.createMode = 'form';
+        state.view = 'create';
+        render();
+        return;
+      }
+      if (target.dataset.openCreate) {
+        state.creatorEmptyDemo = false;
+        state.createMode = target.dataset.openCreate;
+        state.view = 'create';
+        render();
+        return;
+      }
+
+      if (target.dataset.help) {
+        const h = HELP_COPY[target.dataset.help] || HELP_COPY.creator;
+        openDrawer(t('helpTitle'), `<p class="rounded-xl bg-indigo-50/70 border border-indigo-200/80 p-3.5 text-xs text-slate-700 leading-relaxed">${esc(tx(h))}</p><button type="button" data-close-overlay="1" class="h-10 w-full rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition">${esc(t('close'))}</button>`);
+        return;
+      }
+      if (target.dataset.goToast) { showToast(target.dataset.goToast); return; }
+      if (target.dataset.creatorFilter) { state.creatorFilter = target.dataset.creatorFilter; render(); return; }
+      if (target.dataset.libSub) { state.libSubject = target.dataset.libSub; render(); return; }
+      if (target.dataset.libStatus) { state.libStatus = target.dataset.libStatus; render(); return; }
+      if (target.dataset.createMode) { state.createMode = target.dataset.createMode; render(); return; }
+      if (target.dataset.openPicker) { openPickerDrawer(target.dataset.openPicker); return; }
+      if (target.dataset.pickKey) {
+        const k = target.dataset.pickKey;
+        state.createForm[k] = k === 'minReviews' ? Number(target.dataset.pickVal) : target.dataset.pickVal;
+        closeOverlays();
+        render();
+        return;
+      }
+
+      if (target.dataset.openItems) { state.activeGroupId = target.dataset.openItems; state.view = 'items'; render(); return; }
+      if (target.dataset.openDist) { state.activeGroupId = target.dataset.openDist; state.view = 'distribute'; render(); return; }
+      if (target.dataset.openSandbox) { state.activeGroupId = target.dataset.openSandbox; state.sandboxIndex = 0; state.view = 'sandbox'; render(); return; }
+      if (target.dataset.openLib) {
+        const lg = getLibGroup(target.dataset.openLib);
+        if (lg) lg.newItemsCount = 0;
+        state.activeLibGroupId = target.dataset.openLib;
+        state.view = 'detail';
+        render();
+        return;
+      }
+
+      if (target.dataset.joinSelf) {
+        const g = getGroup(target.dataset.joinSelf);
+        if (state.libGroups.some(l => l.sourceGroupId === g.id)) {
+          showToast(state.lang === 'en-US' ? 'Already in your Library' : '该任务组已在你的「任务库」中');
+          return;
+        }
+        state.libEmptyDemo = false;
+        state.libGroups.unshift({
+          id: 'lg-self-' + Date.now(),
+          sourceGroupId: g.id,
+          code: 'SELF' + Math.floor(1000 + Math.random() * 9000),
+          creatorName: { 'zh-CN': '我自己', 'en-US': 'Me' },
+          subject: g.subject,
+          type: g.type,
+          title: g.title,
+          done: 0,
+          total: g.items.length,
+          newItemsCount: 0,
+          pinned: false,
+          items: g.items.map(it => ({ title: it.title, status: 'new', next: { 'zh-CN': '待新学', 'en-US': 'To learn' } }))
+        });
+        g.subs += 1;
+        render();
+        showToast(state.lang === 'en-US' ? 'Added to your Library!' : '已加入我的「任务库」，可随时开始学习');
+        return;
+      }
+
+      if (target.dataset.publish) {
+        const g = getGroup(target.dataset.publish);
+        if (!g.items.length) { showToast(state.lang === 'en-US' ? 'Add at least 1 item before publishing' : '请先添加至少 1 道有效题目后再发布'); return; }
+        g.status = 'published';
+        g.items.forEach(it => {
+          if (it.audio === 'draft') {
+            if (state.ttsDailyUsed < state.ttsDailyLimit) { state.ttsDailyUsed += 1; it.audio = 'pending'; }
+            else it.audio = 'tomorrow';
+          }
+        });
+        render();
+        showToast(state.lang === 'en-US' ? 'Published! You can now generate codes or add to your study' : '已发布并触发示范音生成，可分发 8 位码或一键加入我的学习');
+        return;
+      }
+
+      if (target.dataset.takedown) {
+        const g = getGroup(target.dataset.takedown);
+        openConfirmModal(
+          state.lang === 'en-US' ? 'Take down this group?' : '确认下架任务组？',
+          state.lang === 'en-US' ? 'All active codes will stop accepting new redemptions. Existing learners keep their progress and history.' : '下架后将立即停用全部有效订阅码，阻止新兑换；已订阅学习者仍可继续复习并保留历史记录。',
+          t('takedownBtn'),
+          () => {
+            g.status = 'takedown';
+            state.codes.filter(c => c.groupId === g.id && c.status === 'active').forEach(c => { c.status = 'revoked'; });
+            render();
+            showToast(state.lang === 'en-US' ? 'Group taken down' : '任务组已下架');
+          },
+          true
+        );
+        return;
+      }
+
+      if (target.dataset.republish) {
+        const g = getGroup(target.dataset.republish);
+        g.status = 'published';
+        render();
+        showToast(state.lang === 'en-US' ? 'Republished' : '已重新上架');
+        return;
+      }
+
+      if (target.dataset.deleteGroup) {
+        const g = getGroup(target.dataset.deleteGroup);
+        openConfirmModal(
+          state.lang === 'en-US' ? 'Delete permanently?' : '确认彻底删除该任务组？',
+          g.status === 'draft'
+            ? (state.lang === 'en-US' ? 'This draft will be permanently removed.' : '草稿尚未发布，删除后不可恢复。')
+            : (state.lang === 'en-US' ? 'This published group has 0 subscribers. Deleting will revoke unused codes.' : '该已发布组当前累计订阅人数为 0，彻底删除将同步作废未用订阅码且不可恢复。'),
+          t('deletePermBtn'),
+          () => {
+            state.creatorGroups = state.creatorGroups.filter(x => x.id !== g.id);
+            state.codes = state.codes.filter(c => c.groupId !== g.id);
+            render();
+            showToast(state.lang === 'en-US' ? 'Deleted permanently' : '已彻底删除');
+          },
+          true
+        );
+        return;
+      }
+
+      if (target.dataset.addItem) { openItemEditor(getGroup(target.dataset.addItem), null); return; }
+      if (target.dataset.batchAppend) { openBatchAppendDrawer(getGroup(target.dataset.batchAppend)); return; }
+      if (target.dataset.editItem) {
+        const g = getGroup(state.activeGroupId);
+        const it = g.items.find(x => x.id === target.dataset.editItem);
+        if (it) openItemEditor(g, it);
+        return;
+      }
+      if (target.dataset.delItem) {
+        const g = getGroup(state.activeGroupId);
+        if (g.status === 'published' && g.items.length <= 1) {
+          showToast(t('lastItemGuard'));
+          return;
+        }
+        openConfirmModal(
+          g.status === 'published' ? t('delPubItemTitle') : t('delDraftItemTitle'),
+          g.status === 'published' ? t('delPubItemDesc') : t('delDraftItemDesc'),
+          t('confirm'),
+          () => {
+            g.items = g.items.filter(x => x.id !== target.dataset.delItem);
+            const lib = state.libGroups.find(l => l.sourceGroupId === g.id);
+            if (lib) { lib.total = g.items.length; lib.done = Math.min(lib.done, lib.total); }
+            render();
+            showToast(state.lang === 'en-US' ? 'Item removed' : '已移除单题，有效题数已实时更新');
+          },
+          true
+        );
+        return;
+      }
+
+      if (target.dataset.retryAudio) {
+        const id = target.dataset.retryAudio;
+        const cnt = state.audioRetryCount[id] || 0;
+        if (cnt >= 3) { showToast(t('retryAudioLimit')); return; }
+        if (state.ttsDailyUsed >= state.ttsDailyLimit) { showToast(t('ttsQuotaFullTip')); return; }
+        state.audioRetryCount[id] = cnt + 1;
+        state.ttsDailyUsed += 1;
+        const it = getGroup(state.activeGroupId).items.find(x => x.id === id);
+        if (it) it.audio = 'pending';
+        render();
+        showToast(state.lang === 'en-US' ? `Retry triggered (${cnt + 1}/3 this hour)` : `已触发重新生成音频（本小时 ${cnt + 1}/3）`);
+        return;
+      }
+
+      if (target.dataset.sandboxPlayDraft) {
+        const it = getGroup(state.activeGroupId).items.find(x => x.id === target.dataset.sandboxPlayDraft);
+        if (it) it.audio = 'ready';
+        render();
+        showToast(state.lang === 'en-US' ? 'On-demand draft audio generated & playing' : '已为本草稿单题按需生成并试听示范音');
+        return;
+      }
+      if (target.dataset.sandboxStep) {
+        const g = getGroup(state.activeGroupId);
+        state.sandboxIndex = Math.max(0, Math.min(g.items.length - 1, state.sandboxIndex + Number(target.dataset.sandboxStep)));
+        render();
+        return;
+      }
+
+      if (target.id === 'btn-load-sample') {
+        const ta = document.getElementById('import-textarea');
+        if (ta) ta.value = SAMPLE_IMPORT_JSON;
+        return;
+      }
+      if (target.dataset.copyAiPrompt) {
+        copyText(AI_PROMPT[state.lang], state.lang === 'en-US' ? 'AI formatting prompt copied!' : '已复制 AI 整理提示词，可粘贴至任意 AI 工具转换讲义');
+        return;
+      }
+      if (target.dataset.importSubmit) {
+        const raw = document.getElementById('import-textarea')?.value || '';
+        const errBox = document.getElementById('import-error');
+        try {
+          const parsed = parseStructuredText(raw);
+          if (!parsed.title) throw new Error(state.lang === 'en-US' ? 'Field "title" is required' : '字段 title（任务组名称）不能为空');
+          if (!Array.isArray(parsed.items) || parsed.items.length === 0) throw new Error(state.lang === 'en-US' ? 'Field "items" must contain at least 1 item' : '字段 items 至少包含 1 道有效题目');
+          if (parsed.items.length > 300) throw new Error(state.lang === 'en-US' ? 'Exceeds 300-item limit' : '单组题目数量超过 300 题上限');
+          parsed.items.forEach((x, i) => {
+            if (!x.title || !x.content) throw new Error(state.lang === 'en-US' ? `items[${i}] missing title or content` : `第 ${i + 1} 题缺少 title 或 content`);
+            if (x.content.length > 2000) throw new Error(state.lang === 'en-US' ? `items[${i}] exceeds 2,000 chars` : `第 ${i + 1} 题原文超过 2,000 字上限`);
+          });
+          const isPub = target.dataset.importSubmit === 'published';
+          const newItems = parsed.items.map((x, i) => {
+            let audio = 'draft';
+            if (isPub) {
+              if (state.ttsDailyUsed < state.ttsDailyLimit) { state.ttsDailyUsed += 1; audio = 'pending'; }
+              else audio = 'tomorrow';
+            }
+            return { id: 'imp-' + Date.now() + '-' + i, title: x.title, content: x.content, polyphone: x.polyphone || '', audio };
+          });
+          state.creatorGroups.unshift({
+            id: 'tg-' + Date.now(),
+            status: target.dataset.importSubmit,
+            subject: { 'zh-CN': parsed.subject || '语文', 'en-US': parsed.subject || 'Chinese' },
+            category: parsed.category || '多次记忆类',
+            subCategory: parsed.subCategory || '古诗文诵读',
+            type: parsed.type || '背诵助手',
+            visibility: '私密',
+            minReviews: parsed.minReviews || 5,
+            title: { 'zh-CN': parsed.title, 'en-US': parsed.title },
+            subs: 0,
+            updatedAt: '2026-12-22',
+            items: newItems
+          });
+          state.creatorEmptyDemo = false;
+          state.view = 'creator';
+          render();
+          showToast(isPub
+            ? (state.lang === 'en-US' ? 'Validated & published!' : '校验通过并已发布（已触发示范音生成）')
+            : (state.lang === 'en-US' ? 'Validated & saved as draft' : '校验通过并已保存草稿'));
+        } catch (err) {
+          if (errBox) {
+            errBox.textContent = (state.lang === 'en-US' ? 'Validation failed: ' : '校验失败：') + err.message + (state.lang === 'en-US' ? ' (input preserved)' : '（已保留全部输入）');
+            errBox.classList.remove('hidden');
+          }
+        }
+        return;
+      }
+
+      if (target.id === 'btn-gen-code') { openGenerateCodeDrawer(getGroup(state.activeGroupId)); return; }
+      if (target.dataset.copyCode) {
+        copyText(target.dataset.copyCode, (state.lang === 'en-US' ? 'Copied code: ' : '已复制 8 位订阅码：') + target.dataset.copyCode);
+        return;
+      }
+      if (target.dataset.copyShare) {
+        const shareMsg = buildShareCopy(target.dataset.copyShare, target.dataset.shareGroup || '');
+        copyText(shareMsg, state.lang === 'en-US' ? 'Share text copied (with app guide & 8-char code)' : '已复制完整分享文案（含应用入口与 8 位订阅码）');
+        return;
+      }
+      if (target.dataset.revoke) {
+        openConfirmModal(
+          state.lang === 'en-US' ? 'Revoke this code?' : '确认作废该订阅码？',
+          state.lang === 'en-US' ? 'Stops new redemptions immediately without affecting existing learners.' : '作废后立即阻止新用户兑换，不影响此前已成功订阅的学习者。',
+          t('revokeBtn'),
+          () => {
+            const c = state.codes.find(x => x.id === target.dataset.revoke);
+            if (c) c.status = 'revoked';
+            render();
+            showToast(state.lang === 'en-US' ? 'Code revoked' : '订阅码已作废');
+          },
+          true
+        );
+        return;
+      }
+
+      if (target.id === 'btn-open-redeem') { openRedeemDrawer(); return; }
+      if (target.id === 'btn-join-starter') {
+        state.libEmptyDemo = false;
+        render();
+        showToast(state.lang === 'en-US' ? 'Joined starter pack! Opening item 1...' : '已加入官方体验组，正式版将一步直达第 1 题背诵');
+        return;
+      }
+      if (target.dataset.pinLib) {
+        const g = getLibGroup(target.dataset.pinLib);
+        if (!g.pinned) {
+          const pinnedCount = state.libGroups.filter(x => x.pinned).length;
+          if (pinnedCount >= 2) { showToast(t('pinLimitToast')); return; }
+        }
+        g.pinned = !g.pinned;
+        render();
+        showToast(g.pinned ? (state.lang === 'en-US' ? 'Pinned to top' : '已设为优先置顶') : (state.lang === 'en-US' ? 'Unpinned' : '已取消置顶'));
+        return;
+      }
+      if (target.dataset.rmLib) {
+        const g = getLibGroup(target.dataset.rmLib);
+        openConfirmModal(
+          state.lang === 'en-US' ? 'Remove from Library?' : '确认移出任务库？',
+          state.lang === 'en-US' ? 'Stops pushing to Home. History & 100-day heatmap are 100% preserved, and you can restore it anytime from "Removed".' : '移出后停止向「首页」推送，历史打卡与 100 天热力图 100% 保留，且可随时在底部「已移出」一键恢复学习。',
+          t('removeLibBtn'),
+          () => {
+            g.pinned = false;
+            state.libGroups = state.libGroups.filter(x => x.id !== g.id);
+            state.removedLibGroups.unshift(g);
+            render();
+            showToast(state.lang === 'en-US' ? 'Moved to Removed section' : '已移出任务库，可在底部「已移出」随时恢复');
+          },
+          true
+        );
+        return;
+      }
+      if (target.id === 'btn-toggle-removed') {
+        state.removedExpanded = !state.removedExpanded;
+        render();
+        return;
+      }
+      if (target.dataset.restoreLib) {
+        const idx = state.removedLibGroups.findIndex(x => x.id === target.dataset.restoreLib);
+        if (idx >= 0) {
+          const [restored] = state.removedLibGroups.splice(idx, 1);
+          state.libEmptyDemo = false;
+          state.libGroups.unshift(restored);
+          render();
+          showToast(state.lang === 'en-US' ? 'Restored to Library with all progress!' : '已恢复学习并 100% 还原既有复习进度');
+        }
+        return;
+      }
+    });
+
+    document.addEventListener('submit', (e) => {
+      if (e.target.id === 'form-create-group') {
+        e.preventDefault();
+        const title = (document.getElementById('cg-title')?.value || '').trim();
+        if (!title) { showToast(state.lang === 'en-US' ? 'Please enter a group name' : '请填写任务组名称'); return; }
+        const cf = state.createForm;
+        const newG = {
+          id: 'tg-' + Date.now(),
+          status: 'draft',
+          subject: { 'zh-CN': cf.subject, 'en-US': cf.subject },
+          category: cf.category,
+          subCategory: cf.subCategory,
+          type: cf.type,
+          visibility: '私密',
+          minReviews: cf.category === '多次记忆类' ? cf.minReviews : 1,
+          title: { 'zh-CN': title, 'en-US': title },
+          subs: 0,
+          updatedAt: '2026-12-22',
+          items: []
+        };
+        state.creatorGroups.unshift(newG);
+        state.createForm.title = '';
+        state.creatorEmptyDemo = false;
+        state.activeGroupId = newG.id;
+        state.view = 'items';
+        render();
+        showToast(state.lang === 'en-US' ? 'Draft created! Tap "Add item" to begin' : '草稿已创建，点击「新增单题」或「批量追加」录入题目');
+      }
+    });
+
+    document.addEventListener('input', (e) => {
+      if (e.target.id === 'cg-title') state.createForm.title = e.target.value;
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeOverlays();
+    });
+
+    function applyHashRoute() {
+      const h = location.hash.replace('#', '').toLowerCase();
+      if (h === 'creator' || h === 'studio') { state.creatorEmptyDemo = false; state.view = 'creator'; }
+      else if (h === 'creator-empty') { state.creatorEmptyDemo = true; state.view = 'creator'; }
+      else if (h === 'library') { state.libEmptyDemo = false; state.view = 'library'; }
+      else if (h === 'empty' || h === 'library-empty') { state.libEmptyDemo = true; state.view = 'library'; }
+      else if (h === 'detail') { state.view = 'detail'; }
+      else if (h === 'distribute') { state.view = 'distribute'; }
+      else if (h === 'items') { state.view = 'items'; }
+      else if (h === 'create') { state.view = 'create'; }
+      else if (h === 'sandbox') { state.view = 'sandbox'; }
+    }
+
+    (function initApp() {
+      applyHashRoute();
+      if (isEmbed) {
+        document.getElementById('proto-toolbar')?.classList.add('hidden');
+        const wrap = document.getElementById('shell-wrap');
+        if (wrap) wrap.className = 'flex-1 flex flex-col w-full';
+        const frame = document.getElementById('app-frame');
+        if (frame) frame.className = 'w-full bg-slate-50 flex flex-col min-h-screen relative';
+      }
+      window.addEventListener('hashchange', () => { applyHashRoute(); render(); });
+      render();
+    })();
+  </script>
+</body>
+</html>
