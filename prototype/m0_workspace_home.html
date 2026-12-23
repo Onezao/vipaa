@@ -128,7 +128,7 @@
       xSmall: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>',
       sliders: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg>',
       lock: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>',
-      mail: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>',
+      phone: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>',
       globe: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M2 12h20"></path><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>',
       smartphone: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>',
       refresh: '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"></path><path d="M8 16H3v5"></path></svg>',
@@ -171,7 +171,7 @@
         subMistakesTitle: '错题回顾',
         subSettingsTitle: '学习设置',
         subChangePwdTitle: '修改登录密码',
-        subChangeEmailTitle: '安全换绑邮箱',
+        subChangePhoneTitle: '安全换绑手机号',
         subStudyTitle: '沉浸学习',
         // 首页
         todayProgressLabel: '今日完成进度',
@@ -213,7 +213,7 @@
         meStudySettingsDesc: (n, r) => `每日 ${n} 新学 + ${r} 复习 · 模糊音容错`,
         meGroupSecurity: '安全与系统设置',
         meChangePassword: '修改登录密码',
-        meChangeEmail: '安全换绑邮箱',
+        meChangePhone: '安全换绑手机号',
         meLanguage: '系统语言',
         meInstallRow: '安装到桌面',
         meInstallStatus: '未安装',
@@ -225,9 +225,9 @@
         meDeleteAccount: '注销账号',
         // 认证页（登录 / 注册 / 找回密码）
         loginTitle: '登录',
-        loginSubtitle: '使用注册邮箱登录你的个人学习与创作空间',
-        emailLabel: '邮箱地址',
-        emailPh: 'name@example.com',
+        loginSubtitle: '使用注册手机号与密码登录你的个人学习与创作空间',
+        phoneLabel: '手机号（中国大陆 +86）',
+        phonePh: '138 0013 8000',
         pwdLabel: '登录密码',
         pwdPh: '请输入登录密码',
         captchaLabel: '图形验证码',
@@ -243,8 +243,9 @@
         nicknamePh: '1–30 个字符，如：林小宇',
         sendCodeBtn: '发送验证码',
         resendCodeBtn: (s) => `${s}s 后重发`,
-        emailCodeLabel: '6 位邮箱验证码（5 分钟内有效）',
-        emailCodePh: '请输入 6 位数字验证码',
+        smsCodeLabel: '6 位短信验证码（5 分钟内有效）',
+        smsCodePh: '请输入 6 位数字验证码',
+        smsQuotaHint: '120 秒内不可重复发送，单手机号每日上限 8 条',
         confirmPwdLabel: '确认密码',
         confirmPwdPh: '再次输入登录密码',
         genderLabel: '性别（选填）',
@@ -258,7 +259,7 @@
         privacyName: '《隐私保护政策》',
         registerSubmit: '创建账号并进入首页',
         forgotTitle: '找回密码',
-        forgotStep1: '第 1 步：验证注册邮箱',
+        forgotStep1: '第 1 步：验证注册手机号',
         forgotStep2: '第 2 步：设置新密码',
         sendResetCodeBtn: '发送重置验证码',
         newPwdLabel: '新登录密码',
@@ -290,14 +291,14 @@
         toastInstalledDismiss: '已隐藏 7 天，之后仍可在「我的」页找到入口',
         toastProfileSaved: '个人资料已更新',
         toastPwdSaved: '登录密码已修改，其他设备已退出登录',
-        toastEmailStep1Ok: '旧邮箱验证通过，请在 10 分钟内验证新邮箱',
-        toastEmailSaved: (e) => `已安全换绑至 ${e}`,
-        toastCodeSent: '验证码已发送至邮箱，5 分钟内有效（演示码：123456）',
+        toastPhoneStep1Ok: '当前手机号验证通过，请在 10 分钟内验证新手机号',
+        toastPhoneSaved: (p) => `已安全换绑至 ${p}，旧手机号已即时释放`,
+        toastCodeSent: '短信验证码已发送，5 分钟内有效（演示码：123456）',
         toastLoginOk: '登录成功，欢迎回来',
         toastRegisterOk: '账号创建成功，已自动登录进入首页',
         toastResetOk: '密码已重置，请使用新密码登录',
         toastLoggedOut: '已安全退出登录',
-        toastDeletedAccount: '账号已注销，原邮箱已释放并退出全部设备'
+        toastDeletedAccount: '账号已注销，原手机号已释放并退出全部设备'
       },
       'en-US': {
         dirLink: 'Index',
@@ -326,7 +327,7 @@
         subMistakesTitle: 'Mistakes Review',
         subSettingsTitle: 'Study Settings',
         subChangePwdTitle: 'Change Password',
-        subChangeEmailTitle: 'Change Email',
+        subChangePhoneTitle: 'Change Mobile Number',
         subStudyTitle: 'Focus Study',
         // Home
         todayProgressLabel: 'Today progress',
@@ -368,7 +369,7 @@
         meStudySettingsDesc: (n, r) => `Daily ${n} new + ${r} review · Fuzzy tone`,
         meGroupSecurity: 'Security & System',
         meChangePassword: 'Change password',
-        meChangeEmail: 'Change email address',
+        meChangePhone: 'Change mobile number',
         meLanguage: 'Language',
         meInstallRow: 'Add to Home Screen',
         meInstallStatus: 'Not installed',
@@ -380,9 +381,9 @@
         meDeleteAccount: 'Delete account',
         // Auth
         loginTitle: 'Sign In',
-        loginSubtitle: 'Sign in with your email to access learning & creation',
-        emailLabel: 'Email address',
-        emailPh: 'name@example.com',
+        loginSubtitle: 'Sign in with your mobile number and password',
+        phoneLabel: 'Mobile number (Mainland China +86)',
+        phonePh: '138 0013 8000',
         pwdLabel: 'Password',
         pwdPh: 'Enter your password',
         captchaLabel: 'Security code',
@@ -398,8 +399,9 @@
         nicknamePh: '1–30 chars, e.g. Xiaoyu Lin',
         sendCodeBtn: 'Send code',
         resendCodeBtn: (s) => `Resend (${s}s)`,
-        emailCodeLabel: '6-digit email code (valid 5 min)',
-        emailCodePh: 'Enter 6-digit code',
+        smsCodeLabel: '6-digit SMS code (valid 5 min)',
+        smsCodePh: 'Enter 6-digit code',
+        smsQuotaHint: '120s cooldown between sends · up to 8 SMS/day per number',
         confirmPwdLabel: 'Confirm password',
         confirmPwdPh: 'Re-enter your password',
         genderLabel: 'Gender (optional)',
@@ -413,7 +415,7 @@
         privacyName: 'Privacy Policy',
         registerSubmit: 'Create Account & Start',
         forgotTitle: 'Reset Password',
-        forgotStep1: 'Step 1: Verify registered email',
+        forgotStep1: 'Step 1: Verify registered mobile',
         forgotStep2: 'Step 2: Set a new password',
         sendResetCodeBtn: 'Send reset code',
         newPwdLabel: 'New password',
@@ -445,14 +447,14 @@
         toastInstalledDismiss: 'Hidden for 7 days. Still available in Me.',
         toastProfileSaved: 'Profile updated',
         toastPwdSaved: 'Password updated. Other devices have been signed out.',
-        toastEmailStep1Ok: 'Current email verified. Verify your new email within 10 minutes.',
-        toastEmailSaved: (e) => `Email safely updated to ${e}`,
-        toastCodeSent: 'Verification code sent (valid 5 min · demo code: 123456)',
+        toastPhoneStep1Ok: 'Current mobile verified. Verify your new mobile within 10 minutes.',
+        toastPhoneSaved: (p) => `Mobile updated to ${p}. Previous number released immediately.`,
+        toastCodeSent: 'SMS verification code sent (valid 5 min · demo code: 123456)',
         toastLoginOk: 'Signed in successfully',
         toastRegisterOk: 'Account created — welcome to Vipaa',
         toastResetOk: 'Password reset. Please sign in with your new password.',
         toastLoggedOut: 'Signed out safely',
-        toastDeletedAccount: 'Account deleted, email released, all devices signed out'
+        toastDeletedAccount: 'Account deleted, mobile number released, all devices signed out'
       }
     };
 
@@ -470,8 +472,8 @@
         'en-US': 'Create lets you build and manage task groups, append new items to published groups without losing progress, and share 8-character subscription codes.'
       },
       me: {
-        'zh-CN': '「我的」集中管理个人资料（昵称即创作者署名）、学习记录、学习设置、密码与邮箱安全、语言切换及应用安装与更新。',
-        'en-US': 'Me manages your profile (nickname is also your creator byline), learning records, study settings, account security, language, and app updates.'
+        'zh-CN': '「我的」集中管理个人资料（昵称即创作者署名）、学习记录、学习设置、密码与手机号安全、语言切换及应用安装与更新。',
+        'en-US': 'Me manages your profile (nickname is also your creator byline), learning records, study settings, password & mobile security, language, and app updates.'
       },
       records: {
         'zh-CN': '「学习记录」展示近 100 天学习热力图、连续打卡天数、历史打卡回看与近 90 天按任务去重的错题回顾。',
@@ -482,8 +484,8 @@
         'en-US': 'Customize daily new/review limits (default 2+5) and fuzzy tone tolerance. Daily cutoffs follow Beijing Time (UTC+8).'
       },
       security: {
-        'zh-CN': '修改密码后将自动退出其他设备；安全换绑邮箱需在 10 分钟内依次完成旧邮箱与新邮箱验证，确保账号归属安全。',
-        'en-US': 'Changing your password signs out other devices. Changing email requires verifying both current and new addresses within 10 minutes.'
+        'zh-CN': '修改密码后将自动退出其他设备；安全换绑手机号需在 10 分钟内依次完成当前手机号与新手机号短信验证，换绑成功后旧手机号即时释放。',
+        'en-US': 'Changing your password signs out other devices. Changing mobile number requires verifying both current and new numbers via SMS within 10 minutes; the old number is released immediately.'
       },
       'study-immersive': {
         'zh-CN': '沉浸学习页隐藏底部导航以减少干扰，支持示范朗读、语音背诵/拍图批改，以及结果页边界区间人工通过覆写。',
@@ -514,7 +516,7 @@
       viewport: 'mobile',           // 'mobile' | 'tablet'
       pageMode: 'app',              // 'app' | 'login' | 'register' | 'forgot'
       activeTab: 'home',            // 'home' | 'library' | 'create' | 'me'
-      subPage: null,                // null | { type: 'records' | 'study-settings' | 'change-pwd' | 'change-email' | 'study-immersive', hash?: string, title?: string }
+      subPage: null,                // null | { type: 'records' | 'study-settings' | 'change-pwd' | 'change-phone' | 'study-immersive', hash?: string, title?: string }
       todayDemoState: 'normal',     // 'normal' | 'empty' | 'cleared'
       lightingState: 'under',       // 'under' | 'done'
       wechatBannerOn: false,
@@ -524,8 +526,8 @@
       user: {
         nickname: '林小宇',
         bio: { 'zh-CN': '坚持每天 10 分钟古诗文与英文精读', 'en-US': '10 minutes of daily poems & short reads' },
-        email: 'xia***@example.com',
-        rawEmail: 'xiaoyu@example.com',
+        phone: '138****5678',
+        rawPhone: '13800135678',
         initials: '宇',
         streak: 12,
         completedToday: 3,
@@ -537,19 +539,32 @@
       // Auth demo states
       loginFailCount: 0,
       loginLocked: false,
+      loginUnactivated: false,
       loginRemember: true,
       loginShowPwd: false,
       captchaText: 'K7M4',
       regGender: 'unset',
       regAgreed: false,
-      regCooldown: 0,
+      smsCooldown: 0,
       forgotStep: 1,
-      forgotEmail: 'xiaoyu@example.com',
-      changeEmailStep: 1,
+      forgotPhone: '13800135678',
+      changePhoneStep: 1,
       drawerOpenerEl: null
     };
 
     let cooldownTimer = null;
+
+    function normalizePhone(val) {
+      return String(val || '').replace(/\D/g, '');
+    }
+    function isValidCnPhone(val) {
+      return /^1[3-9]\d{9}$/.test(normalizePhone(val));
+    }
+    function maskPhone(val) {
+      const p = normalizePhone(val);
+      if (p.length !== 11) return val;
+      return p.slice(0, 3) + '****' + p.slice(7);
+    }
 
     function t(key) { return I18N[state.lang][key]; }
     function tx(obj) {
@@ -623,18 +638,22 @@
       state.drawerOpenerEl = null;
     }
 
-    function startRegCooldown() {
+    function syncCooldownButtons() {
+      document.querySelectorAll('[data-sms-cooldown-btn="1"]').forEach((btn) => {
+        const defaultLabel = btn.dataset.defaultLabel || t('sendCodeBtn');
+        btn.textContent = state.smsCooldown > 0 ? t('resendCodeBtn')(state.smsCooldown) : defaultLabel;
+        btn.disabled = state.smsCooldown > 0;
+      });
+    }
+
+    function startSmsCooldown() {
       if (cooldownTimer) clearInterval(cooldownTimer);
-      state.regCooldown = 180;
-      renderApp();
+      state.smsCooldown = 119;
+      syncCooldownButtons();
       cooldownTimer = setInterval(() => {
-        state.regCooldown = Math.max(0, state.regCooldown - 1);
-        const btn = document.getElementById('btn-send-reg-code');
-        if (btn) {
-          btn.textContent = state.regCooldown > 0 ? t('resendCodeBtn')(state.regCooldown) : t('sendCodeBtn');
-          btn.disabled = state.regCooldown > 0;
-        }
-        if (state.regCooldown <= 0) {
+        state.smsCooldown = Math.max(0, state.smsCooldown - 1);
+        syncCooldownButtons();
+        if (state.smsCooldown <= 0) {
           clearInterval(cooldownTimer);
           cooldownTimer = null;
         }
@@ -752,8 +771,8 @@
         } else if (state.subPage.type === 'change-pwd') {
           title = t('subChangePwdTitle');
           helpKey = 'security';
-        } else if (state.subPage.type === 'change-email') {
-          title = t('subChangeEmailTitle');
+        } else if (state.subPage.type === 'change-phone') {
+          title = t('subChangePhoneTitle');
           helpKey = 'security';
         } else if (state.subPage.type === 'study-immersive') {
           title = state.subPage.title || t('subStudyTitle');
@@ -1038,7 +1057,7 @@
                     <span class="text-base font-semibold text-slate-900 truncate">${escapeHtml(u.nickname)}</span>
                     <span class="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-700">${escapeHtml(t('creatorBylineTag'))}</span>
                   </div>
-                  <div class="mt-0.5 text-xs text-slate-500 truncate">${escapeHtml(u.email)}</div>
+                  <div class="mt-0.5 text-xs text-slate-500 truncate">+86 ${escapeHtml(u.phone)}</div>
                   <div class="mt-0.5 text-xs text-slate-500 truncate">${escapeHtml(tx(u.bio))}</div>
                 </div>
               </div>
@@ -1062,7 +1081,7 @@
             <h2 class="px-1 text-xs font-semibold text-slate-500">${escapeHtml(t('meGroupSecurity'))}</h2>
             <div class="rounded-2xl border border-slate-200/80 bg-white shadow-soft overflow-hidden divide-y divide-slate-100">
               ${rowBtn(ICONS.lock, t('meChangePassword'), '', 'open-change-pwd')}
-              ${rowBtn(ICONS.mail, t('meChangeEmail'), escapeHtml(u.email), 'open-change-email')}
+              ${rowBtn(ICONS.phone, t('meChangePhone'), escapeHtml(u.phone), 'open-change-phone')}
               ${rowBtn(ICONS.globe, t('meLanguage'), state.lang === 'zh-CN' ? '简体中文' : 'English', 'toggle-lang')}
               ${rowBtn(ICONS.smartphone, t('meInstallRow'), state.installDone ? t('meInstalledStatus') : t('meInstallStatus'), 'open-install-guide')}
               ${rowBtn(ICONS.refresh, t('meCheckUpdate'), APP_VERSION, 'check-update')}
@@ -1102,40 +1121,54 @@
       `;
     }
 
-    function renderSubPageChangeEmail() {
-      const step = state.changeEmailStep;
+    function renderSubPageChangePhone() {
+      const step = state.changePhoneStep;
       return `
         <div class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-soft space-y-4">
-          <div class="flex items-center gap-2 text-xs font-semibold">
+          <div class="flex items-center gap-2 text-xs font-semibold flex-wrap">
             <span class="inline-flex h-6 w-6 items-center justify-center rounded-full ${step === 1 ? 'bg-indigo-600 text-white' : 'bg-emerald-100 text-emerald-700'}">1</span>
-            <span class="${step === 1 ? 'text-slate-900' : 'text-slate-500'}">${state.lang === 'zh-CN' ? '验证当前邮箱' : 'Verify current email'}</span>
+            <span class="${step === 1 ? 'text-slate-900' : 'text-slate-500'}">${state.lang === 'zh-CN' ? '验证当前手机号' : 'Verify current mobile'}</span>
             <span class="text-slate-300">/</span>
             <span class="inline-flex h-6 w-6 items-center justify-center rounded-full ${step === 2 ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-500'}">2</span>
-            <span class="${step === 2 ? 'text-slate-900' : 'text-slate-500'}">${state.lang === 'zh-CN' ? '验证新邮箱（10 分钟内）' : 'Verify new email (10 min)'}</span>
+            <span class="${step === 2 ? 'text-slate-900' : 'text-slate-500'}">${state.lang === 'zh-CN' ? '验证新手机号（10 分钟内）' : 'Verify new mobile (10 min)'}</span>
           </div>
 
           ${step === 1 ? `
             <div class="space-y-3">
               <div class="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-600">
-                ${state.lang === 'zh-CN' ? '当前绑定邮箱：' : 'Current email: '}<strong class="text-slate-900">${escapeHtml(state.user.email)}</strong>
+                ${state.lang === 'zh-CN' ? '当前绑定手机号：' : 'Current mobile: '}<strong class="text-slate-900">+86 ${escapeHtml(state.user.phone)}</strong>
               </div>
-              <div class="flex gap-2">
-                <input id="ce-old-code" type="text" maxlength="6" placeholder="${escapeHtml(t('emailCodePh'))}" class="flex-1 h-10 rounded-xl border border-slate-300 px-3.5 text-sm font-mono focus:border-indigo-600 focus:outline-none" />
-                <button type="button" data-action="send-demo-code" class="shrink-0 h-9 rounded-xl border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition">${escapeHtml(t('sendCodeBtn'))}</button>
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">${escapeHtml(t('smsCodeLabel'))}</label>
+                <div class="flex items-center gap-2">
+                  <input id="cp-old-code" type="text" inputmode="numeric" maxlength="6" placeholder="${escapeHtml(t('smsCodePh'))}" class="flex-1 min-w-0 h-10 rounded-xl border border-slate-300 px-3.5 text-sm font-mono focus:border-indigo-600 focus:outline-none" />
+                  <button type="button" data-action="send-sms-code" data-sms-cooldown-btn="1" data-default-label="${escapeHtml(t('sendCodeBtn'))}" ${state.smsCooldown > 0 ? 'disabled' : ''} class="shrink-0 h-9 rounded-xl border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:bg-slate-100 disabled:text-slate-500 disabled:border-slate-200 transition">${escapeHtml(state.smsCooldown > 0 ? t('resendCodeBtn')(state.smsCooldown) : t('sendCodeBtn'))}</button>
+                </div>
+                <p class="mt-1 text-[11px] text-slate-500">${escapeHtml(t('smsQuotaHint'))}</p>
               </div>
-              <button type="button" data-action="ce-next-step" class="w-full h-10 rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition">${state.lang === 'zh-CN' ? '验证并进入下一步' : 'Verify & Continue'}</button>
+              <button type="button" data-action="cp-next-step" class="w-full h-10 rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition">${state.lang === 'zh-CN' ? '验证并进入下一步' : 'Verify & Continue'}</button>
             </div>
           ` : `
             <div class="space-y-3">
+              <div class="rounded-xl bg-indigo-50/70 border border-indigo-200/80 px-3.5 py-2 text-[11px] text-indigo-900">
+                ${state.lang === 'zh-CN' ? '请在 10 分钟内完成新手机号验证；换绑成功后旧手机号将即时释放。' : 'Complete verification within 10 minutes. Your previous mobile number will be released immediately.'}
+              </div>
               <div>
-                <label class="block text-xs font-medium text-slate-700 mb-1">${state.lang === 'zh-CN' ? '新邮箱地址' : 'New email address'}</label>
-                <input id="ce-new-email" type="email" placeholder="newname@example.com" class="w-full h-10 rounded-xl border border-slate-300 px-3.5 text-sm focus:border-indigo-600 focus:outline-none" />
+                <label class="block text-xs font-medium text-slate-700 mb-1">${state.lang === 'zh-CN' ? '新手机号（中国大陆 +86）' : 'New mobile number (+86)'}</label>
+                <div class="flex items-center h-10 rounded-xl border border-slate-300 bg-white focus-within:border-indigo-600 focus-within:ring-2 focus-within:ring-indigo-100 overflow-hidden">
+                  <span class="inline-flex h-full items-center px-3 bg-slate-50 border-r border-slate-200 text-xs font-semibold text-slate-600 select-none">+86</span>
+                  <input id="cp-new-phone" type="tel" inputmode="numeric" maxlength="13" placeholder="${escapeHtml(t('phonePh'))}" class="flex-1 min-w-0 h-full px-3 text-sm text-slate-900 focus:outline-none" />
+                </div>
               </div>
-              <div class="flex gap-2">
-                <input id="ce-new-code" type="text" maxlength="6" placeholder="${escapeHtml(t('emailCodePh'))}" class="flex-1 h-10 rounded-xl border border-slate-300 px-3.5 text-sm font-mono focus:border-indigo-600 focus:outline-none" />
-                <button type="button" data-action="send-demo-code" class="shrink-0 h-9 rounded-xl border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition">${escapeHtml(t('sendCodeBtn'))}</button>
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">${escapeHtml(t('smsCodeLabel'))}</label>
+                <div class="flex items-center gap-2">
+                  <input id="cp-new-code" type="text" inputmode="numeric" maxlength="6" placeholder="${escapeHtml(t('smsCodePh'))}" class="flex-1 min-w-0 h-10 rounded-xl border border-slate-300 px-3.5 text-sm font-mono focus:border-indigo-600 focus:outline-none" />
+                  <button type="button" data-action="send-cp-new-code" data-sms-cooldown-btn="1" data-default-label="${escapeHtml(t('sendCodeBtn'))}" ${state.smsCooldown > 0 ? 'disabled' : ''} class="shrink-0 h-9 rounded-xl border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:bg-slate-100 disabled:text-slate-500 disabled:border-slate-200 transition">${escapeHtml(state.smsCooldown > 0 ? t('resendCodeBtn')(state.smsCooldown) : t('sendCodeBtn'))}</button>
+                </div>
+                <p class="mt-1 text-[11px] text-slate-500">${escapeHtml(t('smsQuotaHint'))}</p>
               </div>
-              <button type="button" data-action="ce-finish" class="w-full h-10 rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition">${escapeHtml(t('confirm'))}</button>
+              <button type="button" data-action="cp-finish" class="w-full h-10 rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition">${escapeHtml(t('confirm'))}</button>
             </div>
           `}
         </div>
@@ -1144,6 +1177,7 @@
 
     function renderLogin() {
       const needCaptcha = state.loginFailCount >= 2;
+      const resendActLabel = state.lang === 'zh-CN' ? '重发激活验证' : 'Resend activation SMS';
       return `
         <div class="space-y-5 pt-2">
           <div>
@@ -1158,10 +1192,20 @@
             </div>
           ` : ''}
 
+          ${state.loginUnactivated ? `
+            <div class="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900 flex items-center justify-between gap-2.5">
+              <span class="leading-snug">${state.lang === 'zh-CN' ? '账号尚未激活，请先完成短信验证。' : 'Account not activated yet. Complete SMS verification.'}</span>
+              <button type="button" data-action="send-sms-code" data-sms-cooldown-btn="1" data-default-label="${escapeHtml(resendActLabel)}" ${state.smsCooldown > 0 ? 'disabled' : ''} class="shrink-0 h-9 rounded-xl border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-800 hover:bg-amber-100/60 disabled:bg-slate-100 disabled:text-slate-500 disabled:border-slate-200 transition">${escapeHtml(state.smsCooldown > 0 ? t('resendCodeBtn')(state.smsCooldown) : resendActLabel)}</button>
+            </div>
+          ` : ''}
+
           <div class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-soft space-y-3.5">
             <div>
-              <label class="block text-xs font-medium text-slate-700 mb-1">${escapeHtml(t('emailLabel'))}</label>
-              <input id="login-email" type="email" value="${escapeHtml(state.user.rawEmail)}" placeholder="${escapeHtml(t('emailPh'))}" class="w-full h-10 rounded-xl border border-slate-300 px-3.5 text-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
+              <label class="block text-xs font-medium text-slate-700 mb-1">${escapeHtml(t('phoneLabel'))}</label>
+              <div class="flex items-center h-10 rounded-xl border border-slate-300 bg-white focus-within:border-indigo-600 focus-within:ring-2 focus-within:ring-indigo-100 overflow-hidden">
+                <span class="inline-flex h-full items-center px-3 bg-slate-50 border-r border-slate-200 text-xs font-semibold text-slate-600 select-none">+86</span>
+                <input id="login-phone" type="tel" inputmode="numeric" maxlength="13" value="${escapeHtml(state.user.rawPhone)}" placeholder="${escapeHtml(t('phonePh'))}" class="flex-1 min-w-0 h-full px-3 text-sm text-slate-900 focus:outline-none" />
+              </div>
             </div>
             <div>
               <label class="block text-xs font-medium text-slate-700 mb-1">${escapeHtml(t('pwdLabel'))}</label>
@@ -1171,14 +1215,14 @@
                   ${state.loginShowPwd ? ICONS.eyeOff : ICONS.eye}
                 </button>
               </div>
-              <p class="mt-1 text-[11px] text-slate-500">${state.lang === 'zh-CN' ? '演示正确密码：vipaa2026（输入错误密码可测试 2 次图形码 / 5 次锁定）' : 'Demo password: vipaa2026 (try wrong password to preview captcha & lockout)'}</p>
+              <p class="mt-1 text-[11px] text-slate-500">${state.lang === 'zh-CN' ? '演示正确密码：vipaa2026（输入错密可测 2 次图形码 / 5 次锁定；13900000000 测未激活）' : 'Demo password: vipaa2026 (wrong password tests captcha/lockout; 13900000000 tests unactivated)'}</p>
             </div>
 
             ${needCaptcha ? `
               <div>
                 <label class="block text-xs font-medium text-slate-700 mb-1">${escapeHtml(t('captchaLabel'))}</label>
-                <div class="flex gap-2">
-                  <input id="login-captcha" type="text" maxlength="4" placeholder="${escapeHtml(t('captchaPh'))}" class="flex-1 h-10 rounded-xl border border-slate-300 px-3.5 text-sm font-mono uppercase focus:border-indigo-600 focus:outline-none" />
+                <div class="flex items-center gap-2">
+                  <input id="login-captcha" type="text" maxlength="4" placeholder="${escapeHtml(t('captchaPh'))}" class="flex-1 min-w-0 h-10 rounded-xl border border-slate-300 px-3.5 text-sm font-mono uppercase focus:border-indigo-600 focus:outline-none" />
                   <button type="button" data-action="refresh-captcha" class="shrink-0 h-9 px-3.5 rounded-xl bg-slate-100 border border-slate-200 font-mono text-sm font-bold tracking-widest text-indigo-700 hover:bg-slate-200 transition">${escapeHtml(state.captchaText)}</button>
                 </div>
               </div>
@@ -1215,17 +1259,21 @@
               <input id="reg-nick" type="text" maxlength="30" placeholder="${escapeHtml(t('nicknamePh'))}" class="w-full h-10 rounded-xl border border-slate-300 px-3.5 text-sm focus:border-indigo-600 focus:outline-none" />
             </div>
             <div>
-              <label class="block text-xs font-medium text-slate-700 mb-1">${escapeHtml(t('emailLabel'))}</label>
-              <div class="flex gap-2">
-                <input id="reg-email" type="email" placeholder="${escapeHtml(t('emailPh'))}" class="flex-1 h-10 rounded-xl border border-slate-300 px-3.5 text-sm focus:border-indigo-600 focus:outline-none" />
-                <button id="btn-send-reg-code" type="button" data-action="send-reg-code" ${state.regCooldown > 0 ? 'disabled' : ''} class="shrink-0 h-9 rounded-xl border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:bg-slate-100 disabled:text-slate-500 disabled:border-slate-200 transition">
-                  ${escapeHtml(state.regCooldown > 0 ? t('resendCodeBtn')(state.regCooldown) : t('sendCodeBtn'))}
+              <label class="block text-xs font-medium text-slate-700 mb-1">${escapeHtml(t('phoneLabel'))}</label>
+              <div class="flex items-center gap-2">
+                <div class="flex flex-1 min-w-0 items-center h-10 rounded-xl border border-slate-300 bg-white focus-within:border-indigo-600 focus-within:ring-2 focus-within:ring-indigo-100 overflow-hidden">
+                  <span class="inline-flex h-full items-center px-2.5 bg-slate-50 border-r border-slate-200 text-xs font-semibold text-slate-600 select-none">+86</span>
+                  <input id="reg-phone" type="tel" inputmode="numeric" maxlength="13" placeholder="${escapeHtml(t('phonePh'))}" class="flex-1 min-w-0 h-full px-3 text-sm text-slate-900 focus:outline-none" />
+                </div>
+                <button id="btn-send-reg-code" type="button" data-action="send-reg-code" data-sms-cooldown-btn="1" data-default-label="${escapeHtml(t('sendCodeBtn'))}" ${state.smsCooldown > 0 ? 'disabled' : ''} class="shrink-0 h-9 rounded-xl border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:bg-slate-100 disabled:text-slate-500 disabled:border-slate-200 transition">
+                  ${escapeHtml(state.smsCooldown > 0 ? t('resendCodeBtn')(state.smsCooldown) : t('sendCodeBtn'))}
                 </button>
               </div>
+              <p class="mt-1 text-[11px] text-slate-500">${escapeHtml(t('smsQuotaHint'))}</p>
             </div>
             <div>
-              <label class="block text-xs font-medium text-slate-700 mb-1">${escapeHtml(t('emailCodeLabel'))}</label>
-              <input id="reg-code" type="text" maxlength="6" placeholder="${escapeHtml(t('emailCodePh'))}" class="w-full h-10 rounded-xl border border-slate-300 px-3.5 text-sm font-mono tracking-widest focus:border-indigo-600 focus:outline-none" />
+              <label class="block text-xs font-medium text-slate-700 mb-1">${escapeHtml(t('smsCodeLabel'))}</label>
+              <input id="reg-code" type="text" inputmode="numeric" maxlength="6" placeholder="${escapeHtml(t('smsCodePh'))}" class="w-full h-10 rounded-xl border border-slate-300 px-3.5 text-sm font-mono tracking-widest focus:border-indigo-600 focus:outline-none" />
             </div>
             <div>
               <label class="block text-xs font-medium text-slate-700 mb-1">${escapeHtml(t('pwdLabel'))}</label>
@@ -1273,26 +1321,34 @@
             ${step === 1 ? `
               <div class="space-y-3">
                 <div>
-                  <label class="block text-xs font-medium text-slate-700 mb-1">${escapeHtml(t('emailLabel'))}</label>
-                  <input id="fp-email" type="email" value="${escapeHtml(state.forgotEmail)}" placeholder="${escapeHtml(t('emailPh'))}" class="w-full h-10 rounded-xl border border-slate-300 px-3.5 text-sm focus:border-indigo-600 focus:outline-none" />
+                  <label class="block text-xs font-medium text-slate-700 mb-1">${escapeHtml(t('phoneLabel'))}</label>
+                  <div class="flex items-center h-10 rounded-xl border border-slate-300 bg-white focus-within:border-indigo-600 focus-within:ring-2 focus-within:ring-indigo-100 overflow-hidden">
+                    <span class="inline-flex h-full items-center px-3 bg-slate-50 border-r border-slate-200 text-xs font-semibold text-slate-600 select-none">+86</span>
+                    <input id="fp-phone" type="tel" inputmode="numeric" maxlength="13" value="${escapeHtml(state.forgotPhone)}" placeholder="${escapeHtml(t('phonePh'))}" class="flex-1 min-w-0 h-full px-3 text-sm text-slate-900 focus:outline-none" />
+                  </div>
                 </div>
                 <div>
                   <label class="block text-xs font-medium text-slate-700 mb-1">${escapeHtml(t('captchaLabel'))}</label>
-                  <div class="flex gap-2">
-                    <input id="fp-captcha" type="text" maxlength="4" placeholder="${escapeHtml(t('captchaPh'))}" class="flex-1 h-10 rounded-xl border border-slate-300 px-3.5 text-sm font-mono uppercase focus:border-indigo-600 focus:outline-none" />
+                  <div class="flex items-center gap-2">
+                    <input id="fp-captcha" type="text" maxlength="4" placeholder="${escapeHtml(t('captchaPh'))}" class="flex-1 min-w-0 h-10 rounded-xl border border-slate-300 px-3.5 text-sm font-mono uppercase focus:border-indigo-600 focus:outline-none" />
                     <button type="button" data-action="refresh-captcha" class="shrink-0 h-9 px-3.5 rounded-xl bg-slate-100 border border-slate-200 font-mono text-sm font-bold tracking-widest text-indigo-700 hover:bg-slate-200 transition">${escapeHtml(state.captchaText)}</button>
                   </div>
                 </div>
+                <p class="text-[11px] text-slate-500">${escapeHtml(t('smsQuotaHint'))}</p>
                 <button type="button" data-action="fp-send-code" class="w-full h-10 rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition">${escapeHtml(t('sendResetCodeBtn'))}</button>
               </div>
             ` : `
               <div class="space-y-3">
                 <div class="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-600">
-                  ${escapeHtml(t('emailLabel'))}: <strong class="text-slate-900">${escapeHtml(state.forgotEmail)}</strong>
+                  ${escapeHtml(t('phoneLabel'))}: <strong class="text-slate-900">+86 ${escapeHtml(maskPhone(state.forgotPhone))}</strong>
                 </div>
                 <div>
-                  <label class="block text-xs font-medium text-slate-700 mb-1">${escapeHtml(t('emailCodeLabel'))}</label>
-                  <input id="fp-code" type="text" maxlength="6" placeholder="${escapeHtml(t('emailCodePh'))}" class="w-full h-10 rounded-xl border border-slate-300 px-3.5 text-sm font-mono tracking-widest focus:border-indigo-600 focus:outline-none" />
+                  <label class="block text-xs font-medium text-slate-700 mb-1">${escapeHtml(t('smsCodeLabel'))}</label>
+                  <div class="flex items-center gap-2">
+                    <input id="fp-code" type="text" inputmode="numeric" maxlength="6" placeholder="${escapeHtml(t('smsCodePh'))}" class="flex-1 min-w-0 h-10 rounded-xl border border-slate-300 px-3.5 text-sm font-mono tracking-widest focus:border-indigo-600 focus:outline-none" />
+                    <button type="button" data-action="send-sms-code" data-sms-cooldown-btn="1" data-default-label="${escapeHtml(t('sendCodeBtn'))}" ${state.smsCooldown > 0 ? 'disabled' : ''} class="shrink-0 h-9 rounded-xl border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:bg-slate-100 disabled:text-slate-500 disabled:border-slate-200 transition">${escapeHtml(state.smsCooldown > 0 ? t('resendCodeBtn')(state.smsCooldown) : t('sendCodeBtn'))}</button>
+                  </div>
+                  <p class="mt-1 text-[11px] text-slate-500">${escapeHtml(t('smsQuotaHint'))}</p>
                 </div>
                 <div>
                   <label class="block text-xs font-medium text-slate-700 mb-1">${escapeHtml(t('newPwdLabel'))}</label>
@@ -1347,8 +1403,8 @@
           );
         } else if (sp.type === 'change-pwd') {
           main.innerHTML = renderSubPageChangePwd();
-        } else if (sp.type === 'change-email') {
-          main.innerHTML = renderSubPageChangeEmail();
+        } else if (sp.type === 'change-phone') {
+          main.innerHTML = renderSubPageChangePhone();
         }
       } else if (state.activeTab === 'home') {
         main.innerHTML = renderHome();
@@ -1443,7 +1499,7 @@
       if (!act) return;
 
       if (act === 'dismiss-wechat') { state.wechatBannerDismissed = true; renderWechatBanner(); }
-      else if (act === 'subpage-back') { state.subPage = null; state.changeEmailStep = 1; renderApp(); }
+      else if (act === 'subpage-back') { state.subPage = null; state.changePhoneStep = 1; renderApp(); }
       else if (act === 'auth-back-login') { state.pageMode = 'login'; state.forgotStep = 1; renderApp(); }
       else if (act === 'go-register') { state.pageMode = 'register'; renderApp(); }
       else if (act === 'go-forgot') { state.pageMode = 'forgot'; state.forgotStep = 1; renderApp(); }
@@ -1476,9 +1532,9 @@
         state.subPage = { type: 'change-pwd' };
         renderApp();
       }
-      else if (act === 'open-change-email') {
-        state.changeEmailStep = 1;
-        state.subPage = { type: 'change-email' };
+      else if (act === 'open-change-phone') {
+        state.changePhoneStep = 1;
+        state.subPage = { type: 'change-phone' };
         renderApp();
       }
       else if (act === 'start-next-study') {
@@ -1568,27 +1624,44 @@
         renderApp();
         showToast(t('toastPwdSaved'));
       }
-      else if (act === 'send-demo-code') { showToast(t('toastCodeSent')); }
-      else if (act === 'ce-next-step') {
-        const code = (document.getElementById('ce-old-code')?.value || '').trim();
-        if (!/^\d{6}$/.test(code)) { showToast(state.lang === 'zh-CN' ? '请输入 6 位数字验证码（演示：123456）' : 'Enter 6-digit code (demo: 123456)'); return; }
-        state.changeEmailStep = 2;
-        renderApp();
-        showToast(t('toastEmailStep1Ok'));
+      else if (act === 'send-sms-code') {
+        startSmsCooldown();
+        showToast(t('toastCodeSent'));
       }
-      else if (act === 'ce-finish') {
-        const email = (document.getElementById('ce-new-email')?.value || '').trim();
-        const code = (document.getElementById('ce-new-code')?.value || '').trim();
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{6}$/.test(code)) {
-          showToast(state.lang === 'zh-CN' ? '请填写有效新邮箱与 6 位验证码' : 'Enter a valid new email and 6-digit code');
+      else if (act === 'send-cp-new-code') {
+        const phone = normalizePhone(document.getElementById('cp-new-phone')?.value || '');
+        if (!isValidCnPhone(phone)) { showToast(state.lang === 'zh-CN' ? '请先输入有效的中国大陆 11 位新手机号' : 'Enter a valid 11-digit Mainland China mobile first'); return; }
+        if (phone === state.user.rawPhone) { showToast(state.lang === 'zh-CN' ? '新手机号不能与当前绑定手机号相同' : 'New mobile must differ from current mobile'); return; }
+        startSmsCooldown();
+        showToast(t('toastCodeSent'));
+      }
+      else if (act === 'cp-next-step') {
+        const code = (document.getElementById('cp-old-code')?.value || '').trim();
+        if (!/^\d{6}$/.test(code)) { showToast(state.lang === 'zh-CN' ? '请输入 6 位数字短信验证码（演示：123456）' : 'Enter 6-digit SMS code (demo: 123456)'); return; }
+        state.changePhoneStep = 2;
+        state.smsCooldown = 0;
+        if (cooldownTimer) { clearInterval(cooldownTimer); cooldownTimer = null; }
+        renderApp();
+        showToast(t('toastPhoneStep1Ok'));
+      }
+      else if (act === 'cp-finish') {
+        const phone = normalizePhone(document.getElementById('cp-new-phone')?.value || '');
+        const code = (document.getElementById('cp-new-code')?.value || '').trim();
+        if (!isValidCnPhone(phone) || !/^\d{6}$/.test(code)) {
+          showToast(state.lang === 'zh-CN' ? '请填写有效中国大陆 11 位新手机号与 6 位短信验证码' : 'Enter a valid 11-digit Mainland China mobile and 6-digit SMS code');
           return;
         }
-        state.user.rawEmail = email;
-        state.user.email = email.slice(0, 3) + '***@' + email.split('@')[1];
-        state.changeEmailStep = 1;
+        if (phone === state.user.rawPhone) {
+          showToast(state.lang === 'zh-CN' ? '新手机号不能与当前绑定手机号相同' : 'New mobile must differ from current mobile');
+          return;
+        }
+        state.user.rawPhone = phone;
+        state.user.phone = maskPhone(phone);
+        state.forgotPhone = phone;
+        state.changePhoneStep = 1;
         state.subPage = null;
         renderApp();
-        showToast(t('toastEmailSaved')(state.user.email));
+        showToast(t('toastPhoneSaved')(state.user.phone));
       }
       else if (act === 'open-logout-confirm') {
         openDrawer(t('meLogout'), `
@@ -1611,7 +1684,7 @@
           <div class="rounded-2xl border border-rose-200 bg-rose-50/80 p-3.5 text-xs text-rose-800 space-y-1.5 leading-relaxed">
             <div class="font-semibold">${state.lang === 'zh-CN' ? '注销账号影响说明' : 'Before you delete your account'}</div>
             <p>${state.lang === 'zh-CN' ? '1. 若名下存在已发布且仍有他人订阅的任务组，将转为只读归档副本（不中断他人复习）。' : '1. Published task groups with active subscribers become read-only archive copies.'}</p>
-            <p>${state.lang === 'zh-CN' ? '2. 账号将立即停用、全端退出登录，并释放原绑定邮箱以便日后重新注册。' : '2. Your account is deactivated across all devices and your email is released immediately.'}</p>
+            <p>${state.lang === 'zh-CN' ? '2. 账号将立即停用、全端退出登录，并释放原绑定手机号以便日后重新注册。' : '2. Your account is deactivated across all devices and your mobile number is released immediately.'}</p>
           </div>
           <div class="space-y-3">
             <div>
@@ -1639,9 +1712,16 @@
         });
       }
       else if (act === 'submit-login') {
-        const email = (document.getElementById('login-email')?.value || '').trim();
+        const phone = normalizePhone(document.getElementById('login-phone')?.value || '');
         const pwd = (document.getElementById('login-pwd')?.value || '').trim();
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast(state.lang === 'zh-CN' ? '请输入有效的邮箱地址' : 'Enter a valid email'); return; }
+        if (!isValidCnPhone(phone)) { showToast(state.lang === 'zh-CN' ? '请输入有效的中国大陆 11 位手机号' : 'Enter a valid 11-digit Mainland China mobile'); return; }
+        if (phone === '13900000000') {
+          state.loginUnactivated = true;
+          renderApp();
+          showToast(state.lang === 'zh-CN' ? '账号尚未激活，请先重发激活短信' : 'Account not activated yet. Resend activation SMS.');
+          return;
+        }
+        state.loginUnactivated = false;
         if (state.loginFailCount >= 2) {
           const cap = (document.getElementById('login-captcha')?.value || '').trim().toUpperCase();
           if (cap !== state.captchaText) { showToast(state.lang === 'zh-CN' ? '图形验证码不正确' : 'Incorrect security code'); return; }
@@ -1651,11 +1731,14 @@
           if (state.loginFailCount >= 5) state.loginLocked = true;
           state.captchaText = randomCaptcha();
           renderApp();
-          showToast(state.lang === 'zh-CN' ? `邮箱或密码不正确（已连错 ${state.loginFailCount} 次）` : `Incorrect email or password (${state.loginFailCount} failed)`);
+          showToast(state.lang === 'zh-CN' ? `手机号或密码不正确（已连错 ${state.loginFailCount} 次）` : `Incorrect mobile or password (${state.loginFailCount} failed)`);
           return;
         }
         state.loginFailCount = 0;
         state.loginLocked = false;
+        state.user.rawPhone = phone;
+        state.user.phone = maskPhone(phone);
+        state.forgotPhone = phone;
         state.pageMode = 'app';
         state.activeTab = 'home';
         state.subPage = null;
@@ -1663,9 +1746,9 @@
         showToast(t('toastLoginOk'));
       }
       else if (act === 'send-reg-code') {
-        const email = (document.getElementById('reg-email')?.value || '').trim();
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast(state.lang === 'zh-CN' ? '请先输入正确的邮箱地址' : 'Enter a valid email first'); return; }
-        startRegCooldown();
+        const phone = normalizePhone(document.getElementById('reg-phone')?.value || '');
+        if (!isValidCnPhone(phone)) { showToast(state.lang === 'zh-CN' ? '请先输入有效的中国大陆 11 位手机号' : 'Enter a valid 11-digit Mainland China mobile first'); return; }
+        startSmsCooldown();
         showToast(t('toastCodeSent'));
       }
       else if (act === 'open-legal') {
@@ -1673,26 +1756,27 @@
         openDrawer(isTerms ? t('termsName') : t('privacyName'), `
           <div class="text-xs text-slate-600 space-y-2 leading-relaxed">
             <div class="font-semibold text-slate-900">${state.lang === 'zh-CN' ? '版本号：v2.0 · 生效日期：2026-12-01' : 'Version v2.0 · Effective 2026-12-01'}</div>
-            <p>${state.lang === 'zh-CN' ? '本协议说明 Vipaa 个人学习与内容创作服务的使用规范、数据最小化采集原则（仅采集绑定邮箱，不采集手机号）及账号注销与数据清理承诺。' : 'This document outlines Vipaa learning & creation terms, minimal data collection (email only, no phone number), and account deletion guarantees.'}</p>
+            <p>${state.lang === 'zh-CN' ? '本协议说明 Vipaa 个人学习与内容创作服务的使用规范、数据最小化采集原则（仅采集中国大陆 11 位手机号用于身份认证与安全找回）及账号注销与数据清理承诺。' : 'This document outlines Vipaa learning & creation terms, minimal data collection (Mainland China +86 mobile number only for authentication and recovery), and account deletion guarantees.'}</p>
           </div>
           <button type="button" data-close-drawer="1" class="w-full h-10 rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition">${escapeHtml(t('close'))}</button>
         `, target);
       }
       else if (act === 'submit-register') {
         const nick = (document.getElementById('reg-nick')?.value || '').trim();
-        const email = (document.getElementById('reg-email')?.value || '').trim();
+        const phone = normalizePhone(document.getElementById('reg-phone')?.value || '');
         const code = (document.getElementById('reg-code')?.value || '').trim();
         const pwd = (document.getElementById('reg-pwd')?.value || '').trim();
         const pwd2 = (document.getElementById('reg-pwd2')?.value || '').trim();
         if (!nick) { showToast(state.lang === 'zh-CN' ? '请填写昵称' : 'Enter a nickname'); return; }
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast(state.lang === 'zh-CN' ? '请填写有效邮箱' : 'Enter a valid email'); return; }
-        if (!/^\d{6}$/.test(code)) { showToast(state.lang === 'zh-CN' ? '请输入 6 位邮箱验证码（演示：123456）' : 'Enter 6-digit email code (demo: 123456)'); return; }
+        if (!isValidCnPhone(phone)) { showToast(state.lang === 'zh-CN' ? '请填写有效的中国大陆 11 位手机号' : 'Enter a valid 11-digit Mainland China mobile'); return; }
+        if (!/^\d{6}$/.test(code)) { showToast(state.lang === 'zh-CN' ? '请输入 6 位短信验证码（演示：123456）' : 'Enter 6-digit SMS code (demo: 123456)'); return; }
         if (pwd.length < 8 || pwd !== pwd2) { showToast(state.lang === 'zh-CN' ? '密码至少 8 位且两次输入须一致' : 'Password must be 8+ chars and match'); return; }
         if (!state.regAgreed) { showToast(state.lang === 'zh-CN' ? '请先阅读并勾选用户协议与隐私政策' : 'Please accept the Terms and Privacy Policy'); return; }
         state.user.nickname = nick;
         state.user.initials = nick.slice(-1);
-        state.user.rawEmail = email;
-        state.user.email = email.slice(0, 3) + '***@' + email.split('@')[1];
+        state.user.rawPhone = phone;
+        state.user.phone = maskPhone(phone);
+        state.forgotPhone = phone;
         state.pageMode = 'app';
         state.activeTab = 'home';
         state.subPage = null;
@@ -1700,22 +1784,24 @@
         showToast(t('toastRegisterOk'));
       }
       else if (act === 'fp-send-code') {
-        const email = (document.getElementById('fp-email')?.value || '').trim();
+        const phone = normalizePhone(document.getElementById('fp-phone')?.value || '');
         const cap = (document.getElementById('fp-captcha')?.value || '').trim().toUpperCase();
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast(state.lang === 'zh-CN' ? '请输入注册邮箱' : 'Enter registered email'); return; }
+        if (!isValidCnPhone(phone)) { showToast(state.lang === 'zh-CN' ? '请输入有效的注册手机号（中国大陆 11 位）' : 'Enter a valid registered 11-digit mobile'); return; }
         if (cap !== state.captchaText) { showToast(state.lang === 'zh-CN' ? '图形验证码不正确' : 'Incorrect security code'); return; }
-        state.forgotEmail = email;
+        state.forgotPhone = phone;
         state.forgotStep = 2;
         renderApp();
+        startSmsCooldown();
         showToast(t('toastCodeSent'));
       }
       else if (act === 'fp-confirm-reset') {
         const code = (document.getElementById('fp-code')?.value || '').trim();
         const p1 = (document.getElementById('fp-new-pwd')?.value || '').trim();
         const p2 = (document.getElementById('fp-new-pwd2')?.value || '').trim();
-        if (!/^\d{6}$/.test(code)) { showToast(state.lang === 'zh-CN' ? '请输入 6 位邮箱验证码' : 'Enter 6-digit code'); return; }
+        if (!/^\d{6}$/.test(code)) { showToast(state.lang === 'zh-CN' ? '请输入 6 位短信验证码' : 'Enter 6-digit SMS code'); return; }
         if (p1.length < 8 || p1 !== p2) { showToast(state.lang === 'zh-CN' ? '新密码至少 8 位且两次输入须一致' : 'New password must be 8+ chars and match'); return; }
         state.loginLocked = false;
+        state.loginUnactivated = false;
         state.loginFailCount = 0;
         state.forgotStep = 1;
         state.pageMode = 'login';

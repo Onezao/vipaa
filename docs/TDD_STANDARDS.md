@@ -46,6 +46,14 @@
 
 - 所有第三方 AI API Key（百炼/Gemini/TTS）、对象存储凭据、数据库连接串统一由 `@topeetop/env-secure-conf` / GCP Secret Manager 注入，严禁硬编码或写入仓库。
 
+### 2.6 任务步骤与内置能力注册表基线（Built-in Capability Registry）
+
+- **禁止过度设计**：**严禁**引入第三方动态插件加载、运行时代码沙盒、微前端或通用拖拽式 BPMN 工作流引擎；亦**禁止**在业务调度层用大段 `if/else` 硬编码不同任务类型的评阅与界面逻辑。
+- **策略插件注册模式**：采用编译期静态注册的 **内置能力注册表（`Map<CapabilityKey, Handler>`）**：
+  - **后端（`vipaa-core`）**：每个原子能力实现统一 `CapabilityHandler` 契约（`key`、`quotaType`、`validatePayload(payload)`、`evaluate(input, stepPayload) => StandardGradingResult`，含 `score / passed / diff / wrongItems[]`）。
+  - **前端（`vipaa-frontend`）**：`StepRunnerRegistry` 将 `capability_key` 映射为独立 Vue 交互组件，统一接收 `step / draft / quota` 并抛出 `@submit / @complete / @save-draft`；外壳、有效时长、24h 离线草稿、人工通过与配额降级统一由外层承接。
+- **一期与二期演进**：一期 DB Schema 与接口契约预留 `task_steps[]`（默认单步 `steps.length === 1`）与 `capability_key`，一期仅注册 `voice_recite`、`vision_dictation`、`vision_blanks`；二期新增 `text_preview`、`tts_shadowing`、`exam_paper` / `vision_exam_grade`（产出 `wrongItems[]` 自动回流 M2 `1/3/10` 间隔重复曲线）时，做到零侵入扩展。
+
 ## 3. 安全设计强制检查清单 (Security Checklist)
 
 每份 TDD 文末必须逐项勾选验证：
