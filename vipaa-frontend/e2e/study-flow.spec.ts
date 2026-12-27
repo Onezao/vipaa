@@ -61,7 +61,9 @@ test.describe('Study flow smoke suite', () => {
 
     await expect(page).toHaveURL(new RegExp(`/study/${STUDY_TASK_ID}$`));
     await expect(page.getByText('今日计划')).toBeVisible();
-    await expect(page.getByRole('heading', { name: '语音背诵' })).toBeVisible();
+    await expect(
+      page.getByRole('main').getByRole('heading', { name: '语音背诵' }),
+    ).toBeVisible();
     await expect(page.getByRole('button', { name: '移至队尾' })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Primary' })).toBeHidden();
 

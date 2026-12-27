@@ -113,7 +113,9 @@ test.describe('Authentication and mobile navigation smoke suite', () => {
     await page.goto('/home');
 
     await expect(page).toHaveURL(/\/auth\/login\?redirect=%2Fhome|\/auth\/login\?redirect=\/home/);
-    await expect(page.getByRole('heading', { name: '登录' })).toBeVisible();
+    await expect(
+      page.getByRole('main').getByRole('heading', { name: '登录' }),
+    ).toBeVisible();
     await expect(page.locator('#login-account')).toBeVisible();
     await expect(page.locator('#login-password')).toBeVisible();
     await expect(page.getByRole('button', { name: '登录' })).toBeDisabled();
@@ -134,7 +136,9 @@ test.describe('Authentication and mobile navigation smoke suite', () => {
     await page.goto('/auth/login');
     await page.getByRole('link', { name: '去注册' }).click();
     await expect(page).toHaveURL(/\/auth\/register$/);
-    await expect(page.getByRole('heading', { name: '注册账号' })).toBeVisible();
+    await expect(
+      page.getByRole('main').getByRole('heading', { name: '注册账号' }),
+    ).toBeVisible();
     await expect(page.locator('#register-account')).toBeVisible();
     await expect(page.locator('#register-code')).toBeVisible();
     await expect(page.locator('#register-password')).toBeVisible();
@@ -145,7 +149,9 @@ test.describe('Authentication and mobile navigation smoke suite', () => {
 
     await page.getByRole('link', { name: '忘记密码？' }).click();
     await expect(page).toHaveURL(/\/auth\/reset-password$/);
-    await expect(page.getByRole('heading', { name: '找回密码' })).toBeVisible();
+    await expect(
+      page.getByRole('main').getByRole('heading', { name: '找回密码' }),
+    ).toBeVisible();
     await expect(page.locator('#reset-account')).toBeVisible();
     await expect(page.locator('#reset-code')).toBeVisible();
     await expect(page.locator('#reset-password')).toBeVisible();
