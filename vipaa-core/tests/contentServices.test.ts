@@ -11,12 +11,16 @@ import type { TaskProgressMapper } from '../src/db/TaskProgressMapper.js';
 import type { TaskStepMapper } from '../src/db/TaskStepMapper.js';
 import type { UserProfileMapper } from '../src/db/UserProfileMapper.js';
 import {
+  MAX_ACTIVE_CODES_PER_GROUP,
   SUBSCRIPTION_CODE_ALPHABET,
   SubscriptionCodeService,
   generateSubscriptionCode,
 } from '../src/services/SubscriptionCodeService.js';
 import { SubscriptionLibraryService } from '../src/services/SubscriptionLibraryService.js';
 import {
+  MAX_NON_DELETED_GROUPS,
+  MAX_REFERENCE_TEXT_LENGTH,
+  MAX_TASKS_PER_GROUP,
   TaskGroupService,
   computeContentDedupeHash,
   computeEditDistanceRatio,
@@ -337,6 +341,248 @@ describe('SubscriptionCodeService', () => {
       }),
     );
   });
+
+  it('rejects generateCode when group is missing, forbidden, or not published', async () => {
+    const { service, taskGroupMapper } = setup();
+
+    taskGroupMapper.findById.mockResolvedValueOnce(null);
+    await expectApiError(
+      service.generateCode({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: 'grp_missing1',
+        codeType: 'SINGLE_USE',
+      }),
+      404,
+      'TASK_GROUP_NOT_FOUND',
+    );
+
+    taskGroupMapper.findById.mockResolvedValueOnce(
+      makeGroup({ creator_account_id: 'other_user_1' }),
+    );
+    await expectApiError(
+      service.generateCode({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: 'grp123456789',
+        codeType: 'SINGLE_USE',
+      }),
+      403,
+      'TASK_GROUP_FORBIDDEN',
+    );
+
+    taskGroupMapper.findById.mockResolvedValueOnce(makeGroup({ status: 'DRAFT' }));
+    await expectApiError(
+      service.generateCode({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: 'grp123456789',
+        codeType: 'SINGLE_USE',
+      }),
+      409,
+      'TASK_GROUP_NOT_PUBLISHED',
+    );
+  });
+
+  it('validates maxUses and expiresAt for LIMITED_SHARED codes and writes audit log', async () => {
+    const { service, taskGroupMapper, subscriptionCodeMapper, complianceAuditLogMapper } = setup();
+    taskGroupMapper.findById.mockResolvedValue(makeGroup());
+
+    await expectApiError(
+      service.generateCode({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: 'grp123456789',
+        codeType: 'LIMITED_SHARED',
+        maxUses: 0,
+      }),
+      400,
+      'INVALID_CODE_MAX_USES',
+    );
+
+    await expectApiError(
+      service.generateCode({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: 'grp123456789',
+        codeType: 'LIMITED_SHARED',
+        maxUses: 10,
+        expiresAt: '2020-01-01T00:00:00.000Z',
+      }),
+      400,
+      'INVALID_CODE_EXPIRES_AT',
+    );
+
+    await expectApiError(
+      service.generateCode({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: 'grp123456789',
+        codeType: 'LIMITED_SHARED',
+        maxUses: 10,
+        expiresAt: 'not-a-date',
+      }),
+      400,
+      'INVALID_CODE_EXPIRES_AT',
+    );
+
+    const createdCode = makeCode({ code_type: 'LIMITED_SHARED', max_uses: 25, expires_at: FUTURE });
+    subscriptionCodeMapper.countActiveByGroup.mockResolvedValue(MAX_ACTIVE_CODES_PER_GROUP - 1);
+    subscriptionCodeMapper.create.mockResolvedValue(createdCode);
+
+    const result = await service.generateCode({
+      creatorAccountId: 'cre123456789',
+      taskGroupId: 'grp123456789',
+      codeType: 'LIMITED_SHARED',
+      maxUses: 25,
+      expiresAt: FUTURE.toISOString(),
+    });
+
+    expect(result.max_uses).toBe(25);
+    expect(complianceAuditLogMapper.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: 'SUBSCRIPTION_CODE_CREATED',
+        payload: expect.objectContaining({ maxUses: 25 }),
+      }),
+    );
+  });
+
+  it('rethrows non-unique errors and fails after max unique collision retries', async () => {
+    const { service, taskGroupMapper, subscriptionCodeMapper } = setup();
+    taskGroupMapper.findById.mockResolvedValue(makeGroup());
+
+    subscriptionCodeMapper.create.mockRejectedValueOnce(new Error('DB connection lost'));
+    await expect(
+      service.generateCode({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: 'grp123456789',
+        codeType: 'SINGLE_USE',
+      }),
+    ).rejects.toThrow('DB connection lost');
+
+    subscriptionCodeMapper.create.mockRejectedValue(
+      new Error('violates unique constraint uq_code'),
+    );
+    await expectApiError(
+      service.generateCode({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: 'grp123456789',
+        codeType: 'SINGLE_USE',
+      }),
+      500,
+      'SUBSCRIPTION_CODE_GENERATION_FAILED',
+    );
+  });
+
+  it('throws SUBSCRIPTION_CODE_NOT_FOUND when revoking missing code and lists codes after expiring overdue', async () => {
+    const { service, taskGroupMapper, subscriptionCodeMapper } = setup();
+    taskGroupMapper.findById.mockResolvedValue(makeGroup());
+    subscriptionCodeMapper.revokeByGroupAndId.mockResolvedValue(null);
+
+    await expectApiError(
+      service.revokeCode({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: 'grp123456789',
+        codeId: 'cod_missing1',
+      }),
+      404,
+      'SUBSCRIPTION_CODE_NOT_FOUND',
+    );
+
+    const rows = [makeCode()];
+    subscriptionCodeMapper.listByGroupAndCreator.mockResolvedValue(rows);
+    const listed = await service.listCodes({
+      creatorAccountId: 'cre123456789',
+      taskGroupId: 'grp123456789',
+    });
+
+    expect(subscriptionCodeMapper.expireOverdueByGroup).toHaveBeenCalledWith('grp123456789');
+    expect(listed).toEqual(rows);
+  });
+
+  it('rejects invalid format, missing code, unpublished group, revoked, expired, and exhausted codes on redeem', async () => {
+    const { service, taskGroupMapper, subscriptionCodeMapper } = setup();
+
+    await expectApiError(
+      service.redeemCode({ accountId: 'stu123456789', rawCode: '0O1I' }),
+      400,
+      'INVALID_SUBSCRIPTION_CODE',
+    );
+
+    subscriptionCodeMapper.findByCode.mockResolvedValueOnce(null);
+    await expectApiError(
+      service.redeemCode({ accountId: 'stu123456789', rawCode: 'ABCD2345' }),
+      404,
+      'SUBSCRIPTION_CODE_NOT_FOUND',
+    );
+
+    subscriptionCodeMapper.findByCode.mockResolvedValueOnce(makeCode());
+    taskGroupMapper.findById.mockResolvedValueOnce(makeGroup({ status: 'TAKEDOWN' }));
+    await expectApiError(
+      service.redeemCode({ accountId: 'stu123456789', rawCode: 'ABCD2345' }),
+      409,
+      'TASK_GROUP_NOT_PUBLISHED',
+    );
+
+    subscriptionCodeMapper.findByCode.mockResolvedValueOnce(makeCode({ status: 'REVOKED' }));
+    taskGroupMapper.findById.mockResolvedValueOnce(makeGroup());
+    await expectApiError(
+      service.redeemCode({ accountId: 'stu123456789', rawCode: 'ABCD2345' }),
+      409,
+      'SUBSCRIPTION_CODE_REVOKED',
+    );
+
+    subscriptionCodeMapper.findByCode.mockResolvedValueOnce(
+      makeCode({ status: 'ACTIVE', expires_at: new Date('2020-01-01T00:00:00.000Z') }),
+    );
+    taskGroupMapper.findById.mockResolvedValueOnce(makeGroup());
+    await expectApiError(
+      service.redeemCode({ accountId: 'stu123456789', rawCode: 'ABCD2345' }),
+      409,
+      'SUBSCRIPTION_CODE_EXPIRED',
+    );
+
+    subscriptionCodeMapper.findByCode.mockResolvedValueOnce(makeCode({ status: 'EXHAUSTED' }));
+    taskGroupMapper.findById.mockResolvedValueOnce(makeGroup());
+    await expectApiError(
+      service.redeemCode({ accountId: 'stu123456789', rawCode: 'ABCD2345' }),
+      409,
+      'SUBSCRIPTION_CODE_EXHAUSTED',
+    );
+  });
+
+  it('redeems code for new and restored subscriptions with proper subscriber count updates', async () => {
+    const { service, taskGroupMapper, subscriptionCodeMapper, subscriptionMapper } = setup();
+    subscriptionCodeMapper.findByCode.mockResolvedValue(makeCode());
+    taskGroupMapper.findById.mockResolvedValue(makeGroup({ title: 'New Tang Poems' }));
+    subscriptionCodeMapper.redeemAtomically.mockResolvedValue(makeCode({ used_count: 1 }));
+
+    subscriptionMapper.findByAccountAndGroup.mockResolvedValueOnce(null);
+    subscriptionMapper.upsertSubscribe.mockResolvedValueOnce({
+      ...makeSubscription(),
+      is_new_insert: true,
+    });
+    const newResult = await service.redeemCode({
+      accountId: 'stu123456789',
+      rawCode: 'abcd 2345',
+    });
+    expect(newResult).toEqual({
+      taskGroupId: 'grp123456789',
+      title: 'New Tang Poems',
+      isNewSubscription: true,
+      isRestored: false,
+    });
+    expect(taskGroupMapper.incrementSubscriberCount).toHaveBeenCalledTimes(1);
+
+    subscriptionMapper.findByAccountAndGroup.mockResolvedValueOnce(
+      makeSubscription({ status: 'UNSUBSCRIBED' }),
+    );
+    subscriptionMapper.upsertSubscribe.mockResolvedValueOnce({
+      ...makeSubscription(),
+      is_new_insert: false,
+    });
+    const restoredResult = await service.redeemCode({
+      accountId: 'stu123456789',
+      rawCode: 'ABCD2345',
+    });
+    expect(restoredResult.isNewSubscription).toBe(false);
+    expect(restoredResult.isRestored).toBe(true);
+    expect(taskGroupMapper.incrementSubscriberCount).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('SubscriptionLibraryService', () => {
@@ -481,6 +727,179 @@ describe('SubscriptionLibraryService', () => {
     expect(shelf.active[0].masteredCount).toBe(4);
     expect(shelf.active[0].activeTaskCount).toBe(10);
     expect(shelf.unsubscribed).toHaveLength(1);
+  });
+
+  it('lists official starter groups and validates joinStarterGroup availability', async () => {
+    const { service, taskGroupMapper, subscriptionMapper, taskMapper } = setup();
+    const starters = [makeGroup({ is_official_starter: true })];
+    taskGroupMapper.listOfficialStarterGroups.mockResolvedValue(starters);
+
+    expect(await service.listOfficialStarterGroups()).toEqual(starters);
+
+    taskGroupMapper.findById.mockResolvedValueOnce(null);
+    await expectApiError(
+      service.joinStarterGroup({ accountId: 'stu123456789', taskGroupId: 'grp_missing1' }),
+      404,
+      'TASK_GROUP_NOT_FOUND',
+    );
+
+    taskGroupMapper.findById.mockResolvedValueOnce(makeGroup({ is_official_starter: false }));
+    await expectApiError(
+      service.joinStarterGroup({ accountId: 'stu123456789', taskGroupId: 'grp123456789' }),
+      409,
+      'STARTER_GROUP_NOT_AVAILABLE',
+    );
+
+    taskGroupMapper.findById.mockResolvedValueOnce(
+      makeGroup({ is_official_starter: true, status: 'PUBLISHED' }),
+    );
+    subscriptionMapper.upsertSubscribe.mockResolvedValueOnce({
+      ...makeSubscription(),
+      is_new_insert: false,
+    });
+    taskMapper.listActiveByGroup.mockResolvedValueOnce([]);
+    const rejoined = await service.joinStarterGroup({
+      accountId: 'stu123456789',
+      taskGroupId: 'grp123456789',
+    });
+    expect(rejoined.firstTaskId).toBeNull();
+    expect(rejoined.isNewSubscription).toBe(false);
+    expect(taskGroupMapper.incrementSubscriberCount).not.toHaveBeenCalled();
+  });
+
+  it('handles selfSubscribe ownership, publish check, and subscriber_count increment', async () => {
+    const { service, taskGroupMapper, subscriptionMapper } = setup();
+
+    taskGroupMapper.findById.mockResolvedValueOnce(null);
+    await expectApiError(
+      service.selfSubscribe({ creatorAccountId: 'cre123456789', taskGroupId: 'grp_missing1' }),
+      404,
+      'TASK_GROUP_NOT_FOUND',
+    );
+
+    taskGroupMapper.findById.mockResolvedValueOnce(
+      makeGroup({ creator_account_id: 'other_user_1' }),
+    );
+    await expectApiError(
+      service.selfSubscribe({ creatorAccountId: 'cre123456789', taskGroupId: 'grp123456789' }),
+      403,
+      'TASK_GROUP_FORBIDDEN',
+    );
+
+    taskGroupMapper.findById.mockResolvedValueOnce(makeGroup({ status: 'DRAFT' }));
+    await expectApiError(
+      service.selfSubscribe({ creatorAccountId: 'cre123456789', taskGroupId: 'grp123456789' }),
+      409,
+      'TASK_GROUP_NOT_PUBLISHED',
+    );
+
+    taskGroupMapper.findById.mockResolvedValueOnce(makeGroup({ status: 'PUBLISHED' }));
+    subscriptionMapper.upsertSubscribe.mockResolvedValueOnce({
+      ...makeSubscription(),
+      is_new_insert: true,
+    });
+    const res = await service.selfSubscribe({
+      creatorAccountId: 'cre123456789',
+      taskGroupId: 'grp123456789',
+    });
+    expect(res).toEqual({ taskGroupId: 'grp123456789', isNewSubscription: true });
+    expect(taskGroupMapper.incrementSubscriberCount).toHaveBeenCalledWith(
+      'grp123456789',
+      1,
+      expect.anything(),
+    );
+  });
+
+  it('skips orphaned groups and handles null timestamps in getLibraryShelf', async () => {
+    const { service, subscriptionMapper, taskGroupMapper } = setup();
+    subscriptionMapper.listByAccount.mockResolvedValue([
+      makeSubscription({ task_group_id: 'grp_orphan01', status: 'SUBSCRIBED' }),
+      makeSubscription({ task_group_id: 'grp_no_new01', status: 'SUBSCRIBED', last_viewed_new_at: null }),
+      makeSubscription({ task_group_id: 'grp_unread01', status: 'SUBSCRIBED', last_viewed_new_at: null }),
+    ]);
+    taskGroupMapper.findById
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(makeGroup({ id: 'grp_no_new01', latest_task_added_at: null }))
+      .mockResolvedValueOnce(makeGroup({ id: 'grp_unread01', latest_task_added_at: NOW }));
+
+    const shelf = await service.getLibraryShelf({ accountId: 'stu123456789' });
+    expect(shelf.active).toHaveLength(2);
+    expect(shelf.active[0].hasUnreadNew).toBe(false);
+    expect(shelf.active[1].hasUnreadNew).toBe(true);
+  });
+
+  it('covers togglePin unpin/not-found, ackNewTasks, unsubscribe, and restoreSubscription branches', async () => {
+    const { service, subscriptionMapper } = setup();
+
+    subscriptionMapper.findByAccountAndGroup.mockResolvedValueOnce(null);
+    await expectApiError(
+      service.togglePin({ accountId: 'stu123456789', taskGroupId: 'grp123456789', pinned: true }),
+      404,
+      'SUBSCRIPTION_NOT_FOUND',
+    );
+
+    subscriptionMapper.findByAccountAndGroup.mockResolvedValueOnce(
+      makeSubscription({ is_pinned: true }),
+    );
+    subscriptionMapper.updatePinned.mockResolvedValueOnce(makeSubscription({ is_pinned: false }));
+    const unpinned = await service.togglePin({
+      accountId: 'stu123456789',
+      taskGroupId: 'grp123456789',
+      pinned: false,
+    });
+    expect(unpinned.is_pinned).toBe(false);
+    expect(subscriptionMapper.countPinnedByAccount).not.toHaveBeenCalled();
+
+    subscriptionMapper.findByAccountAndGroup.mockResolvedValueOnce(
+      makeSubscription({ is_pinned: false }),
+    );
+    subscriptionMapper.countPinnedByAccount.mockResolvedValueOnce(0);
+    subscriptionMapper.updatePinned.mockResolvedValueOnce(null);
+    await expectApiError(
+      service.togglePin({ accountId: 'stu123456789', taskGroupId: 'grp123456789', pinned: true }),
+      404,
+      'SUBSCRIPTION_NOT_FOUND',
+    );
+
+    subscriptionMapper.updateLastViewedNewAt.mockResolvedValueOnce(null);
+    await expectApiError(
+      service.ackNewTasks({ accountId: 'stu123456789', taskGroupId: 'grp123456789' }),
+      404,
+      'SUBSCRIPTION_NOT_FOUND',
+    );
+    subscriptionMapper.updateLastViewedNewAt.mockResolvedValueOnce(
+      makeSubscription({ last_viewed_new_at: NOW }),
+    );
+    expect(
+      (await service.ackNewTasks({ accountId: 'stu123456789', taskGroupId: 'grp123456789' }))
+        .last_viewed_new_at,
+    ).toEqual(NOW);
+
+    subscriptionMapper.unsubscribe.mockResolvedValueOnce(null);
+    await expectApiError(
+      service.unsubscribe({ accountId: 'stu123456789', taskGroupId: 'grp123456789' }),
+      404,
+      'SUBSCRIPTION_NOT_FOUND',
+    );
+    subscriptionMapper.unsubscribe.mockResolvedValueOnce(
+      makeSubscription({ status: 'UNSUBSCRIBED' }),
+    );
+    expect(
+      (await service.unsubscribe({ accountId: 'stu123456789', taskGroupId: 'grp123456789' })).status,
+    ).toBe('UNSUBSCRIBED');
+
+    subscriptionMapper.findByAccountAndGroup.mockResolvedValueOnce(null);
+    await expectApiError(
+      service.restoreSubscription({ accountId: 'stu123456789', taskGroupId: 'grp123456789' }),
+      404,
+      'SUBSCRIPTION_NOT_FOUND',
+    );
+
+    const activeSub = makeSubscription({ status: 'SUBSCRIBED' });
+    subscriptionMapper.findByAccountAndGroup.mockResolvedValueOnce(activeSub);
+    expect(
+      await service.restoreSubscription({ accountId: 'stu123456789', taskGroupId: 'grp123456789' }),
+    ).toBe(activeSub);
   });
 });
 
@@ -717,6 +1136,460 @@ describe('TaskGroupService', () => {
       }),
       409,
       'REPUBLISH_NOT_ALLOWED',
+    );
+  });
+
+  it('validates createTaskGroup limits, whitelist visibility, and immediate publish', async () => {
+    const {
+      service,
+      taskGroupMapper,
+      taskMapper,
+      taskStepMapper,
+      complianceAuditLogMapper,
+      userProfileMapper,
+    } = setup();
+
+    const tooManyTasks = Array.from({ length: MAX_TASKS_PER_GROUP + 1 }, (_, i) => ({
+      title: `Task ${i}`,
+      payload: { text: `Text ${i}` },
+    }));
+    await expectApiError(
+      service.createTaskGroup({
+        creatorAccountId: 'cre123456789',
+        title: 'Overflow',
+        category: 'SPACED_REPETITION',
+        tasks: tooManyTasks,
+      }),
+      400,
+      'TASK_GROUP_VALIDATION_FAILED',
+    );
+
+    await expectApiError(
+      service.createTaskGroup({
+        creatorAccountId: 'cre123456789',
+        title: 'Too Long',
+        category: 'SPACED_REPETITION',
+        tasks: [{ title: 'T', payload: { reference_text: 'a'.repeat(MAX_REFERENCE_TEXT_LENGTH + 1) } }],
+      }),
+      400,
+      'TASK_GROUP_VALIDATION_FAILED',
+    );
+
+    await expectApiError(
+      service.createTaskGroup({
+        creatorAccountId: 'cre123456789',
+        title: 'Empty Publish',
+        category: 'SPACED_REPETITION',
+        publishImmediately: true,
+        tasks: [],
+      }),
+      400,
+      'TASK_GROUP_EMPTY',
+    );
+
+    taskGroupMapper.countNonDeletedByCreator.mockResolvedValueOnce(MAX_NON_DELETED_GROUPS);
+    await expectApiError(
+      service.createTaskGroup({
+        creatorAccountId: 'cre123456789',
+        title: 'Cap Hit',
+        category: 'SPACED_REPETITION',
+      }),
+      409,
+      'TASK_GROUP_LIMIT_EXCEEDED',
+    );
+
+    userProfileMapper.findByAccountId.mockResolvedValueOnce(
+      makeProfile({ is_creator_whitelisted: true }),
+    );
+    taskGroupMapper.create.mockResolvedValueOnce(makeGroup({ status: 'PUBLISHED', visibility: 'PUBLIC' }));
+    taskMapper.createBatch.mockResolvedValueOnce([
+      makeTask({ id: 'tsk_pub_0001' }),
+      makeTask({ id: 'tsk_pub_0002' }),
+    ]);
+    taskGroupMapper.incrementActiveTaskCount.mockResolvedValueOnce(
+      makeGroup({ status: 'PUBLISHED', active_task_count: 2 }),
+    );
+
+    const created = await service.createTaskGroup({
+      creatorAccountId: 'cre123456789',
+      title: 'Whitelisted Public',
+      category: 'SPACED_REPETITION',
+      visibility: 'PUBLIC',
+      publishImmediately: true,
+      tasks: [
+        { title: 'Recite', payload: { prompt: 'Fill in', blanks: ['sun'] }, capabilityKey: 'vision_blanks' },
+        { title: 'Other', payload: { custom: true }, capabilityKey: 'voice_recite' },
+      ],
+    });
+
+    expect(created.tasks).toHaveLength(2);
+    expect(taskGroupMapper.create.mock.calls[0][0].visibility).toBe('PUBLIC');
+    expect(taskStepMapper.createBatch.mock.calls[0][0][0].ttsTextHash).toBeNull();
+    expect(taskStepMapper.createBatch.mock.calls[0][0][0].ttsStatus).toBe('PENDING');
+    expect(complianceAuditLogMapper.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: 'TASK_GROUP_PUBLISHED' }),
+      expect.anything(),
+    );
+  });
+
+  it('covers publish, takedown, republish, and delete state transitions and ownership checks', async () => {
+    const {
+      service,
+      taskGroupMapper,
+      subscriptionCodeMapper,
+      subscriptionMapper,
+      complianceAuditLogMapper,
+    } = setup();
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(null);
+    await expectApiError(
+      service.publishTaskGroup({ creatorAccountId: 'cre123456789', taskGroupId: 'grp_missing1' }),
+      404,
+      'TASK_GROUP_NOT_FOUND',
+    );
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(
+      makeGroup({ creator_account_id: 'other_user_1' }),
+    );
+    await expectApiError(
+      service.publishTaskGroup({ creatorAccountId: 'cre123456789', taskGroupId: 'grp123456789' }),
+      403,
+      'TASK_GROUP_FORBIDDEN',
+    );
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(makeGroup({ status: 'PUBLISHED' }));
+    await expectApiError(
+      service.publishTaskGroup({ creatorAccountId: 'cre123456789', taskGroupId: 'grp123456789' }),
+      409,
+      'TASK_GROUP_NOT_DRAFT',
+    );
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(
+      makeGroup({ status: 'DRAFT', active_task_count: 0 }),
+    );
+    await expectApiError(
+      service.publishTaskGroup({ creatorAccountId: 'cre123456789', taskGroupId: 'grp123456789' }),
+      409,
+      'TASK_GROUP_EMPTY',
+    );
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(
+      makeGroup({ status: 'DRAFT', active_task_count: 1 }),
+    );
+    taskGroupMapper.updateStatus.mockResolvedValueOnce(makeGroup({ status: 'PUBLISHED' }));
+    expect(
+      (await service.publishTaskGroup({ creatorAccountId: 'cre123456789', taskGroupId: 'grp123456789' }))
+        .status,
+    ).toBe('PUBLISHED');
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(makeGroup({ status: 'DRAFT' }));
+    await expectApiError(
+      service.takedownTaskGroup({ creatorAccountId: 'cre123456789', taskGroupId: 'grp123456789' }),
+      409,
+      'TASK_GROUP_NOT_PUBLISHED',
+    );
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(makeGroup({ status: 'PUBLISHED' }));
+    taskGroupMapper.updateStatus.mockResolvedValueOnce(
+      makeGroup({ status: 'TAKEDOWN', takedown_reason: 'CREATOR' }),
+    );
+    const takenDown = await service.takedownTaskGroup({
+      creatorAccountId: 'cre123456789',
+      taskGroupId: 'grp123456789',
+    });
+    expect(takenDown.status).toBe('TAKEDOWN');
+    expect(subscriptionCodeMapper.revokeAllActiveByGroup).toHaveBeenCalledWith(
+      'grp123456789',
+      expect.anything(),
+    );
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(
+      makeGroup({ status: 'TAKEDOWN', takedown_reason: 'CREATOR' }),
+    );
+    taskGroupMapper.updateStatus.mockResolvedValueOnce(makeGroup({ status: 'PUBLISHED' }));
+    expect(
+      (await service.republishTaskGroup({ creatorAccountId: 'cre123456789', taskGroupId: 'grp123456789' }))
+        .status,
+    ).toBe('PUBLISHED');
+    expect(complianceAuditLogMapper.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: 'TASK_GROUP_REPUBLISHED' }),
+      expect.anything(),
+    );
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(
+      makeGroup({ status: 'PUBLISHED', subscriber_count: 2 }),
+    );
+    await expectApiError(
+      service.deleteTaskGroup({ creatorAccountId: 'cre123456789', taskGroupId: 'grp123456789' }),
+      409,
+      'TASK_GROUP_HAS_SUBSCRIBERS',
+    );
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(makeGroup({ status: 'DRAFT' }));
+    subscriptionMapper.existsAnyForGroup.mockResolvedValueOnce(false);
+    taskGroupMapper.deleteByIdAndCreator.mockResolvedValueOnce(false);
+    await expectApiError(
+      service.deleteTaskGroup({ creatorAccountId: 'cre123456789', taskGroupId: 'grp123456789' }),
+      409,
+      'TASK_GROUP_HAS_SUBSCRIBERS',
+    );
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(makeGroup({ status: 'DRAFT' }));
+    subscriptionMapper.existsAnyForGroup.mockResolvedValueOnce(false);
+    taskGroupMapper.deleteByIdAndCreator.mockResolvedValueOnce(true);
+    expect(
+      await service.deleteTaskGroup({ creatorAccountId: 'cre123456789', taskGroupId: 'grp123456789' }),
+    ).toEqual({ deleted: true, taskGroupId: 'grp123456789' });
+  });
+
+  it('covers batchAppendTasks dryRun, limit exceeded, readonly, and draft sort order', async () => {
+    const { service, taskGroupMapper, taskMapper } = setup();
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(
+      makeGroup({ status: 'TAKEDOWN', takedown_reason: 'ACCOUNT_DELETED' }),
+    );
+    await expectApiError(
+      service.batchAppendTasks({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: 'grp123456789',
+        tasks: [{ title: 'A', payload: { text: 'a' } }],
+      }),
+      409,
+      'TASK_GROUP_READONLY',
+    );
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(
+      makeGroup({ status: 'DRAFT', active_task_count: MAX_TASKS_PER_GROUP }),
+    );
+    await expectApiError(
+      service.batchAppendTasks({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: 'grp123456789',
+        tasks: [{ title: 'A', payload: { text: 'a' } }],
+      }),
+      409,
+      'TASK_GROUP_TASK_LIMIT_EXCEEDED',
+    );
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(
+      makeGroup({ status: 'DRAFT', active_task_count: 0 }),
+    );
+    const dryRunResult = await service.batchAppendTasks({
+      creatorAccountId: 'cre123456789',
+      taskGroupId: 'grp123456789',
+      tasks: [{ title: 'A', payload: { text: 'a' } }],
+      dryRun: true,
+    });
+    expect(dryRunResult).toEqual({
+      duplicateCount: 0,
+      newCount: 1,
+      dryRun: true,
+      appendedIds: [],
+    });
+    expect(taskMapper.createBatch).not.toHaveBeenCalled();
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(
+      makeGroup({ status: 'DRAFT', active_task_count: 0 }),
+    );
+    taskMapper.listActiveByGroup.mockResolvedValueOnce([]);
+    taskMapper.createBatch.mockImplementationOnce(async (inputs) =>
+      inputs.map((item) => makeTask({ id: item.id ?? 'tsk_draft_01', title: item.title })),
+    );
+    const draftAppend = await service.batchAppendTasks({
+      creatorAccountId: 'cre123456789',
+      taskGroupId: 'grp123456789',
+      tasks: [{ title: 'Draft 1', payload: { text: 'body' } }],
+    });
+    expect(draftAppend.newCount).toBe(1);
+    expect(taskMapper.createBatch.mock.calls[0][0][0].sortOrder).toBe(0);
+  });
+
+  it('covers hotUpdateTask validation, readonly, locked fields, and missing task/step', async () => {
+    const { service, taskGroupMapper, taskMapper, taskStepMapper } = setup();
+
+    await expectApiError(
+      service.hotUpdateTask({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: 'grp123456789',
+        taskId: 'tsk123456789',
+        stepId: 'stp123456789',
+        title: 'Title',
+        payload: { reference_text: 'x'.repeat(MAX_REFERENCE_TEXT_LENGTH + 1) },
+      }),
+      400,
+      'TASK_GROUP_VALIDATION_FAILED',
+    );
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(
+      makeGroup({ status: 'TAKEDOWN', takedown_reason: 'ACCOUNT_DELETED' }),
+    );
+    await expectApiError(
+      service.hotUpdateTask({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: 'grp123456789',
+        taskId: 'tsk123456789',
+        stepId: 'stp123456789',
+        title: 'Title',
+        payload: { reference_text: 'short' },
+      }),
+      409,
+      'TASK_GROUP_READONLY',
+    );
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(
+      makeGroup({ status: 'PUBLISHED', category: 'SPACED_REPETITION' }),
+    );
+    await expectApiError(
+      service.hotUpdateTask({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: 'grp123456789',
+        taskId: 'tsk123456789',
+        stepId: 'stp123456789',
+        title: 'Title',
+        payload: { reference_text: 'short' },
+        category: 'ONE_TIME',
+      }),
+      409,
+      'GROUP_FIELDS_LOCKED_AFTER_PUBLISH',
+    );
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(makeGroup({ status: 'PUBLISHED' }));
+    taskMapper.findByIdAndGroup.mockResolvedValueOnce(null);
+    await expectApiError(
+      service.hotUpdateTask({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: 'grp123456789',
+        taskId: 'tsk_missing1',
+        stepId: 'stp123456789',
+        title: 'Title',
+        payload: { reference_text: 'short' },
+      }),
+      404,
+      'TASK_NOT_FOUND',
+    );
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(makeGroup({ status: 'PUBLISHED' }));
+    taskMapper.findByIdAndGroup.mockResolvedValueOnce(makeTask({ id: 'tsk123456789' }));
+    taskStepMapper.findById.mockResolvedValueOnce(makeStep({ task_id: 'other_task_1' }));
+    await expectApiError(
+      service.hotUpdateTask({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: 'grp123456789',
+        taskId: 'tsk123456789',
+        stepId: 'stp123456789',
+        title: 'Title',
+        payload: { reference_text: 'short' },
+      }),
+      404,
+      'TASK_STEP_NOT_FOUND',
+    );
+  });
+
+  it('covers removeTask (HARD, SOFT, readonly, missing) and reorderTasks validation/success', async () => {
+    const { service, taskGroupMapper, taskMapper, complianceAuditLogMapper } = setup();
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(
+      makeGroup({ status: 'TAKEDOWN', takedown_reason: 'ACCOUNT_DELETED' }),
+    );
+    await expectApiError(
+      service.removeTask({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: 'grp123456789',
+        taskId: 'tsk123456789',
+      }),
+      409,
+      'TASK_GROUP_READONLY',
+    );
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(makeGroup({ status: 'DRAFT' }));
+    taskMapper.findByIdAndGroup.mockResolvedValueOnce(makeTask({ id: 'tsk_draft_01' }));
+    expect(
+      await service.removeTask({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: 'grp123456789',
+        taskId: 'tsk_draft_01',
+      }),
+    ).toEqual({ taskId: 'tsk_draft_01', removedMode: 'HARD' });
+    expect(taskMapper.deleteById).toHaveBeenCalledTimes(1);
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(
+      makeGroup({ status: 'PUBLISHED', active_task_count: 2 }),
+    );
+    taskMapper.findByIdAndGroup.mockResolvedValueOnce(makeTask({ id: 'tsk_soft_001' }));
+    taskMapper.softRemove.mockResolvedValueOnce(makeTask({ id: 'tsk_soft_001', status: 'REMOVED' }));
+    expect(
+      await service.removeTask({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: 'grp123456789',
+        taskId: 'tsk_soft_001',
+      }),
+    ).toEqual({ taskId: 'tsk_soft_001', removedMode: 'SOFT' });
+    expect(complianceAuditLogMapper.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: 'TASK_REMOVED' }),
+      expect.anything(),
+    );
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(
+      makeGroup({ status: 'PUBLISHED', active_task_count: 2 }),
+    );
+    taskMapper.findByIdAndGroup.mockResolvedValueOnce(makeTask({ id: 'tsk_soft_002' }));
+    taskMapper.softRemove.mockResolvedValueOnce(null);
+    await expectApiError(
+      service.removeTask({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: 'grp123456789',
+        taskId: 'tsk_soft_002',
+      }),
+      404,
+      'TASK_NOT_FOUND',
+    );
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(
+      makeGroup({ status: 'TAKEDOWN', takedown_reason: 'ACCOUNT_DELETED' }),
+    );
+    await expectApiError(
+      service.reorderTasks({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: 'grp123456789',
+        taskIds: ['tsk_a', 'tsk_b'],
+      }),
+      409,
+      'TASK_GROUP_READONLY',
+    );
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(makeGroup({ status: 'PUBLISHED' }));
+    taskMapper.listActiveByGroup.mockResolvedValueOnce([
+      makeTask({ id: 'tsk_a' }),
+      makeTask({ id: 'tsk_b' }),
+    ]);
+    await expectApiError(
+      service.reorderTasks({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: 'grp123456789',
+        taskIds: ['tsk_a', 'tsk_a'],
+      }),
+      400,
+      'INVALID_TASK_REORDER_LIST',
+    );
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(makeGroup({ status: 'PUBLISHED' }));
+    taskMapper.listActiveByGroup.mockResolvedValueOnce([
+      makeTask({ id: 'tsk_a' }),
+      makeTask({ id: 'tsk_b' }),
+    ]);
+    const reordered = await service.reorderTasks({
+      creatorAccountId: 'cre123456789',
+      taskGroupId: 'grp123456789',
+      taskIds: ['tsk_b', 'tsk_a'],
+    });
+    expect(reordered).toEqual({ reorderedCount: 2 });
+    expect(taskMapper.reorderBatch).toHaveBeenCalledWith(
+      'grp123456789',
+      [
+        { id: 'tsk_b', sortOrder: 0 },
+        { id: 'tsk_a', sortOrder: 1 },
+      ],
+      expect.anything(),
     );
   });
 });

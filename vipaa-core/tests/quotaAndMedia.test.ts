@@ -6,7 +6,11 @@ import type { AttemptMediaMapper } from '../src/db/AttemptMediaMapper.js';
 import type { DailyAiQuotaMapper } from '../src/db/DailyAiQuotaMapper.js';
 import type { DailyGlobalAiCostMapper } from '../src/db/DailyGlobalAiCostMapper.js';
 import type { SystemConfigMapper } from '../src/db/SystemConfigMapper.js';
-import { MediaService, type PresignFn } from '../src/services/MediaService.js';
+import {
+  MediaService,
+  type MediaUploadPurpose,
+  type PresignFn,
+} from '../src/services/MediaService.js';
 import { QuotaAndBreakerService } from '../src/services/QuotaAndBreakerService.js';
 import type {
   AttemptMediaRow,
@@ -426,6 +430,162 @@ describe('QuotaAndBreakerService', () => {
     expect(tripService.mocks.markWarningSent).not.toHaveBeenCalled();
     expect(tripService.mocks.markAutoTripped).toHaveBeenCalledTimes(1);
   });
+
+  it('parses string/invalid config values and supports forceRefresh', async () => {
+    const { service, mocks } = createService({
+      configs: [
+        createSystemConfigRow('registration_enabled', 'false'),
+        createSystemConfigRow('global_ai_circuit_breaker_manual', 'true'),
+        createSystemConfigRow('global_daily_ai_cost_limit_fen', '8000'),
+        createSystemConfigRow('global_daily_ai_cost_warn_ratio', '   '),
+        createSystemConfigRow('learner_daily_voice_sec_limit', 'not-a-number'),
+        createSystemConfigRow('learner_daily_photo_count_limit', '20'),
+        createSystemConfigRow('learner_daily_blurry_free_limit', null),
+        createSystemConfigRow('creator_daily_tts_limit', 100),
+      ],
+    });
+
+    const first = await service.getSystemConfig();
+    expect(first).toEqual({
+      registrationEnabled: false,
+      manualCircuitBreaker: true,
+      dailyCostLimitFen: 8000,
+      warnRatio: 0.7,
+      voiceSecLimit: 300,
+      photoCountLimit: 20,
+      blurryFreeLimit: 5,
+      creatorTtsLimit: 100,
+    });
+    expect(mocks.listAll).toHaveBeenCalledTimes(1);
+
+    await service.getSystemConfig(true);
+    expect(mocks.listAll).toHaveBeenCalledTimes(2);
+
+    mocks.listAll.mockResolvedValueOnce([
+      createSystemConfigRow('registration_enabled', 'true'),
+      createSystemConfigRow('global_ai_circuit_breaker_manual', 'invalid'),
+    ]);
+    const refreshed = await service.getSystemConfig(true);
+    expect(refreshed.registrationEnabled).toBe(true);
+    expect(refreshed.manualCircuitBreaker).toBe(false);
+  });
+
+  it('detects circuit breaker open when cost reaches limit without auto_tripped_at', async () => {
+    const open = createService({
+      cost: createDailyCostRow({
+        estimated_cost_fen: 5000,
+        auto_tripped_at: null,
+      }),
+    });
+    expect(await open.service.isCircuitBreakerOpen()).toBe(true);
+
+    const closed = createService({
+      cost: createDailyCostRow({
+        estimated_cost_fen: 4999,
+        auto_tripped_at: null,
+      }),
+    });
+    expect(await closed.service.isCircuitBreakerOpen()).toBe(false);
+  });
+
+  it('validates inputs and handles non-whitelisted creator TTS quotas', async () => {
+    const { service } = createService({
+      quota: createDailyQuotaRow({ tts_generated_count: 48 }),
+    });
+
+    await expect(
+      service.checkLearnerQuota('acc1', 'VOICE_SECONDS', 0),
+    ).rejects.toMatchObject<Partial<ApiError>>({
+      statusCode: 400,
+      errorCode: 'INVALID_REQUIRED_UNITS',
+    });
+
+    await expect(
+      service.checkCreatorTtsQuota('acc1', -1),
+    ).rejects.toMatchObject<Partial<ApiError>>({
+      statusCode: 400,
+      errorCode: 'INVALID_REQUESTED_COUNT',
+    });
+
+    await expect(
+      service.recordGlobalAiCost({ estimatedCostFenDelta: -5 }),
+    ).rejects.toMatchObject<Partial<ApiError>>({
+      statusCode: 400,
+      errorCode: 'INVALID_COST_DELTA',
+    });
+
+    await expect(
+      service.recordBlurryPhotoUsage('acc1', 1.5),
+    ).rejects.toMatchObject<Partial<ApiError>>({
+      statusCode: 400,
+      errorCode: 'INVALID_BLURRY_COUNT',
+    });
+
+    const allowed = await service.checkCreatorTtsQuota('acc1', 2);
+    expect(allowed).toEqual({
+      source: 'DAILY_FREE',
+      allowed: true,
+      remaining: 2,
+      limit: 50,
+    });
+
+    const exceeded = await service.checkCreatorTtsQuota('acc1', 3);
+    expect(exceeded).toEqual({
+      source: 'SELF_CHECKED',
+      allowed: false,
+      reason: 'DAILY_QUOTA_EXCEEDED',
+      remaining: 2,
+      limit: 50,
+    });
+
+    const whitelisted = await service.checkCreatorTtsQuota('acc1', 100, {
+      isWhitelisted: true,
+    });
+    expect(whitelisted).toEqual({
+      source: 'EXTRA_QUOTA',
+      allowed: true,
+      remaining: 2,
+      limit: 50,
+    });
+  });
+
+  it('handles zero blurry count, purely-free blurry usage, and already-marked cost warnings', async () => {
+    const { service, mocks } = createService({
+      quota: createDailyQuotaRow({ blurry_free_retry_count: 1 }),
+    });
+
+    const zeroRes = await service.recordBlurryPhotoUsage('acc1', 0);
+    expect(zeroRes).toEqual({ freeUsed: 0, overflowPaidFromDaily: 0 });
+    expect(mocks.findByAccountAndDate).not.toHaveBeenCalled();
+
+    const freeOnly = await service.recordBlurryPhotoUsage('acc1', 2);
+    expect(freeOnly).toEqual({ freeUsed: 2, overflowPaidFromDaily: 0 });
+    expect(mocks.incrementBlurryFreeRetryCount).toHaveBeenCalledTimes(1);
+    expect(mocks.incrementPhotoCount).not.toHaveBeenCalled();
+
+    mocks.findByAccountAndDate.mockResolvedValueOnce(
+      createDailyQuotaRow({ blurry_free_retry_count: 5 }),
+    );
+    const overflowOnly = await service.recordBlurryPhotoUsage('acc1', 2);
+    expect(overflowOnly).toEqual({ freeUsed: 0, overflowPaidFromDaily: 2 });
+    expect(mocks.incrementBlurryFreeRetryCount).toHaveBeenCalledTimes(1);
+    expect(mocks.incrementPhotoCount).toHaveBeenCalledTimes(1);
+
+    mocks.incrementCost.mockResolvedValueOnce(
+      createDailyCostRow({ estimated_cost_fen: 6000 }),
+    );
+    mocks.markWarningSent.mockResolvedValueOnce(null);
+    mocks.markAutoTripped.mockResolvedValueOnce(null);
+    const concurrentCost = await service.recordGlobalAiCost({
+      estimatedCostFenDelta: 1000,
+    });
+    expect(concurrentCost).toEqual({
+      costDate: '2026-12-27',
+      estimatedCostFen: 6000,
+      warningTriggered: false,
+      autoTripped: false,
+    });
+  });
 });
 
 describe('MediaService', () => {
@@ -561,5 +721,92 @@ describe('MediaService', () => {
     expect(mocks.markCleaned).toHaveBeenCalledTimes(2);
     expect(mocks.markCleaned).toHaveBeenNthCalledWith(1, ['m1'], baseNow);
     expect(mocks.markCleaned).toHaveBeenNthCalledWith(2, ['m3'], baseNow);
+  });
+
+  it('validates presignUpload accountId, purpose, and sizeBytes and creates IMAGE placeholder', async () => {
+    const { service, mocks } = createMediaService();
+
+    await expect(
+      service.presignUpload({
+        accountId: '   ',
+        purpose: 'VISION_PHOTO',
+        contentType: 'image/jpeg',
+        sizeBytes: 1024,
+      }),
+    ).rejects.toMatchObject<Partial<ApiError>>({
+      statusCode: 400,
+      errorCode: 'INVALID_ACCOUNT_ID',
+    });
+
+    await expect(
+      service.presignUpload({
+        accountId: 'acc123456789',
+        purpose: 'INVALID' as unknown as MediaUploadPurpose,
+        contentType: 'image/jpeg',
+        sizeBytes: 1024,
+      }),
+    ).rejects.toMatchObject<Partial<ApiError>>({
+      statusCode: 400,
+      errorCode: 'INVALID_MEDIA_PURPOSE',
+    });
+
+    await expect(
+      service.presignUpload({
+        accountId: 'acc123456789',
+        purpose: 'VISION_PHOTO',
+        contentType: 'image/jpeg',
+        sizeBytes: 0,
+      }),
+    ).rejects.toMatchObject<Partial<ApiError>>({
+      statusCode: 400,
+      errorCode: 'MEDIA_SIZE_INVALID',
+    });
+
+    const photo = await service.presignUpload({
+      accountId: 'acc123456789',
+      purpose: 'VISION_PHOTO',
+      contentType: 'image/jpeg',
+      sizeBytes: 2048,
+    });
+    expect(photo.mediaKey).toMatch(
+      /^vision_photo\/20261227\/acc123456789\/[A-Za-z0-9_-]+\.jpg$/,
+    );
+    expect(photo.placeholderId).toBe('plc123456789');
+    expect(mocks.createPendingPlaceholder).toHaveBeenCalledWith(
+      expect.objectContaining({ mediaType: 'IMAGE', sizeBytes: 2048 }),
+      undefined,
+    );
+  });
+
+  it('validates and signs presignReadUrl and deleteObject inputs', async () => {
+    const { service, mocks } = createMediaService();
+
+    await expect(service.presignReadUrl('   ')).rejects.toMatchObject<
+      Partial<ApiError>
+    >({
+      statusCode: 400,
+      errorCode: 'INVALID_MEDIA_KEY',
+    });
+
+    await expect(
+      service.presignReadUrl('vision_photo/a.jpg', 0),
+    ).rejects.toMatchObject<Partial<ApiError>>({
+      statusCode: 400,
+      errorCode: 'INVALID_EXPIRY',
+    });
+
+    const signed = await service.presignReadUrl('vision_photo/a.jpg', 120);
+    expect(signed).toBe('https://vipaa.oss.example.com/signed-url');
+    expect(mocks.presignFn).toHaveBeenCalledTimes(1);
+
+    await expect(service.deleteObject('')).rejects.toMatchObject<
+      Partial<ApiError>
+    >({
+      statusCode: 400,
+      errorCode: 'INVALID_MEDIA_KEY',
+    });
+
+    await service.deleteObject('vision_photo/a.jpg');
+    expect(mocks.send).toHaveBeenCalledTimes(1);
   });
 });

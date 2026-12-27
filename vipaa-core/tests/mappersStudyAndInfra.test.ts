@@ -107,6 +107,48 @@ describe('Study & Infrastructure Mappers', () => {
       expect(countSql).toContain("tp.status = 'MASTERED'");
       expect(countSql).toContain("t.status = 'ACTIVE'");
     });
+
+    it('covers findByAccountAndTask, listByAccount, deferredToTail, upsert error, and count fallback', async () => {
+      const { db, executeQuery } = createMockDb([{ id: 'tp1' }]);
+      const mapper = new TaskProgressMapper(db);
+
+      expect(await mapper.findByAccountAndTask('acc1', 't1')).toEqual({ id: 'tp1' });
+      expect((executeQuery.mock.calls[0] as [string])[0]).toContain('FROM vipaa.task_progress');
+      expect((executeQuery.mock.calls[0] as [string, unknown[]])[1]).toEqual(['acc1', 't1']);
+
+      expect(await mapper.listByAccount('acc1')).toHaveLength(1);
+      expect((executeQuery.mock.calls[1] as [string, unknown[]])[1]).toEqual(['acc1']);
+
+      await mapper.setDeferredToTail('acc1', 't1', '2026-12-27', '2026-12-27T08:00:00.000Z');
+      expect((executeQuery.mock.calls[2] as [string])[0]).toContain('deferred_to_tail_date = $3::date');
+      expect((executeQuery.mock.calls[2] as [string, unknown[]])[1]).toEqual([
+        'acc1',
+        't1',
+        '2026-12-27',
+        '2026-12-27T08:00:00.000Z',
+      ]);
+
+      await mapper.clearDeferredToTail('acc1', 't1');
+      expect((executeQuery.mock.calls[3] as [string])[0]).toContain('deferred_to_tail_date = NULL');
+      expect((executeQuery.mock.calls[3] as [string, unknown[]])[1]).toEqual(['acc1', 't1']);
+
+      const { db: emptyDb } = createMockDb([]);
+      const emptyMapper = new TaskProgressMapper(emptyDb);
+      expect(await emptyMapper.countMasteredActiveByGroup('acc1', 'grp1')).toBe(0);
+      await expect(
+        emptyMapper.upsertProgress({
+          id: 'tp1',
+          accountId: 'acc1',
+          taskGroupId: 'grp1',
+          taskId: 't1',
+          currentStepOrder: 1,
+          status: 'LEARNING',
+          completedReviewRounds: 0,
+          nextDueDate: null,
+          firstFailedDate: null,
+        }),
+      ).rejects.toThrow('TASK_PROGRESS_UPSERT_FAILED');
+    });
   });
 
   describe('AttemptRecordMapper', () => {
@@ -189,6 +231,132 @@ describe('Study & Infrastructure Mappers', () => {
       expect(failSql).toContain("status = 'FAILED'");
       expect(failSql).toContain('manual_override = FALSE');
     });
+
+    it('covers find methods, insert, listByAccountKeyset without cursor, listFilteredKeyset, and null avg', async () => {
+      const { db, executeQuery } = createMockDb([{ id: 'att1' }]);
+      const mapper = new AttemptRecordMapper(db);
+
+      expect(await mapper.findByIdAndAccount('att1', 'acc1')).toEqual({ id: 'att1' });
+      expect((executeQuery.mock.calls[0] as [string, unknown[]])[1]).toEqual(['att1', 'acc1']);
+
+      expect(await mapper.findByAccountAndIdempotencyKey('acc1', 'idem1')).toEqual({ id: 'att1' });
+      expect((executeQuery.mock.calls[1] as [string, unknown[]])[1]).toEqual(['acc1', 'idem1']);
+
+      expect(await mapper.findLatestByAccountAndTask('acc1', 't1')).toEqual({ id: 'att1' });
+      expect((executeQuery.mock.calls[2] as [string])[0]).toContain('ORDER BY created_at DESC, id DESC');
+      expect((executeQuery.mock.calls[2] as [string, unknown[]])[1]).toEqual(['acc1', 't1']);
+
+      await mapper.insert({
+        id: 'att1',
+        accountId: 'acc1',
+        taskGroupId: 'grp1',
+        taskId: 't1',
+        stepId: 'stp1',
+        capabilityKey: 'TEXT_RECITE',
+        practiceMode: 'PLANNED',
+        status: 'PASSED',
+        aiScore: 95,
+        aiPassed: true,
+        hasMistakes: false,
+        aiRawResult: null,
+        taskContentSnapshot: { title: 'Poem' },
+        audioDurationSec: 12,
+        photoCount: null,
+        quotaSource: 'DAILY_FREE',
+        idempotencyKey: 'idem1',
+      });
+      expect((executeQuery.mock.calls[3] as [string])[0]).toContain('INSERT INTO vipaa.attempt_records');
+      expect((executeQuery.mock.calls[3] as [string, unknown[]])[1]?.[11]).toBeNull();
+
+      await mapper.insert({
+        id: 'att2',
+        accountId: 'acc1',
+        taskGroupId: 'grp1',
+        taskId: 't1',
+        stepId: 'stp1',
+        capabilityKey: 'TEXT_RECITE',
+        practiceMode: 'FREE',
+        status: 'FAILED',
+        aiScore: 55,
+        aiPassed: false,
+        hasMistakes: true,
+        aiRawResult: { transcript: 'abc' },
+        taskContentSnapshot: { title: 'Poem' },
+        audioDurationSec: 15,
+        photoCount: 1,
+        quotaSource: 'DAILY_FREE',
+        idempotencyKey: 'idem2',
+      });
+      expect((executeQuery.mock.calls[4] as [string, unknown[]])[1]?.[11]).toBe(
+        JSON.stringify({ transcript: 'abc' }),
+      );
+
+      await mapper.listByAccountKeyset('acc1');
+      expect((executeQuery.mock.calls[5] as [string])[0]).not.toContain('(created_at, id) <');
+      expect((executeQuery.mock.calls[5] as [string, unknown[]])[1]).toEqual(['acc1', 20]);
+
+      await mapper.listFilteredKeyset({
+        accountId: 'acc1',
+        filter: 'FAILED_OR_MISTAKES',
+        startUtc: '2026-12-01T00:00:00.000Z',
+        endUtc: '2026-12-31T00:00:00.000Z',
+        cursor: { createdAt: '2026-12-27T08:00:00.000Z', id: 'att9' },
+        limit: 100,
+      });
+      const [filtSql, filtParams] = executeQuery.mock.calls[6] as [string, unknown[]];
+      expect(filtSql).toContain("(status = 'FAILED' OR has_mistakes = TRUE)");
+      expect(filtSql).toContain('created_at >= $2::timestamptz');
+      expect(filtSql).toContain('created_at < $3::timestamptz');
+      expect(filtSql).toContain('(created_at, id) < ($4::timestamptz, $5)');
+      expect(filtParams).toEqual([
+        'acc1',
+        '2026-12-01T00:00:00.000Z',
+        '2026-12-31T00:00:00.000Z',
+        '2026-12-27T08:00:00.000Z',
+        'att9',
+        20,
+      ]);
+
+      await mapper.listFilteredKeyset({ accountId: 'acc1', filter: 'MANUAL_PASSED' });
+      expect((executeQuery.mock.calls[7] as [string])[0]).toContain("status = 'MANUAL_PASSED'");
+
+      await mapper.listFilteredKeyset({ accountId: 'acc1', filter: 'SELF_CHECKED' });
+      expect((executeQuery.mock.calls[8] as [string])[0]).toContain("status = 'SELF_CHECKED'");
+
+      await mapper.listFilteredKeyset({ accountId: 'acc1', filter: 'ALL' });
+      expect((executeQuery.mock.calls[9] as [string, unknown[]])[1]).toEqual(['acc1', 20]);
+
+      const { db: emptyDb } = createMockDb([]);
+      const emptyMapper = new AttemptRecordMapper(emptyDb);
+      expect(
+        await emptyMapper.getAvgAccuracyInUtcRange(
+          'acc1',
+          '2026-12-26T16:00:00.000Z',
+          '2026-12-27T16:00:00.000Z',
+        ),
+      ).toBeNull();
+      await expect(
+        emptyMapper.insert({
+          id: 'att3',
+          accountId: 'acc1',
+          taskGroupId: 'grp1',
+          taskId: 't1',
+          stepId: 'stp1',
+          capabilityKey: 'TEXT_RECITE',
+          practiceMode: 'PLANNED',
+          status: 'PASSED',
+          aiScore: 90,
+          aiPassed: true,
+          hasMistakes: false,
+          aiRawResult: null,
+          taskContentSnapshot: {},
+          audioDurationSec: null,
+          photoCount: null,
+          quotaSource: 'DAILY_FREE',
+          idempotencyKey: 'idem3',
+        }),
+      ).rejects.toThrow('ATTEMPT_RECORD_INSERT_FAILED');
+    });
   });
 
   describe('AttemptMediaMapper', () => {
@@ -253,6 +421,46 @@ describe('Study & Infrastructure Mappers', () => {
       const [expiredSql] = executeQuery.mock.calls[1] as [string];
       expect(expiredSql).toContain('WHERE expires_at < NOW()');
       expect(expiredSql).toContain('cleaned_at IS NULL');
+    });
+
+    it('handles empty-array early returns, listBoundByAttemptAndAccount, markCleaned, and create error', async () => {
+      const { db, executeQuery } = createMockDb([{ id: 'm1' }]);
+      const mapper = new AttemptMediaMapper(db);
+
+      expect(await mapper.findPendingByAccountAndKeys('acc1', [])).toEqual([]);
+      expect(await mapper.bindToAttempt('acc1', [], 'att1', '2027-01-01T00:00:00.000Z')).toEqual([]);
+      expect(await mapper.markCleaned([])).toBe(0);
+      expect(executeQuery).not.toHaveBeenCalled();
+
+      await mapper.findPendingByAccountAndKeys('acc1', ['k1', 'k2']);
+      expect((executeQuery.mock.calls[0] as [string])[0]).toContain("binding_status = 'PENDING'");
+      expect((executeQuery.mock.calls[0] as [string, unknown[]])[1]).toEqual(['acc1', ['k1', 'k2']]);
+
+      await mapper.listBoundByAttemptAndAccount('att1', 'acc1');
+      expect((executeQuery.mock.calls[1] as [string])[0]).toContain("binding_status = 'BOUND'");
+      expect((executeQuery.mock.calls[1] as [string, unknown[]])[1]).toEqual(['att1', 'acc1']);
+
+      expect(await mapper.markCleaned(['m1'], '2026-12-27T12:00:00.000Z')).toBe(1);
+      expect((executeQuery.mock.calls[2] as [string, unknown[]])[1]).toEqual([
+        ['m1'],
+        '2026-12-27T12:00:00.000Z',
+      ]);
+
+      await mapper.markCleaned(['m2']);
+      expect((executeQuery.mock.calls[3] as [string, unknown[]])[1]).toEqual([['m2'], null]);
+
+      const { db: emptyDb } = createMockDb([]);
+      const emptyMapper = new AttemptMediaMapper(emptyDb);
+      await expect(
+        emptyMapper.createPendingPlaceholder({
+          id: 'm1',
+          accountId: 'acc1',
+          mediaType: 'AUDIO',
+          mediaKey: 'k1',
+          sortOrder: 0,
+          expiresAt: '2026-12-28T00:00:00.000Z',
+        }),
+      ).rejects.toThrow('ATTEMPT_MEDIA_CREATE_FAILED');
     });
   });
 
@@ -320,6 +528,77 @@ describe('Study & Infrastructure Mappers', () => {
       expect(sql).toContain('LIMIT 20');
       expect(sql).toContain('NOT (vipaa.daily_study_stats.recent_heartbeat_batches ? $5::text)');
     });
+
+    it('covers find, list, totals, addExtraSlots, and insert-null errors', async () => {
+      const { db, executeQuery } = createMockDb([
+        {
+          id: 's1',
+          total_effective_study_sec: '360',
+          total_attempt_count: '12',
+          total_planned_completed_count: '8',
+        },
+      ]);
+      const mapper = new DailyStudyStatMapper(db);
+
+      expect((await mapper.findByAccountAndDate('acc1', '2026-12-27'))?.id).toBe('s1');
+      expect((executeQuery.mock.calls[0] as [string])[0]).toContain('FROM vipaa.daily_study_stats');
+      expect((executeQuery.mock.calls[0] as [string, unknown[]])[1]).toEqual(['acc1', '2026-12-27']);
+
+      expect((await mapper.findByAccountAndDateForUpdate('acc1', '2026-12-27'))?.id).toBe('s1');
+      expect((executeQuery.mock.calls[1] as [string])[0]).toContain('FOR UPDATE');
+
+      await mapper.listByAccountAndDateRange('acc1', '2026-12-01', '2026-12-31');
+      expect((executeQuery.mock.calls[2] as [string, unknown[]])[1]).toEqual([
+        'acc1',
+        '2026-12-01',
+        '2026-12-31',
+      ]);
+
+      await mapper.listStreakRowsDesc('acc1', 30);
+      expect((executeQuery.mock.calls[3] as [string])[0]).toContain('ORDER BY study_date DESC');
+      expect((executeQuery.mock.calls[3] as [string, unknown[]])[1]).toEqual(['acc1', 30]);
+
+      const totals = await mapper.getTotalsByAccount('acc1');
+      expect(totals).toEqual({
+        totalEffectiveStudySec: 360,
+        totalAttemptCount: 12,
+        totalPlannedCompletedCount: 8,
+      });
+
+      await mapper.addExtraSlots('s1', 'acc1', '2026-12-27', 2, 1);
+      expect((executeQuery.mock.calls[5] as [string])[0]).toContain('extra_review_slots =');
+      expect((executeQuery.mock.calls[5] as [string, unknown[]])[1]).toEqual([
+        's1',
+        'acc1',
+        '2026-12-27',
+        2,
+        1,
+      ]);
+
+      const { db: emptyDb } = createMockDb([]);
+      const emptyMapper = new DailyStudyStatMapper(emptyDb);
+      expect(await emptyMapper.getTotalsByAccount('acc1')).toEqual({
+        totalEffectiveStudySec: 0,
+        totalAttemptCount: 0,
+        totalPlannedCompletedCount: 0,
+      });
+      await expect(
+        emptyMapper.recordAttemptCompletion({
+          id: 's1',
+          accountId: 'acc1',
+          studyDate: '2026-12-27',
+          attemptDelta: 1,
+          plannedCompletedDelta: 1,
+          plannedReviewCompletedDelta: 0,
+          plannedNewCompletedDelta: 1,
+          allPlannedCleared: false,
+          heatmapLevel: 1,
+        }),
+      ).rejects.toThrow('DAILY_STUDY_STAT_RECORD_FAILED');
+      await expect(
+        emptyMapper.addExtraSlots('s1', 'acc1', '2026-12-27', 1, 0),
+      ).rejects.toThrow('DAILY_STUDY_STAT_EXTRA_SLOTS_FAILED');
+    });
   });
 
   describe('SystemConfigMapper', () => {
@@ -334,6 +613,24 @@ describe('Study & Infrastructure Mappers', () => {
       expect(sql).toContain('INSERT INTO vipaa.system_configs');
       expect(sql).toContain('$2::jsonb');
       expect(params).toEqual(['registration_enabled', 'false', 'admin1']);
+    });
+
+    it('covers findByKey, listAll, and upsertConfig null error', async () => {
+      const { db, executeQuery } = createMockDb([{ config_key: 'k1', config_value: true }]);
+      const mapper = new SystemConfigMapper(db);
+
+      expect((await mapper.findByKey('k1'))?.config_key).toBe('k1');
+      expect((executeQuery.mock.calls[0] as [string])[0]).toContain('FROM vipaa.system_configs');
+      expect((executeQuery.mock.calls[0] as [string, unknown[]])[1]).toEqual(['k1']);
+
+      expect(await mapper.listAll()).toHaveLength(1);
+      expect((executeQuery.mock.calls[1] as [string])[0]).toContain('ORDER BY config_key ASC');
+
+      const { db: emptyDb } = createMockDb([]);
+      const emptyMapper = new SystemConfigMapper(emptyDb);
+      await expect(emptyMapper.upsertConfig('k1', true, null)).rejects.toThrow(
+        'SYSTEM_CONFIG_UPSERT_FAILED',
+      );
     });
   });
 

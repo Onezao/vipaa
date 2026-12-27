@@ -849,6 +849,370 @@ describe('StudyQueueService', () => {
       errorCode: 'INVALID_DAILY_REVIEW_LIMIT',
     });
   });
+
+  it('handles empty inputs, pinned/tie-break sorting, and deferred ordering in pure helpers', () => {
+    const today = '2026-12-27';
+    expect(sortAndTruncateDueReviews([], 5, today)).toEqual([]);
+    expect(selectAndOrderNewTasks([], 5, today)).toEqual([]);
+
+    const makeReview = (
+      overrides: Partial<DueReviewCandidate> & { taskId: string },
+    ): DueReviewCandidate => ({
+      taskGroupId: 'grp_1',
+      taskGroupTitle: 'G1',
+      category: 'SPACED_REPETITION',
+      title: overrides.taskId,
+      sortOrder: 1,
+      bucket: 'REVIEW',
+      completedReviewRounds: 1,
+      nextDueDate: '2026-12-26',
+      isPinned: false,
+      isDeferredToTail: false,
+      pinnedAtMs: Number.MAX_SAFE_INTEGER,
+      subscriptionCreatedAtMs: 1000,
+      deferredToTailDate: null,
+      deferredAtMs: Number.MAX_SAFE_INTEGER,
+      ...overrides,
+    });
+
+    // Zero limit
+    expect(
+      sortAndTruncateDueReviews([makeReview({ taskId: 'r1' })], 0, today),
+    ).toEqual([]);
+
+    const sorted = sortAndTruncateDueReviews(
+      [
+        makeReview({ taskId: 'reg_tie_b', sortOrder: 2, subscriptionCreatedAtMs: 200 }),
+        makeReview({ taskId: 'reg_tie_a', sortOrder: 2, subscriptionCreatedAtMs: 200 }),
+        makeReview({ taskId: 'reg_order_1', sortOrder: 1, subscriptionCreatedAtMs: 200 }),
+        makeReview({ taskId: 'reg_sub_early', sortOrder: 5, subscriptionCreatedAtMs: 100 }),
+        makeReview({ taskId: 'pin_late', isPinned: true, pinnedAtMs: 500, deferredToTailDate: today, deferredAtMs: 20 }),
+        makeReview({ taskId: 'pin_early', isPinned: true, pinnedAtMs: 100, deferredToTailDate: today, deferredAtMs: 10 }),
+        makeReview({ taskId: 'pin_def_tie_b', isPinned: true, pinnedAtMs: 100, deferredToTailDate: today, deferredAtMs: 10 }),
+        makeReview({ taskId: 'reg_def_late', nextDueDate: '2026-12-20', deferredToTailDate: today, deferredAtMs: 30 }),
+      ],
+      10,
+      today,
+    );
+    expect(sorted.map((item) => item.taskId)).toEqual([
+      'reg_sub_early',
+      'reg_order_1',
+      'reg_tie_a',
+      'reg_tie_b',
+      'pin_def_tie_b',
+      'pin_early',
+      'pin_late',
+      'reg_def_late',
+    ]);
+
+    const makeNew = (taskGroupId: string, taskId: string, deferredAtMs = Number.MAX_SAFE_INTEGER) => ({
+      taskId,
+      taskGroupId,
+      taskGroupTitle: taskGroupId,
+      category: 'SPACED_REPETITION' as const,
+      title: taskId,
+      sortOrder: 1,
+      bucket: 'NEW' as const,
+      completedReviewRounds: 0,
+      nextDueDate: null,
+      isPinned: taskGroupId.startsWith('pin'),
+      isDeferredToTail: deferredAtMs !== Number.MAX_SAFE_INTEGER,
+      deferredToTailDate: deferredAtMs !== Number.MAX_SAFE_INTEGER ? today : null,
+      deferredAtMs,
+    });
+
+    expect(
+      selectAndOrderNewTasks(
+        [
+          {
+            taskGroupId: 'pin_a',
+            isPinned: true,
+            pinnedAtMs: 10,
+            subscriptionCreatedAtMs: 100,
+            tasks: [makeNew('pin_a', 'pa1')],
+          },
+        ],
+        0,
+        today,
+      ),
+    ).toEqual([]);
+
+    const picked = selectAndOrderNewTasks(
+      [
+        {
+          taskGroupId: 'pin_sub_2',
+          isPinned: true,
+          pinnedAtMs: 10,
+          subscriptionCreatedAtMs: 200,
+          tasks: [makeNew('pin_sub_2', 'ps2')],
+        },
+        {
+          taskGroupId: 'pin_grp_b',
+          isPinned: true,
+          pinnedAtMs: 10,
+          subscriptionCreatedAtMs: 100,
+          tasks: [makeNew('pin_grp_b', 'pgb')],
+        },
+        {
+          taskGroupId: 'pin_grp_a',
+          isPinned: true,
+          pinnedAtMs: 10,
+          subscriptionCreatedAtMs: 100,
+          tasks: [makeNew('pin_grp_a', 'pga', 50)],
+        },
+        {
+          taskGroupId: 'pin_early',
+          isPinned: true,
+          pinnedAtMs: 5,
+          subscriptionCreatedAtMs: 500,
+          tasks: [makeNew('pin_early', 'pe1')],
+        },
+        {
+          taskGroupId: 'reg_b',
+          isPinned: false,
+          pinnedAtMs: Number.MAX_SAFE_INTEGER,
+          subscriptionCreatedAtMs: 100,
+          tasks: [makeNew('reg_b', 'rb1')],
+        },
+        {
+          taskGroupId: 'reg_a',
+          isPinned: false,
+          pinnedAtMs: Number.MAX_SAFE_INTEGER,
+          subscriptionCreatedAtMs: 100,
+          tasks: [makeNew('reg_a', 'ra1')],
+        },
+      ],
+      6,
+      today,
+    );
+    expect(picked.map((item) => item.taskId)).toEqual([
+      'pe1',
+      'pgb',
+      'ps2',
+      'ra1',
+      'rb1',
+      'pga',
+    ]);
+  });
+
+  it('skips missing/empty groups, handles invalid dates, executes extra batch, and handles no-more-tasks', async () => {
+    const db = createMockDb();
+    let currentStat: DailyStudyStatRow | null = makeDailyStat({
+      planned_completed_count: 7,
+      planned_review_completed_count: 5,
+      planned_new_completed_count: 2,
+      extra_review_slots: 0,
+      extra_new_slots: 0,
+    });
+
+    const userProfileMapper = {
+      findByAccountId: jest.fn(async () => null),
+      updateStudySettings: jest.fn(),
+    } as unknown as UserProfileMapper;
+
+    const subscriptionMapper = {
+      listByAccount: jest.fn(async () => [
+        makeSubscription({ id: 'sub_missing', task_group_id: 'grp_missing' }),
+        makeSubscription({ id: 'sub_empty', task_group_id: 'grp_empty' }),
+        makeSubscription({
+          id: 'sub_ok',
+          task_group_id: 'grp_ok',
+          pinned_at: 'not-a-valid-date' as unknown as Date,
+          created_at: new Date('2026-12-01T00:00:00.000Z'),
+        }),
+      ]),
+    } as unknown as SubscriptionMapper;
+
+    const taskGroupMapper = {
+      findById: jest.fn(async (groupId: string) => {
+        if (groupId === 'grp_missing') {
+          return null;
+        }
+        return makeTaskGroup({ id: groupId });
+      }),
+    } as unknown as TaskGroupMapper;
+
+    const activeTasksOk: TaskRow[] = [
+      makeTask({ id: 'tsk_new_b', task_group_id: 'grp_ok', sort_order: 2 }),
+      makeTask({ id: 'tsk_new_a', task_group_id: 'grp_ok', sort_order: 2 }),
+      makeTask({ id: 'tsk_new_1', task_group_id: 'grp_ok', sort_order: 1 }),
+      makeTask({ id: 'tsk_rev_1', task_group_id: 'grp_ok', sort_order: 0 }),
+    ];
+
+    const taskMapper = {
+      listActiveByGroup: jest.fn(async (groupId: string) => {
+        if (groupId === 'grp_empty') {
+          return [];
+        }
+        return activeTasksOk;
+      }),
+    } as unknown as TaskMapper;
+
+    const taskProgressMapper = {
+      listByAccount: jest.fn(async () => [
+        makeProgressRow({
+          task_id: 'tsk_rev_1',
+          task_group_id: 'grp_ok',
+          status: 'LEARNING',
+          next_due_date: '2026-12-26',
+        }),
+      ]),
+    } as unknown as TaskProgressMapper;
+
+    const addExtraSlots = jest.fn(
+      async (
+        _id: string,
+        _acc: string,
+        _date: string,
+        dRev: number,
+        dNew: number,
+      ) => {
+        currentStat = makeDailyStat({
+          ...(currentStat ?? makeDailyStat()),
+          extra_review_slots: (currentStat?.extra_review_slots ?? 0) + dRev,
+          extra_new_slots: (currentStat?.extra_new_slots ?? 0) + dNew,
+        });
+        return currentStat;
+      },
+    );
+
+    const dailyStudyStatMapper = {
+      findByAccountAndDate: jest.fn(async () => currentStat),
+      findByAccountAndDateForUpdate: jest.fn(async () => currentStat),
+      addExtraSlots,
+    } as unknown as DailyStudyStatMapper;
+
+    const complianceAuditLogMapper = {
+      insert: jest.fn(async (input) => input),
+    } as unknown as ComplianceAuditLogMapper;
+
+    const service = new StudyQueueService({
+      db,
+      userProfileMapper,
+      subscriptionMapper,
+      taskGroupMapper,
+      taskMapper,
+      taskProgressMapper,
+      dailyStudyStatMapper,
+      complianceAuditLogMapper,
+    });
+
+    const now = new Date('2026-12-27T04:00:00.000Z');
+    const before = await service.buildTodayQueue({ accountId: 'acc_00000001', now });
+    expect(before.dailyNewLimit).toBe(2);
+    expect(before.dailyReviewLimit).toBe(5);
+    expect(before.reviewItems).toHaveLength(0);
+    expect(before.newItems).toHaveLength(0);
+    expect(before.canExtraBatch).toBe(true);
+
+    const extra = await service.requestExtraBatch({ accountId: 'acc_00000001', now });
+    expect(extra.addedReviewCount).toBe(1);
+    expect(extra.addedNewCount).toBe(3);
+    expect(addExtraSlots).toHaveBeenCalledTimes(1);
+    expect(extra.reviewItems.map((item) => item.taskId)).toEqual(['tsk_rev_1']);
+    expect(extra.newItems.map((item) => item.taskId)).toEqual([
+      'tsk_new_1',
+      'tsk_new_a',
+      'tsk_new_b',
+    ]);
+
+    // When all tasks are mastered and no stat exists, requestExtraBatch adds 0
+    currentStat = null;
+    (
+      taskProgressMapper.listByAccount as jest.MockedFunction<
+        TaskProgressMapper['listByAccount']
+      >
+    ).mockResolvedValue(
+      activeTasksOk.map((t) =>
+        makeProgressRow({
+          task_id: t.id,
+          task_group_id: 'grp_ok',
+          status: 'MASTERED',
+          next_due_date: null,
+        }),
+      ),
+    );
+    addExtraSlots.mockClear();
+    const emptyExtra = await service.requestExtraBatch({
+      accountId: 'acc_00000001',
+      now,
+    });
+    expect(emptyExtra.addedReviewCount).toBe(0);
+    expect(emptyExtra.addedNewCount).toBe(0);
+    expect(emptyExtra.canExtraBatch).toBe(false);
+    expect(addExtraSlots).not.toHaveBeenCalled();
+  });
+
+  it('updates study settings with audit log and returns 404 when account is missing', async () => {
+    const db = createMockDb();
+    const auditLogs: InsertComplianceAuditLogInput[] = [];
+    const updateStudySettingsMock = jest.fn<UserProfileMapper['updateStudySettings']>();
+
+    const service = new StudyQueueService({
+      db,
+      userProfileMapper: {
+        updateStudySettings: updateStudySettingsMock,
+      } as unknown as UserProfileMapper,
+      subscriptionMapper: {} as SubscriptionMapper,
+      taskGroupMapper: {} as TaskGroupMapper,
+      taskMapper: {} as TaskMapper,
+      taskProgressMapper: {} as TaskProgressMapper,
+      dailyStudyStatMapper: {} as DailyStudyStatMapper,
+      complianceAuditLogMapper: {
+        insert: jest.fn(async (input: InsertComplianceAuditLogInput) => {
+          auditLogs.push(input);
+          return input;
+        }),
+      } as unknown as ComplianceAuditLogMapper,
+    });
+
+    updateStudySettingsMock.mockResolvedValueOnce(null);
+    await expect(
+      service.updateStudySettings({
+        accountId: 'missing_acc',
+        dailyNewLimit: 3,
+        dailyReviewLimit: 10,
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 404,
+      errorCode: 'ACCOUNT_NOT_FOUND',
+    });
+
+    const updatedProfile = makeProfile({
+      daily_new_limit: 4,
+      daily_review_limit: 12,
+      fuzzy_pinyin_enabled: true,
+    });
+    updateStudySettingsMock.mockResolvedValueOnce(updatedProfile);
+    const res1 = await service.updateStudySettings({
+      accountId: 'acc_00000001',
+      dailyNewLimit: 4,
+      dailyReviewLimit: 12,
+      fuzzyPinyinEnabled: true,
+    });
+    expect(res1).toBe(updatedProfile);
+    expect(auditLogs[0]).toMatchObject({
+      accountId: 'acc_00000001',
+      actorId: 'acc_00000001',
+      eventType: 'STUDY_SETTINGS_UPDATED',
+      payload: {
+        daily_new_limit: 4,
+        daily_review_limit: 12,
+        fuzzy_pinyin_enabled: true,
+      },
+    });
+
+    updateStudySettingsMock.mockResolvedValueOnce(updatedProfile);
+    await service.updateStudySettings({
+      accountId: 'acc_00000001',
+      dailyNewLimit: 4,
+      dailyReviewLimit: 12,
+    });
+    expect(auditLogs[1]?.payload).toEqual({
+      daily_new_limit: 4,
+      daily_review_limit: 12,
+    });
+  });
 });
 
 describe('StudyHeartbeatService', () => {
