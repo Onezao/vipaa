@@ -105,3 +105,4 @@
 - 技术栈固定：Vue 3 (`<script setup lang="ts">`) + Pinia + Vue Router 4 + `vue-i18n` + TDesign + Tailwind CSS + `vite-plugin-pwa`。
 - 路由按功能域清晰分组（`/home`、`/library`、`/create`、`/me`、`/records`、`/study/*`、`/admin/*`、`/auth/*`），并配合路由守卫校验登录态与权限。
 - 状态管理（Pinia）与端侧离线持久化（IndexedDB）解耦，API 请求统一经封装客户端处理 `ApiError` 错误码与鉴权刷新。
+- **原型视觉与交互对齐（Mandatory）**：实现或重构 `vipaa-frontend/src/views/**/*.vue` 页面时，**必须参考对应 `prototype/*.html` 的 UI 效果**（页面骨架、顶栏/底栏显隐、卡片层级、筛选胶囊、空态与抽屉交互、按钮紧致高度 B 方案），并与 `DESIGN.md` §2–§8 及 `docs/GLOSSARY.md` 保持一致；严禁脱离已封板原型自行重新发明布局或交互形态。

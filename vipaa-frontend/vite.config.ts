@@ -62,7 +62,7 @@ export default defineConfig(({ command }) => {
       VitePWA({
         filename: 'sw.js',
         manifestFilename: 'manifest.webmanifest',
-        registerType: 'autoUpdate',
+        registerType: 'prompt',
         injectRegister: null,
         manifest: {
           id: identity.manifestId,
@@ -77,7 +77,7 @@ export default defineConfig(({ command }) => {
         },
         workbox: {
           clientsClaim: true,
-          skipWaiting: true,
+          skipWaiting: false,
           cleanupOutdatedCaches: true,
           cacheId: `vipaa-${appEnv}-${appVersion}`,
           navigateFallback: '/index.html',
