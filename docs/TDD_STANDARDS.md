@@ -4,7 +4,20 @@
 
 ## 1. 归档规范与设计原则
 
-- 按业务模块拆分归档于 `docs/tdd/m<编号>_<模块名>.md`，与 `docs/prd/m<编号>_<模块名>.md` 一一对应。
+- **三层 7 份 TDD 拆解架构**（归档于 `docs/tdd/`，坚持“横向共用底座不重复、垂直业务域 1:1 映射 PRD、具体任务能力按插件追加”，不按全站前/后端硬拆两套割裂文档）：
+
+| 层级 | 文档路径 | 对应 PRD / 规范 | 职责定位 |
+| :---: | :--- | :--- | :--- |
+| **L1 共用底座** | `docs/tdd/tdd_00_platform_and_schema.md` | `m0a` + `BUSINESS_RULES` + 跨模块共表 | 全站 `vipaa.` DB 总模型、手机号认证集成、通用媒体直传/清理、AI 配额/熔断/并发锁与能力注册表契约 |
+| **L1 前端底座** | `docs/tdd/tdd_01_frontend_pwa_shell.md` | `m0_workspace_and_home` + `m0_pwa` + `m0a` 前端 | 唯一纯前端横向底座：4 Tab 外壳、PWA 三级更新硬保护、IndexedDB 24h 草稿、有效时长计时器、Token 并发保活与 `i18n` |
+| **L2 核心业务** | `docs/tdd/tdd_m1_content_and_distribution.md` | `m1_content_and_distribution` | 任务组/步骤模型、JSON/YAML 校验与去重、热更新/删题快照、8 位订阅码、TTS Worker 异步队列与任务库 |
+| **L2 核心业务** | `docs/tdd/tdd_m2_review_queue_and_study.md` | `m2_review_queue_and_study` | 北京时间 UTC+8 待办排序、置顶/队尾/分母防倒挂、`1/3/10/30/60` 间隔重复状态机、防假掌握回退与自由练习 |
+| **L2 核心业务** | `docs/tdd/tdd_m4_stats_and_records.md` | `m4_stats_and_records` | 近 100 天热力图聚合、连续打卡口径、近 30 天平均准确率、攻克即移出错题查询与分页回看 |
+| **L3 任务能力** | `docs/tdd/recite_asr_api_tech_spec.md` | `m3`（语音背诵） | `voice_recite` 内置能力（中英语音防脑补转写、双对齐引擎、精确计分与配额联动） |
+| **L3 任务能力** | `docs/tdd/vision_grading_api_tech_spec.md` | `m3`（拍图默写/填空） | `vision_dictation` / `vision_blanks` 内置能力（1–3 张图 VLM 评阅、糊图限免、统一媒体防重放） |
+| **L3 二期扩展** | `docs/tdd/tdd_cap_<能力名>.md` | [TODO.md](./TODO.md) | 未来新增逐句跟读、考试自动阅卷等任务能力时按独立插件 TDD 追加，零侵入 L1/L2 |
+
+- **登记铁律**：新 TDD 文件落盘后必须同步登记至 `docs/CONTEXT_MAP.md` 并通过 `npm run docs:check`；严禁将尚未创建的路径提前写入 `CONTEXT_MAP.md`。
 - 严格遵循 KISS 与 Docs First 原则：核心状态机、DB 表结构、AI 批改流水线与跨包契约必须先过 TDD 评审，再进入编码阶段。
 
 ## 2. 全栈官方技术选型基线（严禁私自替换）
