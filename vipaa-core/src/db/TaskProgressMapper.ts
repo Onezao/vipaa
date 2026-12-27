@@ -53,6 +53,19 @@ export class TaskProgressMapper extends BaseMapper {
     );
   }
 
+  async listByAccount(
+    accountId: string,
+    client?: DbClient,
+  ): Promise<TaskProgressRow[]> {
+    return this.queryRows<TaskProgressRow>(
+      `SELECT ${TASK_PROGRESS_COLUMNS}
+       FROM vipaa.task_progress
+       WHERE account_id = $1`,
+      [accountId],
+      client,
+    );
+  }
+
   async upsertProgress(
     input: UpsertTaskProgressInput,
     client?: DbClient,

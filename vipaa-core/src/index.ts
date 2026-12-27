@@ -23,6 +23,100 @@ export {
   getBeijingDateUtcRange,
   getBeijingHourKey,
 } from './utils/dateUtils.js';
+export {
+  maskPhoneNumber,
+  redactSignedUrl,
+  sanitizeForLog,
+} from './utils/masking.js';
+export {
+  DEFAULT_RUNTIME_SYSTEM_CONFIG,
+  QuotaAndBreakerService,
+  type QuotaResolution,
+  type QuotaResource,
+  type RuntimeSystemConfig,
+} from './services/QuotaAndBreakerService.js';
+export {
+  MediaService,
+  type MediaUploadPurpose,
+  type PresignFn,
+} from './services/MediaService.js';
+export {
+  CapabilityRegistry,
+  type CapabilityEvaluationContext,
+  type CapabilityEvaluationMediaItem,
+  type CapabilityHandler,
+  type StandardGradedResult,
+  type StandardGradingResult,
+  type UnreadableBlurryResult,
+} from './services/CapabilityRegistry.js';
+export { GradingOrchestratorService } from './services/GradingOrchestratorService.js';
+export {
+  AccountLifecycleService,
+  type AuthAccountDeactivator,
+} from './services/AccountLifecycleService.js';
+export {
+  SubscriptionCodeService,
+  SUBSCRIPTION_CODE_ALPHABET,
+  normalizeSubscriptionCode,
+} from './services/SubscriptionCodeService.js';
+export { SubscriptionLibraryService } from './services/SubscriptionLibraryService.js';
+export {
+  TaskGroupService,
+  computeContentDedupeHash,
+  computeEditDistanceRatio,
+  computeTtsTextHash,
+} from './services/TaskGroupService.js';
+export {
+  REVIEW_INTERVAL_DAYS,
+  TaskProgressService,
+  computeHeatmapLevel,
+} from './services/TaskProgressService.js';
+export {
+  StudyQueueService,
+  computeExtraBatchSlots,
+  selectAndOrderNewTasks,
+  sortAndTruncateDueReviews,
+} from './services/StudyQueueService.js';
+export { StudyHeartbeatService } from './services/StudyHeartbeatService.js';
+export { StudyStatsService } from './services/StudyStatsService.js';
+export {
+  StudyRecordQueryService,
+  decodeRecordCursor,
+  encodeRecordCursor,
+  type RecordFilter,
+} from './services/StudyRecordQueryService.js';
+export {
+  alignTokens,
+  computeReciteScore,
+  evaluateRecitation,
+  normalizeReciteText,
+  tokenizeReciteText,
+  type DiffOp,
+  type DiffOpType,
+  type EvaluateRecitationResult,
+} from './services/capabilities/reciteDiffEngine.js';
+export {
+  VoiceReciteCapabilityHandler,
+  type AsrGateway,
+  type AsrTranscriptionRequest,
+  type AsrTranscriptionResponse,
+  type VoiceReciteCapabilityHandlerOptions,
+} from './services/capabilities/VoiceReciteCapabilityHandler.js';
+export {
+  ANTI_PROMPT_INJECTION_SYSTEM_PROMPT,
+  VisionBlanksCapabilityHandler,
+  VisionDictationCapabilityHandler,
+  recomputeVisionScore,
+  type VisionCapabilityHandlerOptions,
+  type VisionHandwritingAssessment,
+  type VisionHandwritingGrade,
+  type VisionMode,
+  type VisionModelGateway,
+  type VisionModelItem,
+  type VisionModelRequest,
+  type VisionModelResponse,
+  type VisionScoreSummary,
+} from './services/capabilities/VisionGradingCapabilityHandler.js';
 export type {
   AccountStatus,
   AttemptMediaRow,

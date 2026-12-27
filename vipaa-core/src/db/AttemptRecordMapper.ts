@@ -33,6 +33,15 @@ export interface AttemptKeysetCursor {
   id: string;
 }
 
+export interface ListFilteredKeysetInput {
+  accountId: string;
+  filter: 'ALL' | 'FAILED_OR_MISTAKES' | 'MANUAL_PASSED' | 'SELF_CHECKED';
+  startUtc?: string | Date;
+  endUtc?: string | Date;
+  cursor?: AttemptKeysetCursor | null;
+  limit?: number;
+}
+
 const ATTEMPT_RECORD_COLUMNS = `
   id, account_id, task_group_id, task_id, step_id, capability_key,
   practice_mode, status, ai_score, ai_passed, has_mistakes, ai_raw_result,
@@ -204,6 +213,55 @@ export class AttemptRecordMapper extends BaseMapper {
        ORDER BY created_at DESC, id DESC
        LIMIT $2`,
       [accountId, safeLimit],
+      client,
+    );
+  }
+
+  async listFilteredKeyset(
+    input: ListFilteredKeysetInput,
+    client?: DbClient,
+  ): Promise<AttemptRecordRow[]> {
+    const safeLimit = Math.max(1, Math.min(20, Math.floor(input.limit ?? 20)));
+    const conditions: string[] = ['account_id = $1'];
+    const params: unknown[] = [input.accountId];
+
+    if (input.filter === 'FAILED_OR_MISTAKES') {
+      conditions.push(`(status = 'FAILED' OR has_mistakes = TRUE)`);
+    } else if (input.filter === 'MANUAL_PASSED') {
+      conditions.push(`status = 'MANUAL_PASSED'`);
+    } else if (input.filter === 'SELF_CHECKED') {
+      conditions.push(`status = 'SELF_CHECKED'`);
+    }
+
+    if (input.startUtc !== undefined) {
+      params.push(input.startUtc);
+      conditions.push(`created_at >= $${params.length}::timestamptz`);
+    }
+
+    if (input.endUtc !== undefined) {
+      params.push(input.endUtc);
+      conditions.push(`created_at < $${params.length}::timestamptz`);
+    }
+
+    if (input.cursor) {
+      params.push(input.cursor.createdAt, input.cursor.id);
+      const createdAtParam = params.length - 1;
+      const idParam = params.length;
+      conditions.push(
+        `(created_at, id) < ($${createdAtParam}::timestamptz, $${idParam})`,
+      );
+    }
+
+    params.push(safeLimit);
+    const limitParam = params.length;
+
+    return this.queryRows<AttemptRecordRow>(
+      `SELECT ${ATTEMPT_RECORD_COLUMNS}
+       FROM vipaa.attempt_records
+       WHERE ${conditions.join(' AND ')}
+       ORDER BY created_at DESC, id DESC
+       LIMIT $${limitParam}`,
+      params,
       client,
     );
   }
