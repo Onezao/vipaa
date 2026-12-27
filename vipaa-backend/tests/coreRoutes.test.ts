@@ -52,6 +52,7 @@ function makeBaseDeps(overrides: Partial<BackendDeps> = {}): BackendDeps {
       presignReadUrl: jest.fn(),
     },
     gradingOrchestratorService: {
+      submitGrading: jest.fn(),
       applyManualOverride: jest.fn().mockResolvedValue({
         attemptId: 'att123456789',
         status: 'MANUAL_PASSED',

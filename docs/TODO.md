@@ -1,8 +1,28 @@
 /** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */
 
-# Vipaa 二期需求池与排期清单 (Phase 2 Backlog)
+# Vipaa 待办与需求排期清单 (TODO & Phase 2 Backlog)
 
-> **定位**：二期功能总览看板（优先级、状态与一句话范围）；详细业务规则、状态机与验收标准以各模块 `docs/prd/m*.md` 为唯一归口（SSOT），本文件不重复抄写长篇规格。
+> **定位**：汇总一期收尾高优先级待办（P0）与二期功能总览看板（Phase 2A–2D）；详细业务规则、状态机与验收标准以各模块 `docs/prd/m*.md` 为唯一归口（SSOT），本文件不重复抄写长篇规格。
+
+---
+
+## P0 — 一期收尾高优先级待办（联调与上线前必做）
+
+- [ ] **共享平台服务对接配置（TaskRelay / Cron / Delivery）**（关联：[cron-jobs.sample.json](../deploy/vipaa-worker/cron-jobs.sample.json) · [internalAuth.ts](../vipaa-worker/src/plugins/internalAuth.ts)）
+  - **`task-relay-server`**：在 `queues.json` 新增 `vipaa-jobs`；在 `tenants.json` 为 `vipaa` 开启 `callback_token` 并配置 `allowed_domains` 放行 `vipaa-worker` HTTPS 域名；下发 `TASK_RELAY_ENDPOINT` / `TASK_RELAY_PSK`（及 `TASK_RELAY_CALLBACK_TOKEN`）。
+  - **`cron-scheduler-server`**：基于 [cron-jobs.sample.json](../deploy/vipaa-worker/cron-jobs.sample.json) 替换生产域名后挂载至 `/mnt/config/cron-jobs.json`（保留 5 位 Cron + `Asia/Shanghai`）。
+  - **`delivery-server`**：下发 `DELIVERY_ENDPOINT` / `DELIVERY_PSK`（及可选 `DELIVERY_TENANT_ID`），通过 `@topeetop/delivery-client` 注入 `@topeetop/auth-core` 发送短信验证码及 `@topee.top` 邮件。
+- [ ] **外部 AI 与对象存储适配器装配**（关联：[index.ts](../vipaa-worker/src/index.ts) · [runtime.ts](../vipaa-core/src/runtime.ts)）
+  - 接入百炼 **ASR**（`qwen-audio-3.0-asr-flash`，严禁传入标准原文）+ 中文拼音 `tokenNormalizer`、百炼 **VLM**（`qwen-vl-max`）、百炼 **TTS** 合成器。
+  - 在 `vipaa-worker/src/index.ts` 装配 `ttsGenerationHandler` 与 `ttsDeferredSweepHandler`（当前未配置时安全返回 `503`）。
+  - 配置国内私有 OSS/COS 凭据（`S3_BUCKET` / `S3_REGION` / `S3_ENDPOINT` / `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY`）。
+- [ ] **开箱种子数据与前端剩余二级页面 / 真实 API 联调**
+  - 新增 `db-schema/migration_v003_starter_seed.sql`（1–2 套 10+ 适龄开箱任务组）。
+  - 补齐创作者二级页（`GroupTasksView` / `GroupCodesView` / 预览沙箱）、任务库详情页、我的设置子页（资料/学习设置/改密/换绑手机/注销）、学习记录详情抽屉，并接入 Pinia 真实后端 API。
+  - 移除 `vipaa-frontend/package.json` 中未使用的 `tdesign-vue-next` 并同步锁文件。
+- [ ] **生产构建验证与分支合并**
+  - 补齐 `deploy/` Dockerfile 并验证 `esbuild --minify` + `javascript-obfuscator` Zero-Install 构建。
+  - 执行 `npm run core:sync` 联动升版 `@topeetop/vipaa-core`，通过全量测试与门禁后合并 `feat/phase1-schema-and-mappers` 回 `main`。
 
 ---
 

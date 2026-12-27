@@ -29,6 +29,13 @@ export {
   sanitizeForLog,
 } from './utils/masking.js';
 export {
+  MAX_TASK_GROUP_PAYLOAD_BYTES,
+  parseTaskGroupPayload,
+  type ParsedTaskGroupPayload,
+  type ParsedTaskItem,
+  type TaskGroupValidationIssue,
+} from './utils/taskGroupParser.js';
+export {
   DEFAULT_RUNTIME_SYSTEM_CONFIG,
   QuotaAndBreakerService,
   type QuotaResolution,
@@ -155,6 +162,12 @@ export type {
   TtsStatus,
   UserProfileRow,
 } from './types/schema.js';
+
+export {
+  createVipaaRuntime,
+  type VipaaRuntime,
+  type VipaaRuntimeConfig,
+} from './runtime.js';
 
 export const VIPAA_SCHEMA = 'vipaa';
 export const DEFAULT_REVIEW_INTERVAL_DAYS = [1, 3, 10, 30, 60] as const;

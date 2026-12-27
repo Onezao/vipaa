@@ -1,0 +1,55 @@
+{
+  "jobs": [
+    {
+      "name": "vipaa-media-cleanup",
+      "cronExpression": "30 3 * * *",
+      "timezone": "Asia/Shanghai",
+      "queue": "vipaa-jobs",
+      "enabled": true,
+      "httpRequest": {
+        "url": "https://vipaa-worker.internal/api/v1/internal/jobs/media-cleanup",
+        "httpMethod": "POST",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "limit": 100
+        }
+      }
+    },
+    {
+      "name": "vipaa-account-deletion-compensate",
+      "cronExpression": "*/15 * * * *",
+      "timezone": "Asia/Shanghai",
+      "queue": "vipaa-jobs",
+      "enabled": true,
+      "httpRequest": {
+        "url": "https://vipaa-worker.internal/api/v1/internal/jobs/account-deletion-compensate",
+        "httpMethod": "POST",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "limit": 50
+        }
+      }
+    },
+    {
+      "name": "vipaa-tts-deferred-sweep",
+      "cronExpression": "10 0 * * *",
+      "timezone": "Asia/Shanghai",
+      "queue": "vipaa-jobs",
+      "enabled": true,
+      "httpRequest": {
+        "url": "https://vipaa-worker.internal/api/v1/internal/jobs/tts-deferred-sweep",
+        "httpMethod": "POST",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "limit": 50
+        }
+      }
+    }
+  ]
+}

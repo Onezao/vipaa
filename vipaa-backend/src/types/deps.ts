@@ -1,6 +1,6 @@
 /** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */
 
-import type { FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type {
   AccountLifecycleService,
   GradingOrchestratorService,
@@ -27,8 +27,25 @@ export type AuthPreHandler = (
   reply: FastifyReply,
 ) => Promise<void>;
 
+export interface GradingStepContext {
+  taskGroupId: string;
+  taskId: string;
+  stepId: string;
+  stepPayload: Record<string, unknown>;
+  taskContentSnapshot: Record<string, unknown>;
+}
+
 export interface BackendDeps {
   verifyAccessToken?: AccessTokenVerifier;
+  /** Optional @topeetop/auth-core Fastify plugin mounted at /api/auth/v1 per auth_integration_guide.md */
+  authCorePlugin?: FastifyPluginAsync;
+  /** Optional @topeetop/auth-core JWKS plugin mounted at /api/auth/.well-known */
+  jwksPlugin?: FastifyPluginAsync;
+  loadGradingStepContext?: (input: {
+    accountId: string;
+    taskId: string;
+    stepId: string;
+  }) => Promise<GradingStepContext>;
   quotaAndBreakerService?: Pick<
     QuotaAndBreakerService,
     'checkLearnerQuota' | 'isCircuitBreakerOpen' | 'getSystemConfig'
@@ -36,7 +53,7 @@ export interface BackendDeps {
   mediaService?: Pick<MediaService, 'presignUpload' | 'presignReadUrl'>;
   gradingOrchestratorService?: Pick<
     GradingOrchestratorService,
-    'applyManualOverride' | 'submitSelfCheck'
+    'submitGrading' | 'applyManualOverride' | 'submitSelfCheck'
   >;
   accountLifecycleService?: Pick<
     AccountLifecycleService,

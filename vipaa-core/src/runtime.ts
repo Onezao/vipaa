@@ -1,0 +1,313 @@
+/** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */
+
+import { S3Client } from '@aws-sdk/client-s3';
+import { ApiError, DatabaseService } from '@topeetop/shared-core';
+import { AttemptMediaMapper } from './db/AttemptMediaMapper.js';
+import { AttemptRecordMapper } from './db/AttemptRecordMapper.js';
+import { ComplianceAuditLogMapper } from './db/ComplianceAuditLogMapper.js';
+import { DailyAiQuotaMapper } from './db/DailyAiQuotaMapper.js';
+import { DailyGlobalAiCostMapper } from './db/DailyGlobalAiCostMapper.js';
+import { DailyStudyStatMapper } from './db/DailyStudyStatMapper.js';
+import { GradingIdempotencyRecordMapper } from './db/GradingIdempotencyRecordMapper.js';
+import { SubscriptionCodeMapper } from './db/SubscriptionCodeMapper.js';
+import { SubscriptionMapper } from './db/SubscriptionMapper.js';
+import { SystemConfigMapper } from './db/SystemConfigMapper.js';
+import { TaskGroupMapper } from './db/TaskGroupMapper.js';
+import { TaskMapper } from './db/TaskMapper.js';
+import { TaskProgressMapper } from './db/TaskProgressMapper.js';
+import { TaskStepMapper } from './db/TaskStepMapper.js';
+import { UserProfileMapper } from './db/UserProfileMapper.js';
+import {
+  AccountLifecycleService,
+  type AuthAccountDeactivator,
+} from './services/AccountLifecycleService.js';
+import {
+  CapabilityRegistry,
+  type CapabilityHandler,
+} from './services/CapabilityRegistry.js';
+import type { TaskStepRow } from './types/schema.js';
+import { GradingOrchestratorService } from './services/GradingOrchestratorService.js';
+import { MediaService } from './services/MediaService.js';
+import { QuotaAndBreakerService } from './services/QuotaAndBreakerService.js';
+import { StudyHeartbeatService } from './services/StudyHeartbeatService.js';
+import { StudyQueueService } from './services/StudyQueueService.js';
+import { StudyRecordQueryService } from './services/StudyRecordQueryService.js';
+import { StudyStatsService } from './services/StudyStatsService.js';
+import { SubscriptionCodeService } from './services/SubscriptionCodeService.js';
+import { SubscriptionLibraryService } from './services/SubscriptionLibraryService.js';
+import { TaskGroupService } from './services/TaskGroupService.js';
+import { TaskProgressService } from './services/TaskProgressService.js';
+
+export interface VipaaRuntimeConfig {
+  dbUrl: string;
+  s3Bucket?: string;
+  s3Region?: string;
+  s3Endpoint?: string;
+  s3AccessKeyId?: string;
+  s3SecretAccessKey?: string;
+  authDeactivator?: AuthAccountDeactivator;
+  capabilityHandlers?: CapabilityHandler[];
+}
+
+export interface GradingStepContextInput {
+  accountId: string;
+  taskId: string;
+  stepId: string;
+}
+
+export interface GradingStepContext {
+  taskGroupId: string;
+  taskId: string;
+  stepId: string;
+  stepPayload: Record<string, unknown>;
+  taskContentSnapshot: Record<string, unknown>;
+}
+
+export interface VipaaRuntime {
+  db: DatabaseService;
+  capabilityRegistry: CapabilityRegistry;
+  quotaAndBreakerService: QuotaAndBreakerService;
+  mediaService: MediaService;
+  gradingOrchestratorService: GradingOrchestratorService;
+  accountLifecycleService: AccountLifecycleService;
+  taskGroupService: TaskGroupService;
+  subscriptionCodeService: SubscriptionCodeService;
+  subscriptionLibraryService: SubscriptionLibraryService;
+  taskProgressService: TaskProgressService;
+  studyQueueService: StudyQueueService;
+  studyHeartbeatService: StudyHeartbeatService;
+  studyStatsService: StudyStatsService;
+  studyRecordQueryService: StudyRecordQueryService;
+  cleanupExpiredIdempotency(limit?: number): Promise<number>;
+  claimDeferredTtsSteps(limit?: number): Promise<TaskStepRow[]>;
+  loadGradingStepContext(input: GradingStepContextInput): Promise<GradingStepContext>;
+  close(): Promise<void>;
+}
+
+const unconfiguredAuthDeactivator: AuthAccountDeactivator = {
+  async verifyPassword(): Promise<boolean> {
+    throw new Error('AUTH_DEACTIVATOR_NOT_CONFIGURED');
+  },
+  async deactivateAndReleasePhone(): Promise<void> {
+    throw new Error('AUTH_DEACTIVATOR_NOT_CONFIGURED');
+  },
+};
+
+export function createVipaaRuntime(config: VipaaRuntimeConfig): VipaaRuntime {
+  const db = new DatabaseService({ connectionString: config.dbUrl });
+
+  const userProfileMapper = new UserProfileMapper(db);
+  const complianceAuditLogMapper = new ComplianceAuditLogMapper(db);
+  const taskGroupMapper = new TaskGroupMapper(db);
+  const taskMapper = new TaskMapper(db);
+  const taskStepMapper = new TaskStepMapper(db);
+  const subscriptionCodeMapper = new SubscriptionCodeMapper(db);
+  const subscriptionMapper = new SubscriptionMapper(db);
+  const taskProgressMapper = new TaskProgressMapper(db);
+  const attemptRecordMapper = new AttemptRecordMapper(db);
+  const attemptMediaMapper = new AttemptMediaMapper(db);
+  const dailyAiQuotaMapper = new DailyAiQuotaMapper(db);
+  const dailyStudyStatMapper = new DailyStudyStatMapper(db);
+  const systemConfigMapper = new SystemConfigMapper(db);
+  const dailyGlobalAiCostMapper = new DailyGlobalAiCostMapper(db);
+  const gradingIdempotencyMapper = new GradingIdempotencyRecordMapper(db);
+
+  const s3Client = new S3Client({
+    region: config.s3Region ?? 'cn-shanghai',
+    ...(config.s3Endpoint ? { endpoint: config.s3Endpoint } : {}),
+    ...(config.s3AccessKeyId && config.s3SecretAccessKey
+      ? {
+          credentials: {
+            accessKeyId: config.s3AccessKeyId,
+            secretAccessKey: config.s3SecretAccessKey,
+          },
+        }
+      : {}),
+  });
+
+  const capabilityRegistry = new CapabilityRegistry();
+  if (config.capabilityHandlers) {
+    for (const handler of config.capabilityHandlers) {
+      capabilityRegistry.register(handler);
+    }
+  }
+  const quotaAndBreakerService = new QuotaAndBreakerService({
+    systemConfigMapper,
+    dailyAiQuotaMapper,
+    dailyGlobalAiCostMapper,
+  });
+  const mediaService = new MediaService({
+    attemptMediaMapper,
+    s3Client,
+    bucket: config.s3Bucket ?? 'vipaa-private-unconfigured',
+  });
+  const taskProgressService = new TaskProgressService({
+    db,
+    taskProgressMapper,
+    attemptRecordMapper,
+    taskMapper,
+    taskGroupMapper,
+    subscriptionMapper,
+    complianceAuditLogMapper,
+  });
+  const gradingOrchestratorService = new GradingOrchestratorService({
+    db,
+    registry: capabilityRegistry,
+    gradingIdempotencyMapper,
+    attemptRecordMapper,
+    attemptMediaMapper,
+    dailyAiQuotaMapper,
+    quotaAndBreakerService,
+    mediaService,
+    onAttemptCompleted: async (params, client) => {
+      if (params.status === 'FAILED' || params.passed) {
+        const group = await taskGroupMapper.findById(params.taskGroupId, client);
+        if (!group) {
+          return undefined;
+        }
+        const outcome = await taskProgressService.advance(
+          {
+            accountId: params.accountId,
+            taskGroupId: params.taskGroupId,
+            taskId: params.taskId,
+            category: group.category,
+            minReviewRounds: group.min_review_rounds,
+            passed: params.passed,
+            isManualOverride: params.status === 'MANUAL_PASSED',
+            isFreePractice: params.practiceMode === 'FREE',
+            today: params.attemptDate,
+          },
+          client,
+        );
+        return { progressOutcome: outcome };
+      }
+      return undefined;
+    },
+  });
+  const accountLifecycleService = new AccountLifecycleService({
+    db,
+    userProfileMapper,
+    taskGroupMapper,
+    complianceAuditLogMapper,
+    subscriptionCodeMapper,
+    authDeactivator: config.authDeactivator ?? unconfiguredAuthDeactivator,
+  });
+  const taskGroupService = new TaskGroupService({
+    db,
+    taskGroupMapper,
+    taskMapper,
+    taskStepMapper,
+    subscriptionMapper,
+    subscriptionCodeMapper,
+    userProfileMapper,
+    complianceAuditLogMapper,
+  });
+  const subscriptionCodeService = new SubscriptionCodeService({
+    db,
+    taskGroupMapper,
+    subscriptionCodeMapper,
+    subscriptionMapper,
+    complianceAuditLogMapper,
+  });
+  const subscriptionLibraryService = new SubscriptionLibraryService({
+    db,
+    taskGroupMapper,
+    taskMapper,
+    subscriptionMapper,
+    taskProgressMapper,
+  });
+  const studyQueueService = new StudyQueueService({
+    db,
+    userProfileMapper,
+    subscriptionMapper,
+    taskGroupMapper,
+    taskMapper,
+    taskProgressMapper,
+    dailyStudyStatMapper,
+    complianceAuditLogMapper,
+  });
+  const studyHeartbeatService = new StudyHeartbeatService({
+    dailyStudyStatMapper,
+  });
+  const studyStatsService = new StudyStatsService({
+    dailyStudyStatMapper,
+    attemptRecordMapper,
+  });
+  const studyRecordQueryService = new StudyRecordQueryService({
+    attemptRecordMapper,
+    attemptMediaMapper,
+    taskMapper,
+    taskGroupMapper,
+    subscriptionMapper,
+    mediaService,
+  });
+
+  return {
+    db,
+    capabilityRegistry,
+    quotaAndBreakerService,
+    mediaService,
+    gradingOrchestratorService,
+    accountLifecycleService,
+    taskGroupService,
+    subscriptionCodeService,
+    subscriptionLibraryService,
+    taskProgressService,
+    studyQueueService,
+    studyHeartbeatService,
+    studyStatsService,
+    studyRecordQueryService,
+    async cleanupExpiredIdempotency(limit?: number): Promise<number> {
+      return gradingIdempotencyMapper.deleteExpired(limit ?? 500);
+    },
+    async claimDeferredTtsSteps(limit?: number): Promise<TaskStepRow[]> {
+      return taskStepMapper.claimDeferredTtsSteps(limit ?? 50);
+    },
+    async loadGradingStepContext(
+      input: GradingStepContextInput,
+    ): Promise<GradingStepContext> {
+      const task = await taskMapper.findById(input.taskId);
+      if (!task) {
+        throw new ApiError('Task not found', 404, 'TASK_NOT_FOUND');
+      }
+
+      const group = await taskGroupMapper.findById(task.task_group_id);
+      if (!group) {
+        throw new ApiError('Task group not found', 404, 'TASK_GROUP_NOT_FOUND');
+      }
+
+      if (group.creator_account_id !== input.accountId) {
+        const subscription = await subscriptionMapper.findByAccountAndGroup(
+          input.accountId,
+          group.id,
+        );
+        if (!subscription || subscription.status !== 'SUBSCRIBED') {
+          throw new ApiError(
+            'Account does not have access to this task',
+            403,
+            'FORBIDDEN',
+          );
+        }
+      }
+
+      const step = await taskStepMapper.findById(input.stepId);
+      if (!step || step.task_id !== task.id) {
+        throw new ApiError('Task step not found', 404, 'TASK_STEP_NOT_FOUND');
+      }
+
+      return {
+        taskGroupId: group.id,
+        taskId: task.id,
+        stepId: step.id,
+        stepPayload: step.payload,
+        taskContentSnapshot: {
+          title: task.title,
+          ...((step.payload ?? {}) as Record<string, unknown>),
+        },
+      };
+    },
+    async close(): Promise<void> {
+      await db.close();
+    },
+  };
+}
