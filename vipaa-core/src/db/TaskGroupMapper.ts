@@ -7,7 +7,7 @@ import type {
   TaskGroupRow,
   TaskGroupStatus,
   TaskGroupVisibility,
-} from '../types/schema.js';
+} from '../types/index.js';
 import { BaseMapper, type DbClient } from './BaseMapper.js';
 
 export interface CreateTaskGroupInput {

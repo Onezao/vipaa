@@ -9,29 +9,6 @@ cd "$ROOT_DIR"
 
 echo "🚀 Starting Vipaa Engineering Convention Audit..."
 
-# Helper: filter out legacy ratchet allowlist entries (DO NOT add new entries; shrink to zero over time)
-filter_ratchet() {
-  local input="$1"
-  shift
-  if [ -z "$input" ]; then
-    return 0
-  fi
-  local line allowed is_allowed
-  while IFS= read -r line; do
-    [ -z "$line" ] && continue
-    is_allowed=0
-    for allowed in "$@"; do
-      if [ "$line" = "$allowed" ]; then
-        is_allowed=1
-        break
-      fi
-    done
-    if [ "$is_allowed" -eq 0 ]; then
-      echo "$line"
-    fi
-  done <<< "$input"
-}
-
 # 1. Scan for raw SQL keywords outside Mapper / db directories (ignoring comments)
 SQL_FILES=$(find vipaa-core/src vipaa-backend/src vipaa-worker/src -type f -name "*.ts" \
   -not -path "*/db/*" \
@@ -52,9 +29,7 @@ fi
 
 # 2. Scan for direct process.env access outside config/plugins/app.ts (ignoring NODE_ENV checks)
 ENV_LEAK_CORE=$(grep -rn "process\.env" vipaa-core/src/ --exclude-dir=dist 2>/dev/null || true)
-ENV_LEAK_WORKER_FILES=$(grep -rl "process\.env" vipaa-worker/src/ --exclude-dir=config --exclude-dir=dist 2>/dev/null | sort || true)
-ENV_LEAK_WORKER=$(filter_ratchet "$ENV_LEAK_WORKER_FILES" \
-  "vipaa-worker/src/index.ts")
+ENV_LEAK_WORKER=$(grep -rn "process\.env" vipaa-worker/src/ --exclude-dir=config --exclude-dir=dist 2>/dev/null || true)
 ENV_LEAK_BACKEND=$(grep -rn "process\.env" vipaa-backend/src/ \
   --exclude-dir=config --exclude-dir=plugins --exclude-dir=dist --exclude="app.ts" 2>/dev/null \
   | grep -v "process\.env\.NODE_ENV" || true)
@@ -128,43 +103,26 @@ if [ -n "$NON_SERVICE_MAPPER_FOUND" ]; then
 fi
 
 # 9. Enforce role filename suffixes in routes/, middlewares/, adapters/, composition/, jobs/
-SUFFIX_CANDIDATES=$(
+SUFFIX_VIOLATIONS=$(
   {
     find vipaa-backend/src/routes vipaa-worker/src/routes -maxdepth 1 -type f -name "*.ts" ! -name "*.routes.ts" ! -name "index.ts" 2>/dev/null || true
     find vipaa-backend/src/middlewares -maxdepth 1 -type f -name "*.ts" ! -name "*.middleware.ts" ! -name "index.ts" 2>/dev/null || true
     find vipaa-backend/src/adapters vipaa-worker/src/adapters -maxdepth 1 -type f -name "*.ts" ! -name "*.adapter.ts" ! -name "index.ts" 2>/dev/null || true
     find vipaa-backend/src/composition vipaa-worker/src/composition -maxdepth 1 -type f -name "*.ts" ! -name "*.composition.ts" ! -name "index.ts" 2>/dev/null || true
     find vipaa-worker/src/jobs -maxdepth 1 -type f -name "*.ts" ! -name "*.job.ts" ! -name "types.ts" ! -name "index.ts" 2>/dev/null || true
+    find vipaa-worker/src/handlers vipaa-backend/src/services -type f 2>/dev/null || true
   } | sort
 )
-SUFFIX_VIOLATIONS=$(filter_ratchet "$SUFFIX_CANDIDATES" \
-  "vipaa-backend/src/routes/accountRoutes.ts" \
-  "vipaa-backend/src/routes/attemptRoutes.ts" \
-  "vipaa-backend/src/routes/contentRoutes.ts" \
-  "vipaa-backend/src/routes/gradingRoutes.ts" \
-  "vipaa-backend/src/routes/libraryRoutes.ts" \
-  "vipaa-backend/src/routes/mediaRoutes.ts" \
-  "vipaa-backend/src/routes/statsRoutes.ts" \
-  "vipaa-backend/src/routes/studyRoutes.ts")
 if [ -n "$SUFFIX_VIOLATIONS" ]; then
-  echo "❌ Error: File does not match mandatory role suffix (*.routes.ts / *.middleware.ts / *.adapter.ts / *.composition.ts / *.job.ts; see docs/ENGINEERING_PLAYBOOK.md §4.1):"
+  echo "❌ Error: File violates mandatory role suffix or resides in retired directory (handlers/ / backend services/; see docs/ENGINEERING_PLAYBOOK.md §4.1):"
   echo "$SUFFIX_VIOLATIONS"
   exit 1
 fi
 
-# 10. Forbid new files in legacy vipaa-frontend/src/core/ (migrate to api/, pwa/, composables/, utils/)
-FRONTEND_CORE_FOUND=$(find vipaa-frontend/src/core -type f 2>/dev/null | sort || true)
-FRONTEND_CORE_VIOLATIONS=$(filter_ratchet "$FRONTEND_CORE_FOUND" \
-  "vipaa-frontend/src/core/ApiClient.ts" \
-  "vipaa-frontend/src/core/AuthSessionClient.ts" \
-  "vipaa-frontend/src/core/InstallGuideManager.ts" \
-  "vipaa-frontend/src/core/MediaPreprocessor.ts" \
-  "vipaa-frontend/src/core/OfflineDraftStore.ts" \
-  "vipaa-frontend/src/core/PwaUpdateCoordinator.ts" \
-  "vipaa-frontend/src/core/StepRunnerRegistry.ts" \
-  "vipaa-frontend/src/core/StudyTimerEngine.ts")
+# 10. Forbid legacy vipaa-frontend/src/core/ (retired into api/, pwa/, composables/, utils/)
+FRONTEND_CORE_VIOLATIONS=$(find vipaa-frontend/src/core -type f 2>/dev/null | sort || true)
 if [ -n "$FRONTEND_CORE_VIOLATIONS" ]; then
-  echo "❌ Error: New files under legacy vipaa-frontend/src/core/ are forbidden; place in api/, pwa/, composables/, or utils/ (see docs/CODING_STANDARDS.md §8.1):"
+  echo "❌ Error: Files under retired vipaa-frontend/src/core/ are forbidden; place in api/, pwa/, composables/, or utils/ (see docs/CODING_STANDARDS.md §8.1):"
   echo "$FRONTEND_CORE_VIOLATIONS"
   exit 1
 fi

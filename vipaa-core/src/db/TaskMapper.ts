@@ -1,7 +1,7 @@
 /** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */
 
 import { generateShortUuid, type DatabaseService } from '@topeetop/shared-core';
-import type { TaskRow, TaskStatus } from '../types/schema.js';
+import type { TaskRow, TaskStatus } from '../types/index.js';
 import { BaseMapper, type DbClient } from './BaseMapper.js';
 
 const MAX_TASK_BATCH_SIZE = 300;

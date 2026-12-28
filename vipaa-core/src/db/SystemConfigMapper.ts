@@ -1,6 +1,6 @@
 /** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */
 
-import type { SystemConfigRow } from '../types/schema.js';
+import type { SystemConfigRow } from '../types/index.js';
 import { BaseMapper, type DbClient } from './BaseMapper.js';
 
 const SYSTEM_CONFIG_COLUMNS = `

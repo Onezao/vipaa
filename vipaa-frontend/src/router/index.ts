@@ -5,17 +5,8 @@ import {
   AUTH_TOKEN_STORAGE_KEY,
   installAuthGuard,
   resolveAuthRedirect,
-} from './authGuard';
+} from './guard';
 import type { AppTabKey } from '@/components/ui/AppTabBar.vue';
-import CreateView from '@/views/CreateView.vue';
-import HomeView from '@/views/HomeView.vue';
-import LibraryView from '@/views/LibraryView.vue';
-import MeView from '@/views/MeView.vue';
-import RecordsView from '@/views/RecordsView.vue';
-import LoginView from '@/views/auth/LoginView.vue';
-import RegisterView from '@/views/auth/RegisterView.vue';
-import ResetPasswordView from '@/views/auth/ResetPasswordView.vue';
-import StudyView from '@/views/study/StudyView.vue';
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -52,7 +43,7 @@ export const router = createRouter({
     {
       path: '/home',
       name: 'home',
-      component: HomeView,
+      component: () => import('@/views/HomeView.vue'),
       meta: {
         tab: 'home',
         showTabBar: true,
@@ -63,7 +54,7 @@ export const router = createRouter({
     {
       path: '/library',
       name: 'library',
-      component: LibraryView,
+      component: () => import('@/views/LibraryView.vue'),
       meta: {
         tab: 'library',
         showTabBar: true,
@@ -74,7 +65,7 @@ export const router = createRouter({
     {
       path: '/create',
       name: 'create',
-      component: CreateView,
+      component: () => import('@/views/CreateView.vue'),
       meta: {
         tab: 'create',
         showTabBar: true,
@@ -86,7 +77,7 @@ export const router = createRouter({
     {
       path: '/me',
       name: 'me',
-      component: MeView,
+      component: () => import('@/views/MeView.vue'),
       meta: {
         tab: 'me',
         showTabBar: true,
@@ -97,7 +88,7 @@ export const router = createRouter({
     {
       path: '/records',
       name: 'records',
-      component: RecordsView,
+      component: () => import('@/views/RecordsView.vue'),
       meta: {
         showTabBar: false,
         showBack: true,
@@ -108,7 +99,7 @@ export const router = createRouter({
     {
       path: '/auth/login',
       name: 'auth-login',
-      component: LoginView,
+      component: () => import('@/views/auth/LoginView.vue'),
       meta: {
         showTabBar: false,
         showBack: false,
@@ -119,7 +110,7 @@ export const router = createRouter({
     {
       path: '/auth/register',
       name: 'auth-register',
-      component: RegisterView,
+      component: () => import('@/views/auth/RegisterView.vue'),
       meta: {
         showTabBar: false,
         showBack: true,
@@ -130,7 +121,7 @@ export const router = createRouter({
     {
       path: '/auth/reset-password',
       name: 'auth-reset-password',
-      component: ResetPasswordView,
+      component: () => import('@/views/auth/ResetPasswordView.vue'),
       meta: {
         showTabBar: false,
         showBack: true,
@@ -141,7 +132,7 @@ export const router = createRouter({
     {
       path: '/study/:taskId',
       name: 'study',
-      component: StudyView,
+      component: () => import('@/views/study/StudyView.vue'),
       meta: {
         showTabBar: false,
         showBack: true,

@@ -163,7 +163,7 @@ vipaa/
 - **标准路由前缀（与 Dream 架构对齐）**：
   - 主业务 API 标准前缀统一规划为 **`/api/vipaa/v1/...`**（如 `/api/vipaa/v1/recite/check`、`/api/vipaa/v1/vision/dictation/check`、`/api/vipaa/v1/study/queue`）；
   - 外部推送 OpenAPI 统一前缀 **`/openapi/v1/...`**，使用独立 API Key（仅存哈希）鉴权与速率限制。
-  - > **存量收敛说明**：重构前已落盘的初版路由与 TDD 文档中使用的 `/api/v1/...` 将在后续目录与路由重构阶段统一迁移收敛至 `/api/vipaa/v1/...`，新规划接口一律按 `/api/vipaa/v1/...` 设计。
+  - > **收敛状态**：`vipaa-backend` 全部业务路由已统一迁至 `/api/vipaa/v1/...`；`/api/auth/v1/*`、`/api/auth/.well-known/*`、`/health` 与 `vipaa-worker` 内部回调 `/api/v1/internal/*` 保持不变。
 - **统一响应格式**：
   - 成功响应（`200 OK` / `201 Created`）：`{ "data": { ... }, "meta": { ... } }`（`meta` 按需返回分页/聚合元信息）；
   - 错误响应（`4xx` / `5xx`）：`{ "error": "<English message>", "code": "<UPPER_SNAKE_CASE>", "timestamp": "<ISO8601>", "fieldErrors"?: [...] }`。
@@ -258,7 +258,7 @@ vipaa/
 - **固定技术栈**：Vue 3（`<script setup lang="ts">`）+ Vite 6 + Pinia + Vue Router 4 + `vue-i18n`（`zh-CN` / `en-US`）+ TDesign + 100% Tailwind CSS（零 `<style>` 块）+ `vite-plugin-pwa`。
 - **目标目录分层（完全对齐 `ENGINEERING_PLAYBOOK.md §2.4`）**：
   - 取消非标准 `src/core/` 目录，按职责拆归 `api/`（按域拆分 HTTP 客户端）、`pwa/`（SW 注册、更新协调、安装引导、IndexedDB 离线草稿）、`composables/`（`useStudyTimer.ts`、步骤运行器注册等）、`utils/`（媒体预处理、北京时间工具等纯函数）、`stores/`（Pinia 状态仓库）、`layouts/`、`views/`、`components/ui/`（保留现行 **`App*.vue`** 基础原语命名）、`router/`、`i18n/`、`types/`。
-  - > **存量收敛说明**：当前存量 `vipaa-frontend/src/core/` 模块将在后续代码重构中按上述目录拆迁归位；新增前端代码一律按目标目录落位，禁止再向 `src/core/` 新增文件。
+  - > **收敛状态**：原 `vipaa-frontend/src/core/` 已彻底清退，全部模块已按职责拆迁至 `api/`、`pwa/`、`composables/`、`utils/`；`components/ui/` 原语统一保持 `App*.vue` 命名（含 `AppFilterPills.vue`）。
 
 ### 8.2 功能域路由与状态隔离
 
@@ -282,7 +282,7 @@ Vipaa 严格遵循 **[ENGINEERING_PLAYBOOK.md §4–§6](./ENGINEERING_PLAYBOOK.
 - **禁止在 `src/__tests__/` 新建测试**：所有单测与路由测试统一归口各包 `tests/` 目录（`vipaa-core/tests/unit/`、`vipaa-backend/tests/unit/` 与 `vipaa-backend/tests/routes/`、`vipaa-worker/tests/unit/`、`vipaa-frontend/tests/`）。
 - **角色后缀强制统一**：新增文件必须带齐角色后缀——`*.routes.ts`、`*.middleware.ts`、`*.adapter.ts`、`*.plugin.ts`、`*.composition.ts`、`*.job.ts`、`*.config.ts`；新增领域模块目录必须使用英文业务语义名（如 `modules/content/`、`modules/study/`、`modules/grading/`，禁止 `m0/`/`m1/` 等章节编号目录）。
 - **测试命名一致**：单元测试与被测源码文件同名加 `.test.ts`，HTTP 注入路由测试使用 `<domain>.routes.test.ts`，真实 PostgreSQL 集成测试归口 `vipaa-core/tests/integration/NN-<topic>.int.test.ts`（日常 `npm test` 自动忽略）。
-- **存量 Ratchet 收敛机制**：重构前存量未对齐文件（如当前 `vipaa-backend/src/routes/*Routes.ts` 与 `vipaa-worker/src/index.ts` 的环境变量读取）在 `deploy/scripts/audit-conventions.sh` 中以白名单临时锁定，**严禁向白名单追加新条目**；后续目录重构时逐步迁清并将白名单清零。
+- **零例外静态门禁**：重构前 `deploy/scripts/audit-conventions.sh` 中的 17 项存量 Ratchet 白名单（Worker `env`、Backend `*Routes.ts`、Frontend `src/core/`）已全部清零，现行 CI 实行 100% 零例外强校验。
 
 ### 9.2 Vipaa 四层测试与静态门禁命令矩阵
 

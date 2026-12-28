@@ -3,7 +3,7 @@
 import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import FilterPills, { type FilterPillOption } from '@/components/ui/FilterPills.vue';
+import AppFilterPills, { type FilterPillOption } from '@/components/ui/AppFilterPills.vue';
 
 const route = useRoute();
 const { t } = useI18n();
@@ -122,7 +122,7 @@ function clearDateSelection(): void {
     </section>
 
     <!-- Record filter pills -->
-    <FilterPills v-model="activeFilter" :options="filterOptions" />
+    <AppFilterPills v-model="activeFilter" :options="filterOptions" />
 
     <!-- Empty timeline state -->
     <section class="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center shadow-sm">

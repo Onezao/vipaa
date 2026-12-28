@@ -6,6 +6,7 @@ module.exports = {
   roots: ['<rootDir>/src', '<rootDir>/tests'],
   testMatch: ['**/*.test.ts'],
   moduleNameMapper: {
+    '^cookie$': '<rootDir>/tests/mocks/cookie.ts',
     '^(\\.{1,2}/.*)\\.js$': '$1',
   },
 };

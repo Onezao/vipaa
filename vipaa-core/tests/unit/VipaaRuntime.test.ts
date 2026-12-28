@@ -1,0 +1,342 @@
+/** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */
+
+import { ApiError } from '@topeetop/shared-core';
+import type { CapabilityHandler } from '../../src/modules/grading/CapabilityRegistry.js';
+import type {
+  SubscriptionRow,
+  TaskGroupRow,
+  TaskRow,
+  TaskStepRow,
+} from '../../src/types/index.js';
+
+const mockExecuteQuery = jest.fn<Promise<unknown[]>, [string, unknown[]?]>();
+const mockExecuteTx = jest.fn();
+const mockClose = jest.fn<Promise<void>, []>(async () => undefined);
+
+jest.mock('@topeetop/shared-core', () => {
+  const actual = jest.requireActual<typeof import('@topeetop/shared-core')>(
+    '@topeetop/shared-core',
+  );
+  return {
+    ...actual,
+    DatabaseService: jest.fn().mockImplementation(() => ({
+      executeQuery: mockExecuteQuery,
+      executeTx: mockExecuteTx,
+      close: mockClose,
+    })),
+  };
+});
+
+import { createVipaaRuntime } from '../../src/modules/workflows/VipaaRuntime.js';
+
+const NOW = new Date('2026-12-27T04:00:00.000Z');
+
+function createTaskRow(overrides: Partial<TaskRow> = {}): TaskRow {
+  return {
+    id: 'task00000001',
+    task_group_id: 'grp000000001',
+    sort_order: 1,
+    title: 'Unit 1 Recite',
+    estimated_duration_sec: 120,
+    status: 'ACTIVE',
+    content_dedupe_hash: null,
+    removed_at: null,
+    created_at: NOW,
+    updated_at: NOW,
+    ...overrides,
+  };
+}
+
+function createTaskGroupRow(overrides: Partial<TaskGroupRow> = {}): TaskGroupRow {
+  return {
+    id: 'grp000000001',
+    creator_account_id: 'owner0000001',
+    title: 'Chinese Poems',
+    category: 'SPACED_REPETITION',
+    sub_category: null,
+    subject: null,
+    group_type: null,
+    visibility: 'PRIVATE',
+    min_review_rounds: 5,
+    step_template_key: 'SINGLE_STEP',
+    status: 'PUBLISHED',
+    takedown_reason: null,
+    subscriber_count: 1,
+    active_task_count: 1,
+    is_official_starter: false,
+    latest_task_added_at: NOW,
+    created_at: NOW,
+    updated_at: NOW,
+    ...overrides,
+  };
+}
+
+function createSubscriptionRow(
+  overrides: Partial<SubscriptionRow> = {},
+): SubscriptionRow {
+  return {
+    id: 'sub000000001',
+    account_id: 'subsc0000001',
+    task_group_id: 'grp000000001',
+    source_code_id: null,
+    status: 'SUBSCRIBED',
+    is_pinned: false,
+    pinned_at: null,
+    last_viewed_new_at: null,
+    created_at: NOW,
+    updated_at: NOW,
+    ...overrides,
+  };
+}
+
+function createTaskStepRow(overrides: Partial<TaskStepRow> = {}): TaskStepRow {
+  return {
+    id: 'step00000001',
+    task_id: 'task00000001',
+    step_order: 1,
+    step_role: 'EXAM',
+    capability_key: 'voice_recite',
+    payload: {
+      expected_text: 'Jing ye si',
+      language: 'zh-CN',
+    },
+    tts_audio_key: null,
+    tts_text_hash: null,
+    tts_status: 'READY',
+    tts_retry_hour: null,
+    tts_retry_count: 0,
+    created_at: NOW,
+    updated_at: NOW,
+    ...overrides,
+  };
+}
+
+function createStubHandler(key: CapabilityHandler['key']): CapabilityHandler {
+  return {
+    key,
+    quotaResource: 'VOICE_SECONDS',
+    validateStepPayload: (payload) => payload,
+    evaluate: async () => ({
+      outcome: 'GRADED',
+      score: 1,
+      passed: true,
+      hasMistakes: false,
+      rawResult: {},
+      consumptionAmount: 10,
+      audioDurationSec: 10,
+      estimatedCostFen: 1,
+      wrongItems: [],
+    }),
+  };
+}
+
+describe('createVipaaRuntime helpers', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('registers provided capabilityHandlers on capabilityRegistry', () => {
+    const handler = createStubHandler('voice_recite');
+    const runtime = createVipaaRuntime({
+      dbUrl: 'postgres://mock/vipaa',
+      capabilityHandlers: [handler],
+    });
+
+    expect(runtime.capabilityRegistry.has('voice_recite')).toBe(true);
+    expect(runtime.capabilityRegistry.get('voice_recite')).toBe(handler);
+    expect(runtime.capabilityRegistry.listKeys()).toEqual(['voice_recite']);
+  });
+
+  it('cleanupExpiredIdempotency delegates to deleteExpired with default and custom limits', async () => {
+    const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+    mockExecuteQuery.mockResolvedValueOnce([{ '?column?': 1 }, { '?column?': 1 }]);
+
+    const deletedDefault = await runtime.cleanupExpiredIdempotency();
+    expect(deletedDefault).toBe(2);
+    expect(mockExecuteQuery).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining('DELETE FROM vipaa.grading_idempotency_records'),
+      [500],
+    );
+
+    mockExecuteQuery.mockResolvedValueOnce([]);
+    const deletedCustom = await runtime.cleanupExpiredIdempotency(25);
+    expect(deletedCustom).toBe(0);
+    expect(mockExecuteQuery).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('DELETE FROM vipaa.grading_idempotency_records'),
+      [25],
+    );
+  });
+
+  it('claimDeferredTtsSteps delegates to TaskStepMapper with default and custom limits', async () => {
+    const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+    const step = createTaskStepRow({ tts_status: 'PENDING' });
+    mockExecuteQuery.mockResolvedValueOnce([step]);
+
+    const claimedDefault = await runtime.claimDeferredTtsSteps();
+    expect(claimedDefault).toEqual([step]);
+    expect(mockExecuteQuery).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining('DEFERRED_TOMORROW'),
+      [50],
+    );
+
+    mockExecuteQuery.mockResolvedValueOnce([]);
+    const claimedCustom = await runtime.claimDeferredTtsSteps(10);
+    expect(claimedCustom).toEqual([]);
+    expect(mockExecuteQuery).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('DEFERRED_TOMORROW'),
+      [10],
+    );
+  });
+
+  describe('loadGradingStepContext', () => {
+    it('returns grading context for task group creator without querying subscriptions', async () => {
+      const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+      const task = createTaskRow();
+      const group = createTaskGroupRow();
+      const step = createTaskStepRow();
+
+      mockExecuteQuery
+        .mockResolvedValueOnce([task])
+        .mockResolvedValueOnce([group])
+        .mockResolvedValueOnce([step]);
+
+      const context = await runtime.loadGradingStepContext({
+        accountId: 'owner0000001',
+        taskId: task.id,
+        stepId: step.id,
+      });
+
+      expect(context).toEqual({
+        taskGroupId: group.id,
+        taskId: task.id,
+        stepId: step.id,
+        stepPayload: step.payload,
+        taskContentSnapshot: {
+          title: task.title,
+          expected_text: 'Jing ye si',
+          language: 'zh-CN',
+        },
+      });
+      expect(mockExecuteQuery).toHaveBeenCalledTimes(3);
+    });
+
+    it('returns grading context for an active subscriber', async () => {
+      const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+      const task = createTaskRow();
+      const group = createTaskGroupRow();
+      const subscription = createSubscriptionRow({ status: 'SUBSCRIBED' });
+      const step = createTaskStepRow();
+
+      mockExecuteQuery
+        .mockResolvedValueOnce([task])
+        .mockResolvedValueOnce([group])
+        .mockResolvedValueOnce([subscription])
+        .mockResolvedValueOnce([step]);
+
+      const context = await runtime.loadGradingStepContext({
+        accountId: 'subsc0000001',
+        taskId: task.id,
+        stepId: step.id,
+      });
+
+      expect(context.taskGroupId).toBe(group.id);
+      expect(context.taskId).toBe(task.id);
+      expect(context.stepId).toBe(step.id);
+      expect(context.stepPayload).toEqual(step.payload);
+      expect(context.taskContentSnapshot).toEqual({
+        title: task.title,
+        expected_text: 'Jing ye si',
+        language: 'zh-CN',
+      });
+      expect(mockExecuteQuery).toHaveBeenCalledTimes(4);
+    });
+
+    it('throws 404 TASK_NOT_FOUND when task does not exist', async () => {
+      const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+      mockExecuteQuery.mockResolvedValueOnce([]);
+
+      await expect(
+        runtime.loadGradingStepContext({
+          accountId: 'owner0000001',
+          taskId: 'missing00001',
+          stepId: 'step00000001',
+        }),
+      ).rejects.toMatchObject({
+        statusCode: 404,
+        errorCode: 'TASK_NOT_FOUND',
+      } as Partial<ApiError>);
+    });
+
+    it('throws 403 FORBIDDEN when account is neither creator nor active subscriber', async () => {
+      const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+      const task = createTaskRow();
+      const group = createTaskGroupRow();
+
+      mockExecuteQuery
+        .mockResolvedValueOnce([task])
+        .mockResolvedValueOnce([group])
+        .mockResolvedValueOnce([]);
+
+      await expect(
+        runtime.loadGradingStepContext({
+          accountId: 'stranger0001',
+          taskId: task.id,
+          stepId: 'step00000001',
+        }),
+      ).rejects.toMatchObject({
+        statusCode: 403,
+        errorCode: 'FORBIDDEN',
+      } as Partial<ApiError>);
+    });
+
+    it('throws 403 FORBIDDEN when subscription exists but is UNSUBSCRIBED', async () => {
+      const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+      const task = createTaskRow();
+      const group = createTaskGroupRow();
+      const subscription = createSubscriptionRow({ status: 'UNSUBSCRIBED' });
+
+      mockExecuteQuery
+        .mockResolvedValueOnce([task])
+        .mockResolvedValueOnce([group])
+        .mockResolvedValueOnce([subscription]);
+
+      await expect(
+        runtime.loadGradingStepContext({
+          accountId: 'subsc0000001',
+          taskId: task.id,
+          stepId: 'step00000001',
+        }),
+      ).rejects.toMatchObject({
+        statusCode: 403,
+        errorCode: 'FORBIDDEN',
+      } as Partial<ApiError>);
+    });
+
+    it('throws 404 TASK_STEP_NOT_FOUND when step does not belong to the task', async () => {
+      const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+      const task = createTaskRow();
+      const group = createTaskGroupRow();
+      const mismatchedStep = createTaskStepRow({ task_id: 'otherTask001' });
+
+      mockExecuteQuery
+        .mockResolvedValueOnce([task])
+        .mockResolvedValueOnce([group])
+        .mockResolvedValueOnce([mismatchedStep]);
+
+      await expect(
+        runtime.loadGradingStepContext({
+          accountId: 'owner0000001',
+          taskId: task.id,
+          stepId: mismatchedStep.id,
+        }),
+      ).rejects.toMatchObject({
+        statusCode: 404,
+        errorCode: 'TASK_STEP_NOT_FOUND',
+      } as Partial<ApiError>);
+    });
+  });
+});

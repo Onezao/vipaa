@@ -2,30 +2,33 @@
 
 import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
+import { VIPAA_SCHEMA } from '@topeetop/vipaa-core';
 import {
-  createVipaaRuntime,
-  VIPAA_SCHEMA,
-  type VipaaRuntime,
-} from '@topeetop/vipaa-core';
+  buildBackendDepsFromRuntime,
+  createBackendRuntimeFromEnv,
+  type BackendDeps,
+} from './composition/backend.composition.js';
+import { loadBackendEnv } from './config/env.config.js';
+import { createAuthMiddleware } from './middlewares/auth.middleware.js';
 import { authAccountPolicyGuard } from './plugins/authAccountPolicy.js';
-import { createAuthGuard } from './plugins/authGuard.js';
-import { registerErrorHandler } from './plugins/errorHandler.js';
-import { registerAccountRoutes } from './routes/accountRoutes.js';
-import { registerAttemptRoutes } from './routes/attemptRoutes.js';
-import { registerContentRoutes } from './routes/contentRoutes.js';
-import { registerGradingRoutes } from './routes/gradingRoutes.js';
-import { registerLibraryRoutes } from './routes/libraryRoutes.js';
-import { registerMediaRoutes } from './routes/mediaRoutes.js';
-import { registerStatsRoutes } from './routes/statsRoutes.js';
-import { registerStudyRoutes } from './routes/studyRoutes.js';
-import type { BackendDeps } from './types/deps.js';
+import { registerErrorHandler } from './plugins/errorHandler.plugin.js';
+import { registerAccountRoutes } from './routes/account.routes.js';
+import { registerAttemptRoutes } from './routes/attempt.routes.js';
+import { registerContentRoutes } from './routes/content.routes.js';
+import { registerGradingRoutes } from './routes/grading.routes.js';
+import { registerLibraryRoutes } from './routes/library.routes.js';
+import { registerMediaRoutes } from './routes/media.routes.js';
+import { registerStatsRoutes } from './routes/stats.routes.js';
+import { registerStudyRoutes } from './routes/study.routes.js';
+
+export { buildBackendDepsFromRuntime };
 
 export async function buildApp(deps: BackendDeps = {}): Promise<FastifyInstance> {
   const app = Fastify({ logger: true });
   await app.register(cors, { origin: true, credentials: true });
 
   registerErrorHandler(app);
-  const authGuard = createAuthGuard(deps);
+  const authGuard = createAuthMiddleware(deps);
 
   app.get('/health', async () => {
     let dbStatus: 'connected' | 'not_configured' | 'error' = 'not_configured';
@@ -65,44 +68,10 @@ export async function buildApp(deps: BackendDeps = {}): Promise<FastifyInstance>
   return app;
 }
 
-export function buildBackendDepsFromRuntime(
-  runtime: VipaaRuntime,
-  overrides: Partial<BackendDeps> = {},
-): BackendDeps {
-  return {
-    quotaAndBreakerService: runtime.quotaAndBreakerService,
-    mediaService: runtime.mediaService,
-    gradingOrchestratorService: runtime.gradingOrchestratorService,
-    accountLifecycleService: runtime.accountLifecycleService,
-    taskGroupService: runtime.taskGroupService,
-    subscriptionCodeService: runtime.subscriptionCodeService,
-    subscriptionLibraryService: runtime.subscriptionLibraryService,
-    taskProgressService: runtime.taskProgressService,
-    studyQueueService: runtime.studyQueueService,
-    studyHeartbeatService: runtime.studyHeartbeatService,
-    studyStatsService: runtime.studyStatsService,
-    studyRecordQueryService: runtime.studyRecordQueryService,
-    loadGradingStepContext: (input) => runtime.loadGradingStepContext(input),
-    ...overrides,
-  };
-}
-
 const isDirectRun = require.main === module;
 if (isDirectRun) {
-  const port = Number(process.env.PORT ?? 8080);
-  const host = process.env.HOST ?? '0.0.0.0';
-  const dbUrl = process.env.DB_URL;
-  const runtime = dbUrl
-    ? createVipaaRuntime({
-        dbUrl,
-        s3Bucket: process.env.S3_BUCKET,
-        s3Region: process.env.S3_REGION,
-        s3Endpoint: process.env.S3_ENDPOINT,
-        s3AccessKeyId: process.env.S3_ACCESS_KEY_ID,
-        s3SecretAccessKey: process.env.S3_SECRET_ACCESS_KEY,
-      })
-    : undefined;
-
+  const env = loadBackendEnv();
+  const runtime = createBackendRuntimeFromEnv(env);
   const deps: BackendDeps = runtime
     ? buildBackendDepsFromRuntime(runtime)
     : {};
@@ -114,7 +83,7 @@ if (isDirectRun) {
           await runtime.close();
         });
       }
-      return app.listen({ port, host });
+      return app.listen({ port: env.PORT, host: env.HOST });
     })
     .catch((error: unknown) => {
       console.error('Failed to start vipaa-backend:', error);

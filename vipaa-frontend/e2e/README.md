@@ -35,7 +35,7 @@ cd vipaa-frontend
 npx playwright test
 ```
 
-The config starts `npm run preview -- --host 127.0.0.1 --port 5174` automatically (`reuseExistingServer: !process.env.CI`). All `/api/v1/**` and auth token requests are mocked in each spec so no live backend is required.
+The config starts `npm run preview -- --host 127.0.0.1 --port 5174` automatically (`reuseExistingServer: !process.env.CI`). All `/api/vipaa/v1/**` and auth token requests are mocked in each spec so no live backend is required.
 
 ## Included Specs
 

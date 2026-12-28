@@ -6,8 +6,8 @@ import {
   ACCEPTED_IMAGE_ACCEPT,
   ACCEPTED_IMAGE_TYPES,
   compressImageToBlob,
-} from '@/core/MediaPreprocessor';
-import type { StepRunnerLockEvent } from '@/core/StepRunnerRegistry';
+} from '@/utils/mediaPreprocessor';
+import type { StepRunnerLockEvent } from '@/composables/stepRunnerRegistry';
 
 export interface VisionGradingSubmitPayload {
   photos: Blob[];

@@ -7,9 +7,9 @@ import {
   checkAudioSilencePrecheck,
   computeRmsEnergy,
   selectPreferredAudioMimeType,
-} from '@/core/MediaPreprocessor';
-import type { OfflineDraftRecord } from '@/core/OfflineDraftStore';
-import type { StepRunnerLockEvent } from '@/core/StepRunnerRegistry';
+} from '@/utils/mediaPreprocessor';
+import type { OfflineDraftRecord } from '@/pwa/offlineDraftStore';
+import type { StepRunnerLockEvent } from '@/composables/stepRunnerRegistry';
 
 export interface VoiceReciteSubmitPayload {
   audioBlob: Blob;
