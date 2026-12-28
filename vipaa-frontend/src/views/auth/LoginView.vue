@@ -4,9 +4,11 @@ import { computed, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { getVipaaAuthSession } from '@/stores/apiClient';
+import { buildLoginPayload, resolveCaptchaImageSrc } from '@/utils/authPayload';
 
 interface ApiErrorPayload {
   code?: unknown;
+  errorCode?: unknown;
   message?: unknown;
   needsCaptcha?: unknown;
   captchaImageUrl?: unknown;
@@ -91,6 +93,9 @@ function extractCode(payload: ApiErrorPayload | null): string {
   if (typeof payload.code === 'string') {
     return payload.code;
   }
+  if (typeof payload.errorCode === 'string') {
+    return payload.errorCode;
+  }
   if (payload.error && typeof payload.error.code === 'string') {
     return payload.error.code;
   }
@@ -118,7 +123,36 @@ function extractAccessToken(payload: LoginSuccessPayload | null): string | null 
   return null;
 }
 
-function applyCaptchaPayload(payload: ApiErrorPayload | null): void {
+interface CaptchaResponsePayload {
+  id?: unknown;
+  data?: unknown;
+}
+
+async function fetchCaptchaChallenge(): Promise<void> {
+  try {
+    const response = await fetch('/api/auth/v1/captcha', {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: {
+        'X-Requested-With': 'vipaa-pwa',
+      },
+    });
+    if (!response.ok) {
+      return;
+    }
+    const payload = (await response.json()) as CaptchaResponsePayload;
+    if (typeof payload.id === 'string' && payload.id.length > 0) {
+      captchaId.value = payload.id;
+    }
+    if (typeof payload.data === 'string' && payload.data.length > 0) {
+      captchaImageUrl.value = resolveCaptchaImageSrc(payload.data);
+    }
+  } catch {
+    // Keep existing UI state; user can tap refresh to retry.
+  }
+}
+
+async function applyCaptchaPayload(payload: ApiErrorPayload | null): Promise<void> {
   if (!payload) {
     return;
   }
@@ -126,6 +160,7 @@ function applyCaptchaPayload(payload: ApiErrorPayload | null): void {
   const flagged =
     code === 'CAPTCHA_REQUIRED' ||
     code === 'CAPTCHA_INVALID' ||
+    code === 'INVALID_CAPTCHA' ||
     payload.needsCaptcha === true ||
     payload.data?.needsCaptcha === true;
   if (flagged) {
@@ -133,17 +168,23 @@ function applyCaptchaPayload(payload: ApiErrorPayload | null): void {
   }
   const imageCandidate = payload.captchaImageUrl ?? payload.data?.captchaImageUrl;
   if (typeof imageCandidate === 'string' && imageCandidate.length > 0) {
-    captchaImageUrl.value = imageCandidate;
+    captchaImageUrl.value = resolveCaptchaImageSrc(imageCandidate);
   }
   const idCandidate = payload.captchaId ?? payload.data?.captchaId;
   if (typeof idCandidate === 'string' && idCandidate.length > 0) {
     captchaId.value = idCandidate;
   }
+  const isInvalidCaptcha = code === 'CAPTCHA_INVALID' || code === 'INVALID_CAPTCHA';
+  if (flagged && (!captchaImageUrl.value || isInvalidCaptcha)) {
+    captchaCode.value = '';
+    await fetchCaptchaChallenge();
+  }
 }
 
-function handleRefreshCaptcha(): void {
+async function handleRefreshCaptcha(): Promise<void> {
   captchaCode.value = '';
   errorMessage.value = '';
+  await fetchCaptchaChallenge();
 }
 
 async function handleSubmit(): Promise<void> {
@@ -165,17 +206,13 @@ async function handleSubmit(): Promise<void> {
 
   submitting.value = true;
   try {
-    const requestBody: Record<string, unknown> = {
+    const requestBody = buildLoginPayload({
       account: trimmedAccount,
       password: password.value,
       rememberMe: rememberMe.value,
-    };
-    if (needsCaptcha.value) {
-      requestBody.captchaCode = captchaCode.value.trim();
-      if (captchaId.value) {
-        requestBody.captchaId = captchaId.value;
-      }
-    }
+      captchaText: needsCaptcha.value ? captchaCode.value : undefined,
+      captchaId: needsCaptcha.value ? captchaId.value : undefined,
+    });
 
     const response = await fetch('/api/auth/v1/token?grant_type=password', {
       method: 'POST',
@@ -196,7 +233,7 @@ async function handleSubmit(): Promise<void> {
 
     if (!response.ok) {
       const errorPayload = payload && typeof payload === 'object' ? (payload as ApiErrorPayload) : null;
-      applyCaptchaPayload(errorPayload);
+      await applyCaptchaPayload(errorPayload);
       errorMessage.value = extractMessage(errorPayload, t('auth.errorRequestFailed'));
       return;
     }

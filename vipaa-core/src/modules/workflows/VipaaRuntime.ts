@@ -380,12 +380,13 @@ export function createVipaaRuntime(config: VipaaRuntimeConfig): VipaaRuntime {
       };
     },
     async getUserProfile(accountId: string): Promise<UserProfileRow | null> {
-      return userProfileMapper.findByAccountId(accountId);
+      return userProfileMapper.ensureExists(accountId);
     },
     async updateUserProfile(
       accountId: string,
       input: UpdateUserProfileInput,
     ): Promise<UserProfileRow | null> {
+      await userProfileMapper.ensureExists(accountId);
       return userProfileMapper.updateProfile(accountId, input);
     },
     async close(): Promise<void> {

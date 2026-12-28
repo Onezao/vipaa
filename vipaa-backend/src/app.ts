@@ -2,6 +2,10 @@
 
 import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
 import { VIPAA_SCHEMA } from '@topeetop/vipaa-core';
 import {
   buildBackendDepsFromRuntime,
@@ -32,6 +36,8 @@ export { buildBackendDepsFromRuntime };
 
 export async function buildApp(deps: BackendDeps = {}): Promise<FastifyInstance> {
   const app = Fastify({ logger: true });
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
   await app.register(cors, { origin: true, credentials: true });
 
   registerErrorHandler(app);

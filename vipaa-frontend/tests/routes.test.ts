@@ -2,6 +2,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { resolveBackFallback } from '@/router/guard';
 
 const routerSource = fs.readFileSync(
   path.resolve(__dirname, '../src/router/index.ts'),
@@ -70,4 +71,22 @@ describe('Phase 1 secondary routes registration', () => {
       expect(block).toContain('showBack: true');
     }
   );
+});
+
+describe('resolveBackFallback', () => {
+  it.each([
+    ['/me/profile', '/me'],
+    ['/me/study-settings', '/me'],
+    ['/me/security', '/me'],
+    ['/create/groups/g1/tasks', '/create'],
+    ['/create/groups/g1/codes', '/create'],
+    ['/library/groups/g1', '/library'],
+    ['/records', '/me'],
+    ['/auth/register', '/auth/login'],
+    ['/auth/reset-password', '/auth/login'],
+    ['/study/task-1', '/home'],
+    ['/unknown', '/home'],
+  ])('maps %s to %s', (input, expected) => {
+    expect(resolveBackFallback(input)).toBe(expected);
+  });
 });

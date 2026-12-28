@@ -1,14 +1,38 @@
 <!-- /** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */ -->
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { AUTH_TOKEN_STORAGE_KEY } from '@/router/guard';
+import { getVipaaAuthSession } from '@/stores/apiClient';
+import { useStudySettingsStore } from '@/stores/studySettings.store';
+import { performMeLogout, resolveProfileDisplayName } from '@/utils/meProfile';
 
 const router = useRouter();
 const { t, locale } = useI18n();
+const studySettingsStore = useStudySettingsStore();
 
 const currentLanguageLabel = computed(() => (locale.value === 'zh-CN' ? '简体中文' : 'English'));
+const displayName = computed(() =>
+  resolveProfileDisplayName(
+    studySettingsStore.profile,
+    (accountId) => t('me.userFallback', { id: accountId }),
+    t('me.guestName')
+  )
+);
+const loggingOut = ref(false);
 const appVersion = 'v0.1.0';
+
+onMounted(async () => {
+  if (!Boolean(getVipaaAuthSession().getAccessToken())) {
+    return;
+  }
+  try {
+    await studySettingsStore.fetchProfile();
+  } catch {
+    // Keep fallback display name when profile fetch fails.
+  }
+});
 
 function toggleLocale(): void {
   locale.value = locale.value === 'zh-CN' ? 'en-US' : 'zh-CN';
@@ -28,6 +52,25 @@ function openStudySettings(): void {
 
 function openSecuritySettings(): void {
   void router.push('/me/security');
+}
+
+async function handleLogout(): Promise<void> {
+  if (loggingOut.value) {
+    return;
+  }
+  loggingOut.value = true;
+  try {
+    await performMeLogout({
+      sessionClient: getVipaaAuthSession(),
+      tokenStorageKey: AUTH_TOKEN_STORAGE_KEY,
+      onBeforeRedirect: () => {
+        studySettingsStore.profile = null;
+      },
+      replaceRoute: (path) => router.replace(path),
+    });
+  } finally {
+    loggingOut.value = false;
+  }
 }
 </script>
 
@@ -58,7 +101,7 @@ function openSecuritySettings(): void {
           </svg>
         </div>
         <div class="min-w-0">
-          <div class="truncate text-base font-semibold text-slate-900">{{ t('me.guestName') }}</div>
+          <div class="truncate text-base font-semibold text-slate-900">{{ displayName }}</div>
           <p class="mt-0.5 text-xs text-slate-500">{{ t('app.beijingTimeHint') }}</p>
         </div>
       </div>
@@ -389,7 +432,9 @@ function openSecuritySettings(): void {
     <section class="grid grid-cols-2 gap-2.5 pt-1">
       <button
         type="button"
-        class="inline-flex h-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 active:scale-[0.98]"
+        :disabled="loggingOut"
+        class="inline-flex h-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 active:scale-[0.98] disabled:opacity-50"
+        @click="handleLogout"
       >
         {{ t('me.logout') }}
       </button>

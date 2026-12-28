@@ -151,6 +151,7 @@ const messages = {
     me: {
       title: '我的',
       guestName: '未登录访客',
+      userFallback: '用户 {id}',
       profileSection: '账号与学习',
       profileSettings: '个人资料',
       studySettings: '学习设置',
@@ -520,6 +521,7 @@ const messages = {
     me: {
       title: 'Me',
       guestName: 'Guest',
+      userFallback: 'User {id}',
       profileSection: 'Account & Study',
       profileSettings: 'Profile',
       studySettings: 'Study Settings',

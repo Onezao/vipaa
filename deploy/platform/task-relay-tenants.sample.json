@@ -6,7 +6,7 @@
       "callbackTokenEnabled": true,
       "callbackTokenCipher": "v2:REPLACE_WITH_ENCRYPTED_CALLBACK_TOKEN",
       "allowedQueues": [
-        "vipaa-jobs"
+        "default"
       ],
       "allowedDomains": [
         "vipaa-worker.your-domain.top"

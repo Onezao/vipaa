@@ -4,7 +4,7 @@
       "name": "vipaa-media-cleanup",
       "cronExpression": "30 3 * * *",
       "timezone": "Asia/Shanghai",
-      "queue": "vipaa-jobs",
+      "queue": "default",
       "enabled": true,
       "httpRequest": {
         "url": "https://vipaa-worker.internal/api/v1/internal/jobs/media-cleanup",
@@ -21,7 +21,7 @@
       "name": "vipaa-account-deletion-compensate",
       "cronExpression": "*/15 * * * *",
       "timezone": "Asia/Shanghai",
-      "queue": "vipaa-jobs",
+      "queue": "default",
       "enabled": true,
       "httpRequest": {
         "url": "https://vipaa-worker.internal/api/v1/internal/jobs/account-deletion-compensate",
@@ -38,7 +38,7 @@
       "name": "vipaa-tts-deferred-sweep",
       "cronExpression": "10 0 * * *",
       "timezone": "Asia/Shanghai",
-      "queue": "vipaa-jobs",
+      "queue": "default",
       "enabled": true,
       "httpRequest": {
         "url": "https://vipaa-worker.internal/api/v1/internal/jobs/tts-deferred-sweep",

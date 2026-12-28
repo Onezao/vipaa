@@ -54,7 +54,7 @@ describe('backend.composition', () => {
       loadBackendEnv({
         TASK_RELAY_ENDPOINT: 'https://relay.example.com',
         TASK_RELAY_PSK: 'psk-secret',
-        TASK_RELAY_QUEUE_NAME: 'vipaa-jobs',
+        TASK_RELAY_QUEUE_NAME: 'default',
         WORKER_TTS_CALLBACK_URL: 'https://worker.example.com/tts',
       }),
     );

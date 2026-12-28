@@ -13,7 +13,7 @@ describe('vipaa-worker env.config', () => {
     expect(config.PREVIEW_MODE).toBe(false);
     expect(config.PORT).toBe(8082);
     expect(config.HOST).toBe('0.0.0.0');
-    expect(config.TASK_RELAY_QUEUE_NAME).toBe('vipaa-jobs');
+    expect(config.TASK_RELAY_QUEUE_NAME).toBe('default');
     expect(config.DB_URL).toBeUndefined();
     expect(config.TASK_RELAY_CALLBACK_TOKEN).toBeUndefined();
     expect(config.INTERNAL_API_SECRET).toBeUndefined();

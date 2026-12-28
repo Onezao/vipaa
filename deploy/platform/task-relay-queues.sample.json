@@ -1,7 +1,7 @@
 {
   "queues": [
     {
-      "name": "vipaa-jobs",
+      "name": "default",
       "description": "Vipaa async TTS synthesis, media cleanup, and account deletion compensation jobs",
       "maxRetries": 3,
       "retryBackoffSeconds": 30,

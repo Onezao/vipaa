@@ -4,6 +4,28 @@ import type { Router } from 'vue-router';
 
 export const AUTH_TOKEN_STORAGE_KEY = 'vipaa_access_token';
 
+const BACK_FALLBACK_PREFIXES: ReadonlyArray<readonly [string, string]> = [
+  ['/me/', '/me'],
+  ['/create/', '/create'],
+  ['/library/', '/library'],
+  ['/auth/', '/auth/login'],
+];
+
+/**
+ * Resolve the parent fallback route path when navigating back from a secondary page.
+ */
+export function resolveBackFallback(path: string): string {
+  if (path === '/records') {
+    return '/me';
+  }
+  for (const [prefix, fallback] of BACK_FALLBACK_PREFIXES) {
+    if (path.startsWith(prefix)) {
+      return fallback;
+    }
+  }
+  return '/home';
+}
+
 export interface AuthRedirectTarget {
   path: string;
   query: {

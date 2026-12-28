@@ -8,7 +8,7 @@
 
 ## 1. `task-relay-server`（异步队列与回调鉴权）
 
-1. 在 `task-relay-server` 的 `queues.json` 中合并 [task-relay-queues.sample.json](./task-relay-queues.sample.json)（新增 `vipaa-jobs` 队列，超时建议 `>= 120s` 以适配 Bailian WS TTS）。
+1. 在 `task-relay-server` 的 `queues.json` 中合并 [task-relay-queues.sample.json](./task-relay-queues.sample.json)（确认 `default` 队列超时建议 `>= 120s` 以适配 Bailian WS TTS）。
 2. 在 `tenants.json` 中合并 [task-relay-tenants.sample.json](./task-relay-tenants.sample.json)：
    - `tenantId`: `"vipaa"`
    - 开启 `callback_token`（用于 `vipaa-worker` 校验内部回调）
@@ -17,7 +17,7 @@
    - `TASK_RELAY_ENDPOINT=https://task-relay.your-domain.top`
    - `TASK_RELAY_PSK_CIPHER=v2:...`
    - `TASK_RELAY_CALLBACK_TOKEN_CIPHER=v2:...`（`vipaa-worker` 必填）
-   - `TASK_RELAY_QUEUE_NAME=vipaa-jobs`
+   - `TASK_RELAY_QUEUE_NAME=default`
    - `WORKER_TTS_CALLBACK_URL=https://vipaa-worker.your-domain.top/internal/jobs/tts-step`
 
 ---

@@ -4,6 +4,11 @@ import { computed, onBeforeUnmount, ref } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { getVipaaAuthSession } from '@/stores/apiClient';
+import {
+  buildSendCodePayload,
+  buildSignupPayload,
+  resolveCaptchaImageSrc,
+} from '@/utils/authPayload';
 
 interface SignupSuccessPayload {
   access_token?: unknown;
@@ -15,10 +20,18 @@ interface SignupSuccessPayload {
 }
 
 interface ApiErrorPayload {
+  code?: unknown;
+  errorCode?: unknown;
   message?: unknown;
   error?: {
+    code?: unknown;
     message?: unknown;
   };
+}
+
+interface CaptchaResponsePayload {
+  id?: unknown;
+  data?: unknown;
 }
 
 const CODE_RESEND_SECONDS = 120;
@@ -33,6 +46,11 @@ const verificationCode = ref('');
 const password = ref('');
 const showPassword = ref(false);
 const agreed = ref(false);
+
+const needsCaptcha = ref(false);
+const captchaText = ref('');
+const captchaId = ref('');
+const captchaImageUrl = ref('');
 
 const countdown = ref(0);
 const sendingCode = ref(false);
@@ -117,6 +135,62 @@ function extractAccessToken(payload: unknown): string | null {
   return null;
 }
 
+function extractCode(payload: unknown): string {
+  if (!payload || typeof payload !== 'object') {
+    return '';
+  }
+  const record = payload as ApiErrorPayload;
+  if (typeof record.code === 'string') {
+    return record.code;
+  }
+  if (typeof record.errorCode === 'string') {
+    return record.errorCode;
+  }
+  if (record.error && typeof record.error.code === 'string') {
+    return record.error.code;
+  }
+  return '';
+}
+
+async function fetchCaptchaChallenge(): Promise<void> {
+  try {
+    const response = await fetch('/api/auth/v1/captcha', {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: {
+        'X-Requested-With': 'vipaa-pwa',
+      },
+    });
+    if (!response.ok) {
+      return;
+    }
+    const payload = (await response.json()) as CaptchaResponsePayload;
+    if (typeof payload.id === 'string' && payload.id.length > 0) {
+      captchaId.value = payload.id;
+    }
+    if (typeof payload.data === 'string' && payload.data.length > 0) {
+      captchaImageUrl.value = resolveCaptchaImageSrc(payload.data);
+    }
+  } catch {
+    // Keep existing UI state; user can tap refresh to retry.
+  }
+}
+
+async function handleCaptchaRequired(payload: unknown): Promise<void> {
+  const code = extractCode(payload);
+  if (code === 'CAPTCHA_REQUIRED' || code === 'CAPTCHA_INVALID' || code === 'INVALID_CAPTCHA') {
+    needsCaptcha.value = true;
+    captchaText.value = '';
+    await fetchCaptchaChallenge();
+  }
+}
+
+async function handleRefreshCaptcha(): Promise<void> {
+  captchaText.value = '';
+  errorMessage.value = '';
+  await fetchCaptchaChallenge();
+}
+
 function handleCodeInput(event: Event): void {
   const target = event.target as HTMLInputElement;
   verificationCode.value = target.value.replace(/\D/g, '').slice(0, 6);
@@ -141,10 +215,14 @@ async function handleSendCode(): Promise<void> {
         'Content-Type': 'application/json',
         'X-Requested-With': 'vipaa-pwa',
       },
-      body: JSON.stringify({
-        account: trimmedAccount,
-        scene: 'signup',
-      }),
+      body: JSON.stringify(
+        buildSendCodePayload({
+          account: trimmedAccount,
+          scenario: 'signup',
+          captchaId: needsCaptcha.value ? captchaId.value : undefined,
+          captchaText: needsCaptcha.value ? captchaText.value : undefined,
+        })
+      ),
     });
 
     let payload: unknown = null;
@@ -155,6 +233,7 @@ async function handleSendCode(): Promise<void> {
     }
 
     if (!response.ok) {
+      await handleCaptchaRequired(payload);
       errorMessage.value = extractMessage(payload, t('auth.errorRequestFailed'));
       return;
     }
@@ -201,11 +280,15 @@ async function handleSubmit(): Promise<void> {
         'Content-Type': 'application/json',
         'X-Requested-With': 'vipaa-pwa',
       },
-      body: JSON.stringify({
-        account: trimmedAccount,
-        code: trimmedCode,
-        password: password.value,
-      }),
+      body: JSON.stringify(
+        buildSignupPayload({
+          account: trimmedAccount,
+          verificationCode: trimmedCode,
+          password: password.value,
+          captchaId: needsCaptcha.value ? captchaId.value : undefined,
+          captchaText: needsCaptcha.value ? captchaText.value : undefined,
+        })
+      ),
     });
 
     let payload: unknown = null;
@@ -216,6 +299,7 @@ async function handleSubmit(): Promise<void> {
     }
 
     if (!response.ok) {
+      await handleCaptchaRequired(payload);
       errorMessage.value = extractMessage(payload, t('auth.errorRequestFailed'));
       return;
     }
@@ -384,6 +468,36 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <p class="text-[11px] text-slate-500">{{ t('auth.passwordMinHint') }}</p>
+        </div>
+
+        <div v-if="needsCaptcha" class="space-y-1.5">
+          <label for="register-captcha" class="block text-xs font-medium text-slate-700">
+            {{ t('auth.captchaLabel') }}
+          </label>
+          <div class="flex items-center gap-2">
+            <input
+              id="register-captcha"
+              v-model="captchaText"
+              type="text"
+              autocomplete="off"
+              :placeholder="t('auth.captchaPlaceholder')"
+              class="h-10 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-500 transition-colors focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            />
+            <button
+              type="button"
+              class="flex h-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              :aria-label="t('auth.captchaRefresh')"
+              @click="handleRefreshCaptcha"
+            >
+              <img
+                v-if="captchaImageUrl"
+                :src="captchaImageUrl"
+                :alt="t('auth.captchaLabel')"
+                class="h-8 w-24 object-contain"
+              />
+              <span v-else>{{ t('auth.captchaRefresh') }}</span>
+            </button>
+          </div>
         </div>
 
         <label class="flex cursor-pointer items-start gap-2 pt-0.5 text-xs leading-relaxed text-slate-600">

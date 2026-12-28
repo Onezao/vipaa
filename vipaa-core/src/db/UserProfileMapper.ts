@@ -88,6 +88,31 @@ export class UserProfileMapper extends BaseMapper {
     return row;
   }
 
+  async ensureExists(accountId: string, client?: DbClient): Promise<UserProfileRow> {
+    const existing = await this.findByAccountId(accountId, client);
+    if (existing) {
+      return existing;
+    }
+
+    const inserted = await this.queryOne<UserProfileRow>(
+      `INSERT INTO vipaa.user_profiles (account_id)
+       VALUES ($1)
+       ON CONFLICT (account_id) DO NOTHING
+       RETURNING *`,
+      [accountId],
+      client,
+    );
+    if (inserted) {
+      return inserted;
+    }
+
+    const refetched = await this.findByAccountId(accountId, client);
+    if (!refetched) {
+      throw new Error('USER_PROFILE_CREATE_FAILED');
+    }
+    return refetched;
+  }
+
   async updateProfile(
     accountId: string,
     input: UpdateUserProfileInput,

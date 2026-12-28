@@ -341,7 +341,7 @@ describe('createVipaaRuntime helpers', () => {
   });
 
   describe('getUserProfile and updateUserProfile', () => {
-    it('getUserProfile returns profile row or null', async () => {
+    it('getUserProfile returns existing profile row without inserting', async () => {
       const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
       const profile = {
         account_id: 'acc000000001',
@@ -361,25 +361,23 @@ describe('createVipaaRuntime helpers', () => {
       };
       mockExecuteQuery.mockResolvedValueOnce([profile]);
       expect(await runtime.getUserProfile('acc000000001')).toEqual(profile);
+      expect(mockExecuteQuery).toHaveBeenCalledTimes(1);
       expect(mockExecuteQuery).toHaveBeenCalledWith(
         expect.stringContaining('FROM vipaa.user_profiles'),
         ['acc000000001'],
       );
-
-      mockExecuteQuery.mockResolvedValueOnce([]);
-      expect(await runtime.getUserProfile('missing00001')).toBeNull();
     });
 
-    it('updateUserProfile delegates to UserProfileMapper.updateProfile', async () => {
+    it('getUserProfile lazily creates default profile row for first-time tauth account', async () => {
       const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
-      const updated = {
-        account_id: 'acc000000001',
+      const created = {
+        account_id: 'newuser00001',
         account_status: 'ACTIVE',
-        nickname: 'Bob',
+        nickname: null,
         avatar_key: null,
-        bio: 'Hello',
+        bio: null,
         gender: null,
-        locale: 'en-US',
+        locale: 'zh-CN',
         daily_new_limit: 2,
         daily_review_limit: 5,
         fuzzy_pinyin_enabled: false,
@@ -388,16 +386,106 @@ describe('createVipaaRuntime helpers', () => {
         created_at: NOW,
         updated_at: NOW,
       };
-      mockExecuteQuery.mockResolvedValueOnce([updated]);
-      const result = await runtime.updateUserProfile('acc000000001', {
+      mockExecuteQuery
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([created]);
+
+      expect(await runtime.getUserProfile('newuser00001')).toEqual(created);
+      expect(mockExecuteQuery).toHaveBeenCalledTimes(2);
+      expect(mockExecuteQuery).toHaveBeenNthCalledWith(
+        1,
+        expect.stringContaining('FROM vipaa.user_profiles'),
+        ['newuser00001'],
+      );
+      expect(mockExecuteQuery).toHaveBeenNthCalledWith(
+        2,
+        expect.stringContaining('ON CONFLICT (account_id) DO NOTHING'),
+        ['newuser00001'],
+      );
+    });
+
+    it('getUserProfile re-reads profile on concurrent insert conflict', async () => {
+      const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+      const concurrentRow = {
+        account_id: 'raceusr00001',
+        account_status: 'ACTIVE',
+        nickname: null,
+        avatar_key: null,
+        bio: null,
+        gender: null,
+        locale: 'zh-CN',
+        daily_new_limit: 2,
+        daily_review_limit: 5,
+        fuzzy_pinyin_enabled: false,
+        is_creator_whitelisted: false,
+        is_permanent_root_admin: false,
+        created_at: NOW,
+        updated_at: NOW,
+      };
+      mockExecuteQuery
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([concurrentRow]);
+
+      expect(await runtime.getUserProfile('raceusr00001')).toEqual(concurrentRow);
+      expect(mockExecuteQuery).toHaveBeenCalledTimes(3);
+      expect(mockExecuteQuery).toHaveBeenNthCalledWith(
+        3,
+        expect.stringContaining('FROM vipaa.user_profiles'),
+        ['raceusr00001'],
+      );
+    });
+
+    it('updateUserProfile ensures profile exists before updating', async () => {
+      const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+      const created = {
+        account_id: 'newuser00002',
+        account_status: 'ACTIVE',
+        nickname: null,
+        avatar_key: null,
+        bio: null,
+        gender: null,
+        locale: 'zh-CN',
+        daily_new_limit: 2,
+        daily_review_limit: 5,
+        fuzzy_pinyin_enabled: false,
+        is_creator_whitelisted: false,
+        is_permanent_root_admin: false,
+        created_at: NOW,
+        updated_at: NOW,
+      };
+      const updated = {
+        ...created,
+        nickname: 'Bob',
+        bio: 'Hello',
+        locale: 'en-US',
+      };
+      mockExecuteQuery
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([created])
+        .mockResolvedValueOnce([updated]);
+
+      const result = await runtime.updateUserProfile('newuser00002', {
         nickname: 'Bob',
         bio: 'Hello',
         locale: 'en-US',
       });
       expect(result).toEqual(updated);
-      expect(mockExecuteQuery).toHaveBeenCalledWith(
+      expect(mockExecuteQuery).toHaveBeenCalledTimes(3);
+      expect(mockExecuteQuery).toHaveBeenNthCalledWith(
+        1,
+        expect.stringContaining('FROM vipaa.user_profiles'),
+        ['newuser00002'],
+      );
+      expect(mockExecuteQuery).toHaveBeenNthCalledWith(
+        2,
+        expect.stringContaining('ON CONFLICT (account_id) DO NOTHING'),
+        ['newuser00002'],
+      );
+      expect(mockExecuteQuery).toHaveBeenNthCalledWith(
+        3,
         expect.stringContaining('UPDATE vipaa.user_profiles'),
-        ['acc000000001', 'Bob', 'Hello', 'en-US'],
+        ['newuser00002', 'Bob', 'Hello', 'en-US'],
       );
     });
   });

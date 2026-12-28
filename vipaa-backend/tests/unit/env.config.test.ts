@@ -31,7 +31,7 @@ describe('env.config', () => {
       MOUNT_AUTH_PLUGIN: false,
       CACHE_DRIVER: 'memory',
       JWT_CURRENT_VERSION: 'v1',
-      TASK_RELAY_QUEUE_NAME: 'vipaa-jobs',
+      TASK_RELAY_QUEUE_NAME: 'default',
       DASHSCOPE_BASE_URL: 'https://dashscope.aliyuncs.com',
       DASHSCOPE_ASR_MODEL: 'qwen-audio-3.0-asr-flash',
       DASHSCOPE_VLM_MODEL: 'qwen3.8-flash',
@@ -154,7 +154,7 @@ describe('env.config', () => {
 
     expect(config.TASK_RELAY_ENDPOINT).toBe('https://relay.example.com');
     expect(config.TASK_RELAY_PSK).toBe('legacy-token-123');
-    expect(config.TASK_RELAY_QUEUE_NAME).toBe('vipaa-jobs');
+    expect(config.TASK_RELAY_QUEUE_NAME).toBe('default');
     expect(config.WORKER_TTS_CALLBACK_URL).toBe(
       'https://worker.example.com/tts',
     );

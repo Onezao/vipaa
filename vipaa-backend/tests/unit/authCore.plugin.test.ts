@@ -1,8 +1,10 @@
 /** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */
 
 import crypto from 'node:crypto';
-import Fastify from 'fastify';
+import Fastify, { type FastifyPluginAsync } from 'fastify';
+import { z } from 'zod';
 import { ApiError } from '@topeetop/shared-core';
+import { buildApp } from '../../src/app.js';
 import { loadBackendEnv } from '../../src/config/env.config.js';
 import {
   createAccessTokenVerifier,
@@ -120,5 +122,42 @@ describe('authCore.plugin', () => {
     expect(containerExisting.tokenProvider).toBe(provider);
     expect(containerExisting.jwt).toBe(provider);
     await appExisting.close();
+  });
+
+  it('compiles zod body schemas on mounted authCorePlugin routes without FST_ERR_SCH_VALIDATION_BUILD', async () => {
+    const mockAuthPlugin: FastifyPluginAsync = async (instance) => {
+      instance.post(
+        '/mock-zod',
+        {
+          schema: {
+            body: z.object({ email: z.string() }),
+          },
+        },
+        async (request) => ({ ok: true, body: request.body }),
+      );
+    };
+
+    const app = await buildApp({ authCorePlugin: mockAuthPlugin });
+    try {
+      const validRes = await app.inject({
+        method: 'POST',
+        url: '/api/auth/v1/mock-zod',
+        payload: { email: 'user@topee.top' },
+      });
+      expect(validRes.statusCode).toBe(200);
+      expect(validRes.json()).toEqual({
+        ok: true,
+        body: { email: 'user@topee.top' },
+      });
+
+      const invalidRes = await app.inject({
+        method: 'POST',
+        url: '/api/auth/v1/mock-zod',
+        payload: { email: 123 },
+      });
+      expect(invalidRes.statusCode).toBe(400);
+    } finally {
+      await app.close();
+    }
   });
 });

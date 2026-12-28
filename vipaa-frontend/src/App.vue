@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n';
 import AppHeader from '@/components/ui/AppHeader.vue';
 import AppSheet from '@/components/ui/AppSheet.vue';
 import AppTabBar, { type AppTabKey } from '@/components/ui/AppTabBar.vue';
+import { resolveBackFallback } from '@/router/guard';
 
 const route = useRoute();
 const router = useRouter();
@@ -25,8 +26,18 @@ const containerClass = computed(() => [
   showTabBar.value ? 'pb-24' : 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]',
 ]);
 
+const NESTED_SECTION_PREFIXES = ['/me/', '/create/', '/library/'] as const;
+
 function handleBack(): void {
-  router.push('/home');
+  if (NESTED_SECTION_PREFIXES.some((prefix) => route.path.startsWith(prefix))) {
+    router.push(resolveBackFallback(route.path));
+    return;
+  }
+  if (typeof window !== 'undefined' && typeof window.history.state?.back === 'string') {
+    router.back();
+    return;
+  }
+  router.push(resolveBackFallback(route.path));
 }
 
 function handleSelectTab(tab: AppTabKey): void {

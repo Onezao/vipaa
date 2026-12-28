@@ -5,8 +5,10 @@ import {
   AUTH_TOKEN_STORAGE_KEY,
   installAuthGuard,
   resolveAuthRedirect,
+  resolveBackFallback,
 } from './guard';
 import type { AppTabKey } from '@/components/ui/AppTabBar.vue';
+import { getVipaaAuthSession } from '@/stores/apiClient';
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -19,9 +21,12 @@ declare module 'vue-router' {
   }
 }
 
-export { AUTH_TOKEN_STORAGE_KEY, installAuthGuard, resolveAuthRedirect };
+export { AUTH_TOKEN_STORAGE_KEY, installAuthGuard, resolveAuthRedirect, resolveBackFallback };
 
 function readDefaultAuthenticated(): boolean {
+  if (Boolean(getVipaaAuthSession().getAccessToken())) {
+    return true;
+  }
   try {
     if (typeof globalThis.localStorage === 'undefined') {
       return false;

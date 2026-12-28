@@ -38,7 +38,7 @@ export const workerEnvSchema = z.object({
   TASK_RELAY_PSK: z.string().optional(),
   TASK_RELAY_PSK_CIPHER: z.string().optional(),
   TASK_RELAY_TOKEN: z.string().optional(),
-  TASK_RELAY_QUEUE_NAME: z.string().min(1).default('vipaa-jobs'),
+  TASK_RELAY_QUEUE_NAME: z.string().min(1).default('default'),
   WORKER_TTS_CALLBACK_URL: z.string().optional(),
   DASHSCOPE_API_KEY: z.string().optional(),
   DASHSCOPE_API_KEY_CIPHER: z.string().optional(),
