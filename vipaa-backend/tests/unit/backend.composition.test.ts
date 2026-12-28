@@ -4,15 +4,37 @@ import type { VipaaRuntime } from '@topeetop/vipaa-core';
 import {
   buildBackendDepsFromRuntime,
   createBackendRuntimeFromEnv,
+  createTtsTaskEnqueuerFromEnv,
 } from '../../src/composition/backend.composition.js';
+import { loadBackendEnv } from '../../src/config/env.config.js';
 
 describe('backend.composition', () => {
   it('returns undefined when DB_URL is unset', () => {
-    const runtime = createBackendRuntimeFromEnv({
-      PORT: 8080,
-      HOST: '0.0.0.0',
-    });
+    const runtime = createBackendRuntimeFromEnv(loadBackendEnv({}));
     expect(runtime).toBeUndefined();
+  });
+
+  it('creates ttsTaskEnqueuer only when endpoint, psk, and worker callback URL are set', () => {
+    expect(createTtsTaskEnqueuerFromEnv(loadBackendEnv({}))).toBeUndefined();
+    expect(
+      createTtsTaskEnqueuerFromEnv(
+        loadBackendEnv({
+          TASK_RELAY_ENDPOINT: 'https://relay.example.com',
+          TASK_RELAY_PSK: 'psk-secret',
+        }),
+      ),
+    ).toBeUndefined();
+
+    const enqueuer = createTtsTaskEnqueuerFromEnv(
+      loadBackendEnv({
+        TASK_RELAY_ENDPOINT: 'https://relay.example.com',
+        TASK_RELAY_PSK: 'psk-secret',
+        TASK_RELAY_QUEUE_NAME: 'vipaa-jobs',
+        WORKER_TTS_CALLBACK_URL: 'https://worker.example.com/tts',
+      }),
+    );
+    expect(enqueuer).toBeDefined();
+    expect(typeof enqueuer?.enqueueTtsJob).toBe('function');
   });
 
   it('wires all runtime services and loadGradingStepContext with optional overrides', async () => {

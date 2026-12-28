@@ -144,6 +144,7 @@ erDiagram
   - 两步安全换绑手机号：旧手机号短信确权获得 `600 秒` 换绑凭证 → 新手机号短信验证且校验唯一 → 成功即刻释放旧号；
   - 账号注销两阶段幂等状态机（杜绝跨底座事务撕裂）：前置校验当前登录密码 + 阻断 `is_permanent_root_admin = true` 自助注销 + 阻断 `account_status = 'BANNED'` 自助注销 → **阶段①（`vipaa.` 单短事务）**：置 `user_profiles.account_status = 'DELETING'`、将名下 `subscriber_count > 0` 的 `PUBLISHED` 任务组转为 `TAKEDOWN (ACCOUNT_DELETED)` 只读归档副本、归档其余私密/无人订阅组、写入 `compliance_audit_logs`（鉴权中间件立拒 `DELETING / DELETED` 账号一切后续请求）→ **阶段②（调用 `@topeetop/auth-core`）**：停用账号、吊销全端 Refresh Token 并**即时释放普通用户原手机号**（违规封禁永不释放），随后将 `user_profiles.account_status` 更新为 `'DELETED'`；若阶段②瞬时失败，由 `vipaa-worker` 定时扫描 `DELETING` 记录幂等补偿重试，确保最终一致性。
 - **关键外部依赖核验项**：Phase 0 启动前须先安装并核验 `@topeetop/auth-core@^0.9.115` 是否已内置 `+86` 手机号/短信验证码与短信服务商签名资质（含国内企业签名/模板备案周期）；若当前仅支持邮箱，须先在 `@topeetop/auth-core` 增量扩展手机号通道，严禁绕开底座在 `vipaa.` 自建密码表。
+- **已落地接线与配置契约**：`vipaa-backend` 已通过 `src/config/env.config.ts`、`src/plugins/authCore.plugin.ts` 与 `src/composition/backend.composition.ts` 完成 JWT Two-Slot（`JWT_CURRENT_*` / `JWT_PREVIOUS_*`）、`*_CIPHER` 密文解密（`@topeetop/env-secure-conf`）、`@topeetop/auth-core`（`/api/auth/v1` + `/api/auth/.well-known`）及 `TASK_RELAY_*` 的真实装配，业务路由运行于 `/api/vipaa/v1/...`；环境变量模板见 `vipaa-backend/.env.example` 与 `vipaa-worker/.env.example`。
 
 ### 6.2 组件二：内置能力注册表与统一批改编排器 (`CapabilityRegistry` & `GradingOrchestratorService`)
 - **编译期注册模式（禁动态第三方插件 / 禁 `if/else` 蔓延）**：

@@ -17,6 +17,11 @@ import {
   type TaskProgressService,
   type VipaaRuntime,
 } from '@topeetop/vipaa-core';
+import type { JwtTokenProvider } from '@topeetop/security-core';
+import {
+  createTtsTaskEnqueuer,
+  type TtsTaskEnqueuer,
+} from '../adapters/taskRelay.adapter.js';
 import type { BackendEnvConfig } from '../config/env.config.js';
 
 export interface VerifiedTokenPayload {
@@ -40,6 +45,10 @@ export interface GradingStepContext {
 
 export interface BackendDeps {
   verifyAccessToken?: AccessTokenVerifier;
+  /** Optional JwtTokenProvider decorated onto app.container for JwtAuthHook */
+  jwtProvider?: JwtTokenProvider;
+  /** Optional TaskRelay enqueuer for async TTS pre-generation jobs */
+  ttsTaskEnqueuer?: TtsTaskEnqueuer;
   /** Optional @topeetop/auth-core Fastify plugin mounted at /api/auth/v1 per auth_integration_guide.md */
   authCorePlugin?: FastifyPluginAsync;
   /** Optional @topeetop/auth-core JWKS plugin mounted at /api/auth/.well-known */
@@ -103,6 +112,25 @@ export interface BackendDeps {
     StudyRecordQueryService,
     'listRecords' | 'getRecordDetail'
   >;
+}
+
+export function createTtsTaskEnqueuerFromEnv(
+  env: BackendEnvConfig,
+): TtsTaskEnqueuer | undefined {
+  const endpoint = env.TASK_RELAY_ENDPOINT?.trim();
+  const psk = env.TASK_RELAY_PSK?.trim();
+  const workerCallbackUrl = env.WORKER_TTS_CALLBACK_URL?.trim();
+
+  if (!endpoint || !psk || !workerCallbackUrl) {
+    return undefined;
+  }
+
+  return createTtsTaskEnqueuer({
+    endpoint,
+    psk,
+    workerCallbackUrl,
+    queueName: env.TASK_RELAY_QUEUE_NAME,
+  });
 }
 
 export function createBackendRuntimeFromEnv(
