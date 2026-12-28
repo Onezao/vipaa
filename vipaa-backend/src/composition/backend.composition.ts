@@ -2,8 +2,15 @@
 
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import {
+  createPinyinTokenNormalizer,
   createVipaaRuntime,
+  DashScopeAsrGateway,
+  DashScopeVisionGateway,
+  VisionBlanksCapabilityHandler,
+  VisionDictationCapabilityHandler,
+  VoiceReciteCapabilityHandler,
   type AccountLifecycleService,
+  type CapabilityHandler,
   type GradingOrchestratorService,
   type MediaService,
   type QuotaAndBreakerService,
@@ -133,6 +140,32 @@ export function createTtsTaskEnqueuerFromEnv(
   });
 }
 
+export function createCapabilityHandlersFromEnv(
+  env: BackendEnvConfig,
+): CapabilityHandler[] {
+  if (!env.DASHSCOPE_API_KEY?.trim()) {
+    return [];
+  }
+
+  const asrGateway = new DashScopeAsrGateway({
+    apiKey: env.DASHSCOPE_API_KEY,
+    baseUrl: env.DASHSCOPE_BASE_URL,
+    model: env.DASHSCOPE_ASR_MODEL,
+  });
+  const visionGateway = new DashScopeVisionGateway({
+    apiKey: env.DASHSCOPE_API_KEY,
+    baseUrl: env.DASHSCOPE_BASE_URL,
+    model: env.DASHSCOPE_VLM_MODEL,
+  });
+  const tokenNormalizer = createPinyinTokenNormalizer();
+
+  return [
+    new VoiceReciteCapabilityHandler({ asrGateway, tokenNormalizer }),
+    new VisionDictationCapabilityHandler({ gateway: visionGateway }),
+    new VisionBlanksCapabilityHandler({ gateway: visionGateway }),
+  ];
+}
+
 export function createBackendRuntimeFromEnv(
   env: BackendEnvConfig,
 ): VipaaRuntime | undefined {
@@ -147,6 +180,7 @@ export function createBackendRuntimeFromEnv(
     s3Endpoint: env.S3_ENDPOINT,
     s3AccessKeyId: env.S3_ACCESS_KEY_ID,
     s3SecretAccessKey: env.S3_SECRET_ACCESS_KEY,
+    capabilityHandlers: createCapabilityHandlersFromEnv(env),
   });
 }
 

@@ -67,6 +67,8 @@ Vipaa 面向 10 岁以上学习者提供「拍图默写（古诗文 / 英文段�
 | **对象存储回源** | **国内低延迟 S3 兼容私有桶（阿里云 OSS / 腾讯云 COS 国内区）** | 向百炼 VLM 传 180 秒短期签名 GET URL（1~3 张有序数组），避免跨境回源超时；若未来选用海外桶（如 R2），对压缩后单张图改走 Base64 Data URI 调 VLM。 |
 | **结构化输出约束** | 开启 VLM JSON Mode + 后端 **Zod 强校验** | 若 VLM 偶发返回非法 JSON 或缺必填字段，网关自动退避重试 `1` 次；仍非法则返回 `VISION_UPSTREAM_INVALID_OUTPUT` 且**不扣配额**。 |
 
+> **已落地接线备注（2026-12-28）**：`vipaa-core` 已实现 `DashScopeVisionGateway`（原生 `fetch` 直调百炼 OpenAI 兼容 `/compatible-mode/v1/chat/completions` 接口 + JSON Mode + Zod 校验 + `readable: false` 糊图解析），默认模型已按百炼控制台最新目录更新为 **`qwen3.8-flash`**（支持结构化输出与缓存，输入 `0.8 元/百万tokens`、输出 `2.7 元/百万tokens`；高难度手写可经 `DASHSCOPE_VLM_MODEL` 切 `qwen3.7-plus`），由 `vipaa-backend/src/composition/backend.composition.ts` 装配 `VisionDictationCapabilityHandler` 与 `VisionBlanksCapabilityHandler`。
+
 ---
 
 ## 5. 技术方案设计 (Technical Solution)

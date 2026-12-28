@@ -136,6 +136,32 @@ describe('ttsGeneration.job', () => {
     expect(recordGlobalCost).not.toHaveBeenCalled();
   });
 
+  it('returns FAILED and preserves ApiError.errorCode before code', async () => {
+    const apiError = Object.assign(new Error('Provider error'), {
+      errorCode: 'TTS_PROVIDER_ERROR',
+      code: 'IGNORED_CODE',
+    });
+    const handler = createTtsGenerationHandler({
+      synthesizer: {
+        synthesize: jest.fn(async () => {
+          throw apiError;
+        }),
+      },
+      uploadObject: jest.fn(async () => undefined),
+      deleteObject: jest.fn(async () => undefined),
+      completeIfHashMatches: jest.fn(async () => true),
+      markFailed: jest.fn(async () => undefined),
+      recordGlobalCost: jest.fn(async () => undefined),
+    });
+
+    const result = await handler(sampleJob);
+
+    expect(result).toEqual({
+      status: 'FAILED',
+      errorCode: 'TTS_PROVIDER_ERROR',
+    });
+  });
+
   it('returns FAILED, calls markFailed, and records cost on upload error after synthesis', async () => {
     const synthesize = jest.fn(async () => ({
       audioBuffer: Buffer.from('mp3-bytes'),

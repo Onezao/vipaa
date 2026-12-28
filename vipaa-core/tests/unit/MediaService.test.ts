@@ -85,6 +85,18 @@ describe('MediaService', () => {
     await expect(
       service.presignUpload({
         accountId: 'acc123456789',
+        purpose: 'RECITE_AUDIO',
+        contentType: 'audio/webm',
+        sizeBytes: 1024,
+      }),
+    ).rejects.toMatchObject<Partial<ApiError>>({
+      statusCode: 400,
+      errorCode: 'UNSUPPORTED_MEDIA_TYPE',
+    });
+
+    await expect(
+      service.presignUpload({
+        accountId: 'acc123456789',
         purpose: 'VISION_PHOTO',
         contentType: 'image/jpeg',
         sizeBytes: 4 * 1024 * 1024 + 1,
@@ -113,12 +125,12 @@ describe('MediaService', () => {
     const audio = await service.presignUpload({
       accountId: 'acc123456789',
       purpose: 'RECITE_AUDIO',
-      contentType: 'audio/webm;codecs=opus',
+      contentType: 'audio/mp4',
       sizeBytes: 2048,
     });
 
     expect(audio.mediaKey).toMatch(
-      /^recite_audio\/20261227\/acc123456789\/[A-Za-z0-9_-]+\.webm$/,
+      /^recite_audio\/20261227\/acc123456789\/[A-Za-z0-9_-]+\.m4a$/,
     );
     expect(audio.expiresInSec).toBe(300);
     expect(audio.placeholderId).toBe('plc123456789');

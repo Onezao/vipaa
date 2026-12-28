@@ -36,7 +36,7 @@
 
 ### 2.1 AI 多模态批改与 TTS 选型基线
 
-- **语音背诵 ASR**：阿里云百炼 **`qwen-audio-3.0-asr-flash`**（原生支持 `webm`/`m4a`/`ogg`/`mp3`/`wav`，前端直传无需 `ffmpeg` 转码，单次最长 5 分钟）。**严禁传入标准原文上下文**，识别后在 `vipaa-core` 执行文本清洗 + 拼音级对齐 Diff。
+- **语音背诵 ASR**：阿里云百炼 **`qwen-audio-3.0-asr-flash`**（优先 `m4a` / `audio/mp4` 兼容 iOS PWA，**禁用 `webm`**；同时支持 `mp3`/`wav`/`ogg`，前端直传无需 `ffmpeg` 转码，单次最长 5 分钟）。**严禁传入标准原文上下文**，识别后在 `vipaa-core` 执行文本清洗 + 拼音级对齐 Diff。
 - **拍图默写与填空批改 VLM**：阿里云百炼 **`Qwen-VL-Max` / `Qwen2.5-VL`**（备选 `Gemini 2.5 Flash`），放弃传统 OCR 以保留手写笔画与卷面排版视觉信息；对外拆分为 `/api/v1/vision/dictation/check` 与 `/api/v1/vision/blanks/check`，对内共享 VLM 引擎。
 - **示范朗读 TTS**：通过 `vipaa-worker` 异步调用 TTS 接口预生成示范音频并落对象存储 + CDN 缓存，避免每次播放重复计费。
 

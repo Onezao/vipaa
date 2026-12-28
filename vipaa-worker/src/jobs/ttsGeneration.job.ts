@@ -62,14 +62,21 @@ export type TtsGenerationHandler = (
 ) => Promise<TtsGenerationResult>;
 
 function extractErrorCode(error: unknown): string {
-  if (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    typeof error.code === 'string' &&
-    error.code.trim().length > 0
-  ) {
-    return error.code;
+  if (typeof error === 'object' && error !== null) {
+    if (
+      'errorCode' in error &&
+      typeof error.errorCode === 'string' &&
+      error.errorCode.trim().length > 0
+    ) {
+      return error.errorCode;
+    }
+    if (
+      'code' in error &&
+      typeof error.code === 'string' &&
+      error.code.trim().length > 0
+    ) {
+      return error.code;
+    }
   }
   return 'TTS_GENERATION_FAILED';
 }

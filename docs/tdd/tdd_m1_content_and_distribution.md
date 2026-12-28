@@ -174,6 +174,8 @@ flowchart LR
 - **多副本定时补齐防重**：每日北京时间 `00:10` Worker 扫描 `DEFERRED_TOMORROW` 必须经 **`FOR UPDATE SKIP LOCKED`** 原子翻转为 `PENDING` 并先完成创作者配额校验，杜绝多副本重复投递与双倍扣配额；
 - **超长正文分段与配额兜底**：若单题正文（最高 2,000 字）超出百炼单次 TTS 字符上限，Worker 按句末标点自动分段合成并顺序拼接为单一音频文件；创作者当日配额默认 `50` 题（`vipaa.system_configs.creator_daily_tts_limit`），单题 `FAILED` 手动重试按北京时间小时键 `tts_retry_hour` 校验 `tts_retry_count < 3`；全站每日成本熔断生效时新触发 TTS 置 `DEFERRED_TOMORROW`，绝不阻塞发布与学习者直接背诵。
 
+> **已落地接线备注（2026-12-28）**：`vipaa-worker` 已按百炼官方 `qwen-audio-tts-client-events` WebSocket 双工事件协议（`run-task` → `task-started` → 分段 `continue-task` → `finish-task` → `task-finished`）实现 `DashScopeTtsSynthesizer`（默认模型 `qwen-audio-3.1-tts-flash`、默认音色 `longanhuan_v3.1`，支持 `DASHSCOPE_TTS_WS_URL` 与 `DASHSCOPE_WORKSPACE_ID`），并在 `workerRuntime.composition.ts` 中通过 `VipaaRuntime` 辅助方法挂载 `ttsGenerationHandler`（Worker 零 `*Mapper` 依赖）。
+
 ---
 
 ## 6. 风险、监控与回滚方案 (Risks, Observability & Rollback)

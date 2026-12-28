@@ -4,6 +4,7 @@ import type { VipaaRuntime } from '@topeetop/vipaa-core';
 import {
   buildBackendDepsFromRuntime,
   createBackendRuntimeFromEnv,
+  createCapabilityHandlersFromEnv,
   createTtsTaskEnqueuerFromEnv,
 } from '../../src/composition/backend.composition.js';
 import { loadBackendEnv } from '../../src/config/env.config.js';
@@ -12,6 +13,30 @@ describe('backend.composition', () => {
   it('returns undefined when DB_URL is unset', () => {
     const runtime = createBackendRuntimeFromEnv(loadBackendEnv({}));
     expect(runtime).toBeUndefined();
+  });
+
+  it('creates capability handlers only when DASHSCOPE_API_KEY is configured', () => {
+    expect(createCapabilityHandlersFromEnv(loadBackendEnv({}))).toEqual([]);
+    expect(
+      createCapabilityHandlersFromEnv(
+        loadBackendEnv({ DASHSCOPE_API_KEY: '   ' }),
+      ),
+    ).toEqual([]);
+
+    const handlers = createCapabilityHandlersFromEnv(
+      loadBackendEnv({
+        DASHSCOPE_API_KEY: 'sk-unit-test-key',
+        DASHSCOPE_BASE_URL: 'https://dashscope.example.com',
+        DASHSCOPE_ASR_MODEL: 'qwen-audio-3.0-asr-flash',
+        DASHSCOPE_VLM_MODEL: 'qwen3.8-flash',
+      }),
+    );
+
+    expect(handlers.map((handler) => handler.key)).toEqual([
+      'voice_recite',
+      'vision_dictation',
+      'vision_blanks',
+    ]);
   });
 
   it('creates ttsTaskEnqueuer only when endpoint, psk, and worker callback URL are set', () => {

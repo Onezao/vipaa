@@ -261,7 +261,7 @@ function clearRecording(): void {
 function finalizeRecording(mimeType: string): void {
   const durationSec = Math.max(0, (Date.now() - recordStartedAtMs) / 1000);
   const rmsEnergy = maxRmsObserved;
-  const blob = new Blob(recordedChunks, { type: mimeType || 'audio/webm' });
+  const blob = new Blob(recordedChunks, { type: mimeType || 'audio/mp4' });
   recordedChunks = [];
   isRecording.value = false;
   releaseRecorderResources();
@@ -280,7 +280,7 @@ function finalizeRecording(mimeType: string): void {
   recordedBlob.value = blob;
   recordedDurationSec.value = Math.round(durationSec * 10) / 10;
   recordedRmsEnergy.value = rmsEnergy;
-  recordedMimeType.value = blob.type || mimeType || 'audio/webm';
+  recordedMimeType.value = blob.type || mimeType || 'audio/mp4';
   recordedUrl.value = URL.createObjectURL(blob);
 
   emit('save-draft', {
@@ -419,7 +419,7 @@ watch(
     recordedBlob.value = blob;
     recordedDurationSec.value = draftDuration;
     recordedRmsEnergy.value = draftRms;
-    recordedMimeType.value = blob.type || 'audio/webm';
+    recordedMimeType.value = blob.type || 'audio/mp4';
     recordedUrl.value = URL.createObjectURL(blob);
     updateLockState();
   },
