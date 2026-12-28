@@ -139,6 +139,7 @@ describe('TaskGroupService', () => {
   function setup() {
     const { db } = createMockDb();
     const taskGroupMapper = {
+      findById: jest.fn(),
       findByIdForUpdate: jest.fn(),
       countNonDeletedByCreator: jest.fn().mockResolvedValue(0),
       create: jest.fn(),
@@ -158,6 +159,7 @@ describe('TaskGroupService', () => {
     } as unknown as jest.Mocked<TaskMapper>;
     const taskStepMapper = {
       findById: jest.fn(),
+      listByTaskIds: jest.fn().mockResolvedValue([]),
       createBatch: jest.fn().mockResolvedValue([]),
       updatePayloadAndTtsHash: jest.fn(),
     } as unknown as jest.Mocked<TaskStepMapper>;
@@ -823,5 +825,68 @@ describe('TaskGroupService', () => {
       ],
       expect.anything(),
     );
+  });
+
+  describe('listGroupTasks', () => {
+    it('returns task group with active tasks and steps sorted by step_order', async () => {
+      const { service, taskGroupMapper, taskMapper, taskStepMapper } = setup();
+      const group = makeGroup();
+      const taskA = makeTask({ id: 'tsk_a', sort_order: 0 });
+      const taskB = makeTask({ id: 'tsk_b', sort_order: 1 });
+      const stepA2 = makeStep({ id: 'stp_a2', task_id: 'tsk_a', step_order: 2 });
+      const stepA1 = makeStep({ id: 'stp_a1', task_id: 'tsk_a', step_order: 1 });
+      const stepB1 = makeStep({ id: 'stp_b1', task_id: 'tsk_b', step_order: 1 });
+
+      taskGroupMapper.findById.mockResolvedValueOnce(group);
+      taskMapper.listActiveByGroup.mockResolvedValueOnce([taskA, taskB]);
+      taskStepMapper.listByTaskIds.mockResolvedValueOnce([stepA2, stepB1, stepA1]);
+
+      const result = await service.listGroupTasks('cre123456789', 'grp123456789');
+
+      expect(result.taskGroup).toEqual(group);
+      expect(result.tasks).toEqual([
+        { ...taskA, steps: [stepA1, stepA2] },
+        { ...taskB, steps: [stepB1] },
+      ]);
+      expect(taskStepMapper.listByTaskIds).toHaveBeenCalledWith(['tsk_a', 'tsk_b']);
+    });
+
+    it('returns empty tasks array without querying steps when group has no active tasks', async () => {
+      const { service, taskGroupMapper, taskMapper, taskStepMapper } = setup();
+      const group = makeGroup({ active_task_count: 0 });
+
+      taskGroupMapper.findById.mockResolvedValueOnce(group);
+      taskMapper.listActiveByGroup.mockResolvedValueOnce([]);
+
+      const result = await service.listGroupTasks('cre123456789', 'grp123456789');
+
+      expect(result).toEqual({ taskGroup: group, tasks: [] });
+      expect(taskStepMapper.listByTaskIds).not.toHaveBeenCalled();
+    });
+
+    it('throws 404 TASK_GROUP_NOT_FOUND when group does not exist', async () => {
+      const { service, taskGroupMapper } = setup();
+      taskGroupMapper.findById.mockResolvedValueOnce(null);
+
+      await expectApiError(
+        service.listGroupTasks('cre123456789', 'missing00001'),
+        404,
+        'TASK_GROUP_NOT_FOUND',
+      );
+    });
+
+    it('throws 403 FORBIDDEN when caller does not own the task group', async () => {
+      const { service, taskGroupMapper, taskMapper } = setup();
+      taskGroupMapper.findById.mockResolvedValueOnce(
+        makeGroup({ creator_account_id: 'other0000001' }),
+      );
+
+      await expectApiError(
+        service.listGroupTasks('cre123456789', 'grp123456789'),
+        403,
+        'FORBIDDEN',
+      );
+      expect(taskMapper.listActiveByGroup).not.toHaveBeenCalled();
+    });
   });
 });

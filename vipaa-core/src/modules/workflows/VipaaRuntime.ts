@@ -16,7 +16,10 @@ import { TaskGroupMapper } from '../../db/TaskGroupMapper.js';
 import { TaskMapper } from '../../db/TaskMapper.js';
 import { TaskProgressMapper } from '../../db/TaskProgressMapper.js';
 import { TaskStepMapper } from '../../db/TaskStepMapper.js';
-import { UserProfileMapper } from '../../db/UserProfileMapper.js';
+import {
+  UserProfileMapper,
+  type UpdateUserProfileInput,
+} from '../../db/UserProfileMapper.js';
 import {
   AccountLifecycleService,
   type AuthAccountDeactivator,
@@ -25,7 +28,7 @@ import {
   CapabilityRegistry,
   type CapabilityHandler,
 } from '../grading/CapabilityRegistry.js';
-import type { TaskStepRow } from '../../types/index.js';
+import type { TaskStepRow, UserProfileRow } from '../../types/index.js';
 import { GradingOrchestratorService } from '../grading/GradingOrchestratorService.js';
 import { getBeijingDate } from '../shared/date.utils.js';
 import { MediaService } from '../shared/MediaService.js';
@@ -95,6 +98,11 @@ export interface VipaaRuntime {
     estimatedCostFenDelta: number;
   }): Promise<void>;
   loadGradingStepContext(input: GradingStepContextInput): Promise<GradingStepContext>;
+  getUserProfile(accountId: string): Promise<UserProfileRow | null>;
+  updateUserProfile(
+    accountId: string,
+    input: UpdateUserProfileInput,
+  ): Promise<UserProfileRow | null>;
   close(): Promise<void>;
 }
 
@@ -370,6 +378,15 @@ export function createVipaaRuntime(config: VipaaRuntimeConfig): VipaaRuntime {
           ...((step.payload ?? {}) as Record<string, unknown>),
         },
       };
+    },
+    async getUserProfile(accountId: string): Promise<UserProfileRow | null> {
+      return userProfileMapper.findByAccountId(accountId);
+    },
+    async updateUserProfile(
+      accountId: string,
+      input: UpdateUserProfileInput,
+    ): Promise<UserProfileRow | null> {
+      return userProfileMapper.updateProfile(accountId, input);
     },
     async close(): Promise<void> {
       await db.close();

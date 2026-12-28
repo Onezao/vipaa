@@ -1,7 +1,10 @@
 /** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */
 
 export { BaseMapper, type DbClient } from './BaseMapper.js';
-export { UserProfileMapper } from './UserProfileMapper.js';
+export {
+  UserProfileMapper,
+  type UpdateUserProfileInput,
+} from './UserProfileMapper.js';
 export { ComplianceAuditLogMapper } from './ComplianceAuditLogMapper.js';
 export { TaskGroupMapper } from './TaskGroupMapper.js';
 export { TaskMapper } from './TaskMapper.js';

@@ -128,6 +128,29 @@ export class ContentController {
     return reply.status(201).send(result);
   }
 
+  async listGroupTasks(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    params: GroupIdParamsInput,
+  ): Promise<FastifyReply> {
+    const accountId = requireAccountId(request.authAccountId);
+
+    if (!this.deps.taskGroupService) {
+      throw new ApiError(
+        'Task group service unavailable',
+        503,
+        'SERVICE_UNAVAILABLE',
+      );
+    }
+
+    const result = await this.deps.taskGroupService.listGroupTasks(
+      accountId,
+      params.groupId,
+    );
+
+    return reply.status(200).send(result);
+  }
+
   async publishTaskGroup(
     request: FastifyRequest,
     reply: FastifyReply,

@@ -339,4 +339,66 @@ describe('createVipaaRuntime helpers', () => {
       } as Partial<ApiError>);
     });
   });
+
+  describe('getUserProfile and updateUserProfile', () => {
+    it('getUserProfile returns profile row or null', async () => {
+      const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+      const profile = {
+        account_id: 'acc000000001',
+        account_status: 'ACTIVE',
+        nickname: 'Alice',
+        avatar_key: null,
+        bio: null,
+        gender: null,
+        locale: 'zh-CN',
+        daily_new_limit: 2,
+        daily_review_limit: 5,
+        fuzzy_pinyin_enabled: false,
+        is_creator_whitelisted: false,
+        is_permanent_root_admin: false,
+        created_at: NOW,
+        updated_at: NOW,
+      };
+      mockExecuteQuery.mockResolvedValueOnce([profile]);
+      expect(await runtime.getUserProfile('acc000000001')).toEqual(profile);
+      expect(mockExecuteQuery).toHaveBeenCalledWith(
+        expect.stringContaining('FROM vipaa.user_profiles'),
+        ['acc000000001'],
+      );
+
+      mockExecuteQuery.mockResolvedValueOnce([]);
+      expect(await runtime.getUserProfile('missing00001')).toBeNull();
+    });
+
+    it('updateUserProfile delegates to UserProfileMapper.updateProfile', async () => {
+      const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+      const updated = {
+        account_id: 'acc000000001',
+        account_status: 'ACTIVE',
+        nickname: 'Bob',
+        avatar_key: null,
+        bio: 'Hello',
+        gender: null,
+        locale: 'en-US',
+        daily_new_limit: 2,
+        daily_review_limit: 5,
+        fuzzy_pinyin_enabled: false,
+        is_creator_whitelisted: false,
+        is_permanent_root_admin: false,
+        created_at: NOW,
+        updated_at: NOW,
+      };
+      mockExecuteQuery.mockResolvedValueOnce([updated]);
+      const result = await runtime.updateUserProfile('acc000000001', {
+        nickname: 'Bob',
+        bio: 'Hello',
+        locale: 'en-US',
+      });
+      expect(result).toEqual(updated);
+      expect(mockExecuteQuery).toHaveBeenCalledWith(
+        expect.stringContaining('UPDATE vipaa.user_profiles'),
+        ['acc000000001', 'Bob', 'Hello', 'en-US'],
+      );
+    });
+  });
 });

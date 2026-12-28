@@ -3,6 +3,7 @@
 import { computed, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { getVipaaAuthSession } from '@/stores/apiClient';
 
 interface ApiErrorPayload {
   code?: unknown;
@@ -96,25 +97,25 @@ function extractCode(payload: ApiErrorPayload | null): string {
   return '';
 }
 
-function hasAccessToken(payload: LoginSuccessPayload | null): boolean {
+function extractAccessToken(payload: LoginSuccessPayload | null): string | null {
   if (!payload) {
-    return false;
+    return null;
   }
   if (typeof payload.access_token === 'string' && payload.access_token.length > 0) {
-    return true;
+    return payload.access_token;
   }
   if (typeof payload.accessToken === 'string' && payload.accessToken.length > 0) {
-    return true;
+    return payload.accessToken;
   }
   if (payload.data) {
     if (typeof payload.data.access_token === 'string' && payload.data.access_token.length > 0) {
-      return true;
+      return payload.data.access_token;
     }
     if (typeof payload.data.accessToken === 'string' && payload.data.accessToken.length > 0) {
-      return true;
+      return payload.data.accessToken;
     }
   }
-  return false;
+  return null;
 }
 
 function applyCaptchaPayload(payload: ApiErrorPayload | null): void {
@@ -202,11 +203,13 @@ async function handleSubmit(): Promise<void> {
 
     const successPayload =
       payload && typeof payload === 'object' ? (payload as LoginSuccessPayload) : null;
-    if (!hasAccessToken(successPayload)) {
+    const accessToken = extractAccessToken(successPayload);
+    if (!accessToken) {
       errorMessage.value = t('auth.errorRequestFailed');
       return;
     }
 
+    getVipaaAuthSession().setAccessToken(accessToken);
     await router.replace(resolveSafeRedirect());
   } catch {
     errorMessage.value = t('auth.errorNetwork');

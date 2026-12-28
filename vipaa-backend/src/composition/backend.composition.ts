@@ -22,6 +22,8 @@ import {
   type SubscriptionLibraryService,
   type TaskGroupService,
   type TaskProgressService,
+  type UpdateUserProfileInput,
+  type UserProfileRow,
   type VipaaRuntime,
 } from '@topeetop/vipaa-core';
 import type { JwtTokenProvider } from '@topeetop/security-core';
@@ -78,6 +80,11 @@ export interface BackendDeps {
     AccountLifecycleService,
     'requestAccountDeletion' | 'getAccountStatus'
   >;
+  getUserProfile?: (accountId: string) => Promise<UserProfileRow | null>;
+  updateUserProfile?: (
+    accountId: string,
+    input: UpdateUserProfileInput,
+  ) => Promise<UserProfileRow | null>;
   taskGroupService?: Pick<
     TaskGroupService,
     | 'createTaskGroup'
@@ -89,6 +96,7 @@ export interface BackendDeps {
     | 'hotUpdateTask'
     | 'removeTask'
     | 'reorderTasks'
+    | 'listGroupTasks'
   >;
   subscriptionCodeService?: Pick<
     SubscriptionCodeService,
@@ -193,6 +201,9 @@ export function buildBackendDepsFromRuntime(
     mediaService: runtime.mediaService,
     gradingOrchestratorService: runtime.gradingOrchestratorService,
     accountLifecycleService: runtime.accountLifecycleService,
+    getUserProfile: (accountId) => runtime.getUserProfile(accountId),
+    updateUserProfile: (accountId, input) =>
+      runtime.updateUserProfile(accountId, input),
     taskGroupService: runtime.taskGroupService,
     subscriptionCodeService: runtime.subscriptionCodeService,
     subscriptionLibraryService: runtime.subscriptionLibraryService,

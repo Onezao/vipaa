@@ -15,15 +15,31 @@ function toggleLocale(): void {
 }
 
 function openRecords(): void {
-  router.push('/records');
+  void router.push('/records');
+}
+
+function openProfileSettings(): void {
+  void router.push('/me/profile');
+}
+
+function openStudySettings(): void {
+  void router.push('/me/study-settings');
+}
+
+function openSecuritySettings(): void {
+  void router.push('/me/security');
 }
 </script>
 
 <template>
   <div class="space-y-4">
     <!-- Profile summary card -->
-    <section class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
-      <div class="flex items-center gap-3">
+    <button
+      type="button"
+      class="flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 text-left shadow-sm transition hover:bg-slate-50"
+      @click="openProfileSettings"
+    >
+      <div class="flex min-w-0 items-center gap-3">
         <div
           class="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-base font-semibold text-indigo-700"
         >
@@ -46,7 +62,19 @@ function openRecords(): void {
           <p class="mt-0.5 text-xs text-slate-500">{{ t('app.beijingTimeHint') }}</p>
         </div>
       </div>
-    </section>
+      <svg
+        class="h-4 w-4 shrink-0 text-slate-500"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="m9 18 6-6-6-6" />
+      </svg>
+    </button>
 
     <!-- Account & Study settings -->
     <section class="space-y-1.5">
@@ -92,6 +120,7 @@ function openRecords(): void {
         <button
           type="button"
           class="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-slate-50 active:bg-slate-100"
+          @click="openStudySettings"
         >
           <span class="flex min-w-0 items-center gap-3">
             <svg
@@ -169,6 +198,7 @@ function openRecords(): void {
         <button
           type="button"
           class="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-slate-50 active:bg-slate-100"
+          @click="openSecuritySettings"
         >
           <span class="flex min-w-0 items-center gap-3">
             <svg
@@ -203,6 +233,7 @@ function openRecords(): void {
         <button
           type="button"
           class="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-slate-50 active:bg-slate-100"
+          @click="openSecuritySettings"
         >
           <span class="flex min-w-0 items-center gap-3">
             <svg
@@ -365,6 +396,7 @@ function openRecords(): void {
       <button
         type="button"
         class="inline-flex h-9 items-center justify-center rounded-xl border border-rose-200 bg-white text-xs font-semibold text-rose-600 transition hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 active:scale-[0.98]"
+        @click="openSecuritySettings"
       >
         {{ t('me.deleteAccount') }}
       </button>

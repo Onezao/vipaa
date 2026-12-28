@@ -1,5 +1,6 @@
 /** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */
 
+import { ApiError } from '@topeetop/shared-core';
 import { buildApp } from '../../src/app.js';
 import type { BackendDeps } from '../../src/composition/backend.composition.js';
 
@@ -47,6 +48,10 @@ function makeBaseDeps(overrides: Partial<BackendDeps> = {}): BackendDeps {
         removedMode: 'SOFT',
       }),
       reorderTasks: jest.fn().mockResolvedValue({ reorderedCount: 2 }),
+      listGroupTasks: jest.fn().mockResolvedValue({
+        taskGroup: { id: 'grp123456789', title: 'Unit 1', status: 'DRAFT' },
+        tasks: [],
+      }),
     },
     subscriptionCodeService: {
       generateCode: jest.fn().mockResolvedValue({
@@ -184,5 +189,88 @@ describe('content.routes (/api/vipaa/v1/creator/task-groups/*)', () => {
     });
 
     await app.close();
+  });
+
+  describe('GET /api/vipaa/v1/creator/task-groups/:groupId/tasks', () => {
+    it('returns group tasks for the authenticated creator', async () => {
+      const listGroupTasks = jest.fn().mockResolvedValue({
+        taskGroup: { id: 'grp123456789', title: 'Unit 1' },
+        tasks: [
+          {
+            id: 'tsk123456789',
+            title: 'Lesson 1',
+            steps: [{ id: 'stp123456789', payload: { reference_text: 'Hi' } }],
+          },
+        ],
+      });
+      const deps = makeBaseDeps();
+      if (deps.taskGroupService) {
+        deps.taskGroupService.listGroupTasks = listGroupTasks;
+      }
+      const app = await buildApp(deps);
+
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/vipaa/v1/creator/task-groups/grp123456789/tasks',
+        headers: AUTH_HEADERS,
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(listGroupTasks).toHaveBeenCalledWith('acc123456789', 'grp123456789');
+      expect(res.json()).toEqual({
+        taskGroup: { id: 'grp123456789', title: 'Unit 1' },
+        tasks: [
+          {
+            id: 'tsk123456789',
+            title: 'Lesson 1',
+            steps: [{ id: 'stp123456789', payload: { reference_text: 'Hi' } }],
+          },
+        ],
+      });
+      await app.close();
+    });
+
+    it('returns 401 when unauthenticated', async () => {
+      const deps = makeBaseDeps();
+      const app = await buildApp(deps);
+
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/vipaa/v1/creator/task-groups/grp123456789/tasks',
+      });
+
+      expect(res.statusCode).toBe(401);
+      await app.close();
+    });
+
+    it('propagates 403 FORBIDDEN and 404 TASK_GROUP_NOT_FOUND errors', async () => {
+      const listGroupTasks = jest
+        .fn()
+        .mockRejectedValueOnce(new ApiError('Forbidden', 403, 'FORBIDDEN'))
+        .mockRejectedValueOnce(
+          new ApiError('Not found', 404, 'TASK_GROUP_NOT_FOUND'),
+        );
+      const deps = makeBaseDeps();
+      if (deps.taskGroupService) {
+        deps.taskGroupService.listGroupTasks = listGroupTasks;
+      }
+      const app = await buildApp(deps);
+
+      const forbiddenRes = await app.inject({
+        method: 'GET',
+        url: '/api/vipaa/v1/creator/task-groups/grp123456789/tasks',
+        headers: AUTH_HEADERS,
+      });
+      expect(forbiddenRes.statusCode).toBe(403);
+
+      const notFoundRes = await app.inject({
+        method: 'GET',
+        url: '/api/vipaa/v1/creator/task-groups/grp999999999/tasks',
+        headers: AUTH_HEADERS,
+      });
+      expect(notFoundRes.statusCode).toBe(404);
+
+      await app.close();
+    });
   });
 });
