@@ -1,6 +1,11 @@
 /** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */
 
 import type { DatabaseService } from '@topeetop/shared-core';
+import { types as pgTypes } from 'pg';
+
+// PostgreSQL DATE (OID 1082) has no time of day/timezone. Return the raw
+// 'YYYY-MM-DD' string so it matches *Row typings and Beijing date-key logic.
+pgTypes.setTypeParser(1082, (value: string) => value);
 
 export interface DbClient {
   query: (
