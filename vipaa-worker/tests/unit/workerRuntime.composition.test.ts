@@ -28,9 +28,12 @@ import type { WorkerEnvConfig } from '../../src/config/env.config.js';
 
 describe('vipaa-worker buildRuntimeDependencies', () => {
   const baseEnv: WorkerEnvConfig = {
+    NODE_ENV: 'test',
+    PREVIEW_MODE: false,
     PORT: 8082,
     HOST: '0.0.0.0',
     DB_URL: 'postgres://user:pass@localhost:5432/vipaa',
+    TASK_RELAY_QUEUE_NAME: 'vipaa-jobs',
   };
 
   beforeEach(() => {
@@ -42,8 +45,11 @@ describe('vipaa-worker buildRuntimeDependencies', () => {
 
   it('returns empty dependencies when DB_URL is missing', () => {
     const deps = buildRuntimeDependencies({
+      NODE_ENV: 'test',
+      PREVIEW_MODE: false,
       PORT: 8082,
       HOST: '0.0.0.0',
+      TASK_RELAY_QUEUE_NAME: 'vipaa-jobs',
     });
 
     expect(deps).toEqual({});

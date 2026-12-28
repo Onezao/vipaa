@@ -6,11 +6,18 @@ import { VIPAA_SCHEMA } from '@topeetop/vipaa-core';
 import {
   buildBackendDepsFromRuntime,
   createBackendRuntimeFromEnv,
+  createTtsTaskEnqueuerFromEnv,
   type BackendDeps,
 } from './composition/backend.composition.js';
 import { loadBackendEnv } from './config/env.config.js';
 import { createAuthMiddleware } from './middlewares/auth.middleware.js';
 import { authAccountPolicyGuard } from './plugins/authAccountPolicy.js';
+import {
+  createAccessTokenVerifier,
+  createJwtProviderFromConfig,
+  decorateJwtContainer,
+  registerAuthCorePlugin,
+} from './plugins/authCore.plugin.js';
 import { registerErrorHandler } from './plugins/errorHandler.plugin.js';
 import { registerAccountRoutes } from './routes/account.routes.js';
 import { registerAttemptRoutes } from './routes/attempt.routes.js';
@@ -28,6 +35,9 @@ export async function buildApp(deps: BackendDeps = {}): Promise<FastifyInstance>
   await app.register(cors, { origin: true, credentials: true });
 
   registerErrorHandler(app);
+  if (deps.jwtProvider) {
+    decorateJwtContainer(app, deps.jwtProvider);
+  }
   const authGuard = createAuthMiddleware(deps);
 
   app.get('/health', async () => {
@@ -72,12 +82,30 @@ const isDirectRun = require.main === module;
 if (isDirectRun) {
   const env = loadBackendEnv();
   const runtime = createBackendRuntimeFromEnv(env);
+  const jwtProvider = createJwtProviderFromConfig(env);
+  const verifyAccessToken = jwtProvider
+    ? createAccessTokenVerifier(jwtProvider)
+    : undefined;
+  const ttsTaskEnqueuer = createTtsTaskEnqueuerFromEnv(env);
   const deps: BackendDeps = runtime
-    ? buildBackendDepsFromRuntime(runtime)
-    : {};
+    ? buildBackendDepsFromRuntime(runtime, {
+        verifyAccessToken,
+        jwtProvider: jwtProvider ?? undefined,
+        ttsTaskEnqueuer,
+      })
+    : {
+        verifyAccessToken,
+        jwtProvider: jwtProvider ?? undefined,
+        ttsTaskEnqueuer,
+      };
 
   buildApp(deps)
-    .then((app) => {
+    .then(async (app) => {
+      if (env.MOUNT_AUTH_PLUGIN && runtime) {
+        await registerAuthCorePlugin(app, env, {
+          executeQuery: (sql, params) => runtime.db.executeQuery(sql, params),
+        });
+      }
       if (runtime) {
         app.addHook('onClose', async () => {
           await runtime.close();
