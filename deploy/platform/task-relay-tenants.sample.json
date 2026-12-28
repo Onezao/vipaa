@@ -1,0 +1,16 @@
+{
+  "tenants": [
+    {
+      "tenantId": "vipaa",
+      "pskCipher": "v2:REPLACE_WITH_ENCRYPTED_TASK_RELAY_PSK",
+      "callbackTokenEnabled": true,
+      "callbackTokenCipher": "v2:REPLACE_WITH_ENCRYPTED_CALLBACK_TOKEN",
+      "allowedQueues": [
+        "vipaa-jobs"
+      ],
+      "allowedDomains": [
+        "vipaa-worker.your-domain.top"
+      ]
+    }
+  ]
+}

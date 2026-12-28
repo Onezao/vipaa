@@ -19,6 +19,14 @@ describe('vipaa-worker env.config', () => {
     expect(config.INTERNAL_API_SECRET).toBeUndefined();
     expect(config.TASK_RELAY_PSK).toBeUndefined();
     expect(config.WORKER_TTS_CALLBACK_URL).toBeUndefined();
+    expect(config.DASHSCOPE_API_KEY).toBeUndefined();
+    expect(config.DASHSCOPE_BASE_URL).toBe('https://dashscope.aliyuncs.com');
+    expect(config.DASHSCOPE_TTS_WS_URL).toBe(
+      'wss://dashscope.aliyuncs.com/api-ws/v1/inference',
+    );
+    expect(config.DASHSCOPE_WORKSPACE_ID).toBeUndefined();
+    expect(config.DASHSCOPE_TTS_MODEL).toBe('qwen-audio-3.1-tts-flash');
+    expect(config.DASHSCOPE_TTS_VOICE).toBe('longanhuan_v3.1');
   });
 
   it('coerces PORT from numeric string and preserves optional fields', () => {
@@ -37,6 +45,9 @@ describe('vipaa-worker env.config', () => {
       TASK_RELAY_PSK: 'relay-psk',
       TASK_RELAY_QUEUE_NAME: 'vipaa-custom-jobs',
       WORKER_TTS_CALLBACK_URL: 'https://worker.example.com/internal/tts',
+      DASHSCOPE_TTS_WS_URL:
+        'wss://ws-123.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference',
+      DASHSCOPE_WORKSPACE_ID: 'ws-123',
     });
 
     expect(config.PORT).toBe(9090);
@@ -55,6 +66,10 @@ describe('vipaa-worker env.config', () => {
     expect(config.WORKER_TTS_CALLBACK_URL).toBe(
       'https://worker.example.com/internal/tts',
     );
+    expect(config.DASHSCOPE_TTS_WS_URL).toBe(
+      'wss://ws-123.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference',
+    );
+    expect(config.DASHSCOPE_WORKSPACE_ID).toBe('ws-123');
   });
 
   it('decrypts *_CIPHER variables via EnvSecureConf and SECRET_MASTER_KEY', () => {
@@ -81,6 +96,10 @@ describe('vipaa-worker env.config', () => {
         'psk-decrypted-secret',
         TEST_MASTER_KEY,
       ),
+      DASHSCOPE_API_KEY_CIPHER: EnvSecureConf.encrypt(
+        'dashscope-decrypted-key',
+        TEST_MASTER_KEY,
+      ),
     });
 
     expect(config.DB_URL).toBe('postgres://enc:secret@db.internal:5432/vipaa');
@@ -88,6 +107,7 @@ describe('vipaa-worker env.config', () => {
     expect(config.TASK_RELAY_CALLBACK_TOKEN).toBe('callback-decrypted-token');
     expect(config.INTERNAL_API_SECRET).toBe('internal-decrypted-secret');
     expect(config.TASK_RELAY_PSK).toBe('psk-decrypted-secret');
+    expect(config.DASHSCOPE_API_KEY).toBe('dashscope-decrypted-key');
   });
 
   it('throws when *_CIPHER is provided without SECRET_MASTER_KEY', () => {
@@ -138,6 +158,20 @@ describe('vipaa-worker env.config', () => {
         ),
       }),
     ).toThrow(/TASK_RELAY_CALLBACK_TOKEN.*INTERNAL_API_SECRET/);
+
+    // Plaintext DASHSCOPE_API_KEY without DASHSCOPE_API_KEY_CIPHER
+    expect(() =>
+      loadWorkerEnv({
+        NODE_ENV: 'production',
+        SECRET_MASTER_KEY: TEST_MASTER_KEY,
+        DB_URL_CIPHER: EnvSecureConf.encrypt(
+          'postgres://enc:secret@db.internal:5432/vipaa',
+          TEST_MASTER_KEY,
+        ),
+        INTERNAL_API_SECRET: 'internal-secret',
+        DASHSCOPE_API_KEY: 'plain-dashscope-key',
+      }),
+    ).toThrow(/Plaintext DASHSCOPE_API_KEY/);
   });
 
   it('skips strict production fail-fast checks when PREVIEW_MODE is enabled', () => {

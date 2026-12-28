@@ -42,3 +42,15 @@ export {
   type VisionScoreSummary,
 } from './VisionGradingCapabilityHandler.js';
 export { GradingOrchestratorService } from './GradingOrchestratorService.js';
+export { createPinyinTokenNormalizer } from './pinyinNormalizer.utils.js';
+export {
+  DEFAULT_DASHSCOPE_ASR_MODEL,
+  DEFAULT_DASHSCOPE_BASE_URL,
+  DashScopeAsrGateway,
+  type DashScopeAsrGatewayOptions,
+} from './dashscopeAsr.adapter.js';
+export {
+  DEFAULT_DASHSCOPE_VLM_MODEL,
+  DashScopeVisionGateway,
+  type DashScopeVisionGatewayOptions,
+} from './dashscopeVision.adapter.js';

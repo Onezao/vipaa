@@ -2,8 +2,15 @@
 
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import {
+  createPinyinTokenNormalizer,
   createVipaaRuntime,
+  DashScopeAsrGateway,
+  DashScopeVisionGateway,
+  VisionBlanksCapabilityHandler,
+  VisionDictationCapabilityHandler,
+  VoiceReciteCapabilityHandler,
   type AccountLifecycleService,
+  type CapabilityHandler,
   type GradingOrchestratorService,
   type MediaService,
   type QuotaAndBreakerService,
@@ -15,6 +22,8 @@ import {
   type SubscriptionLibraryService,
   type TaskGroupService,
   type TaskProgressService,
+  type UpdateUserProfileInput,
+  type UserProfileRow,
   type VipaaRuntime,
 } from '@topeetop/vipaa-core';
 import type { JwtTokenProvider } from '@topeetop/security-core';
@@ -71,6 +80,11 @@ export interface BackendDeps {
     AccountLifecycleService,
     'requestAccountDeletion' | 'getAccountStatus'
   >;
+  getUserProfile?: (accountId: string) => Promise<UserProfileRow | null>;
+  updateUserProfile?: (
+    accountId: string,
+    input: UpdateUserProfileInput,
+  ) => Promise<UserProfileRow | null>;
   taskGroupService?: Pick<
     TaskGroupService,
     | 'createTaskGroup'
@@ -82,6 +96,7 @@ export interface BackendDeps {
     | 'hotUpdateTask'
     | 'removeTask'
     | 'reorderTasks'
+    | 'listGroupTasks'
   >;
   subscriptionCodeService?: Pick<
     SubscriptionCodeService,
@@ -133,6 +148,32 @@ export function createTtsTaskEnqueuerFromEnv(
   });
 }
 
+export function createCapabilityHandlersFromEnv(
+  env: BackendEnvConfig,
+): CapabilityHandler[] {
+  if (!env.DASHSCOPE_API_KEY?.trim()) {
+    return [];
+  }
+
+  const asrGateway = new DashScopeAsrGateway({
+    apiKey: env.DASHSCOPE_API_KEY,
+    baseUrl: env.DASHSCOPE_BASE_URL,
+    model: env.DASHSCOPE_ASR_MODEL,
+  });
+  const visionGateway = new DashScopeVisionGateway({
+    apiKey: env.DASHSCOPE_API_KEY,
+    baseUrl: env.DASHSCOPE_BASE_URL,
+    model: env.DASHSCOPE_VLM_MODEL,
+  });
+  const tokenNormalizer = createPinyinTokenNormalizer();
+
+  return [
+    new VoiceReciteCapabilityHandler({ asrGateway, tokenNormalizer }),
+    new VisionDictationCapabilityHandler({ gateway: visionGateway }),
+    new VisionBlanksCapabilityHandler({ gateway: visionGateway }),
+  ];
+}
+
 export function createBackendRuntimeFromEnv(
   env: BackendEnvConfig,
 ): VipaaRuntime | undefined {
@@ -147,6 +188,7 @@ export function createBackendRuntimeFromEnv(
     s3Endpoint: env.S3_ENDPOINT,
     s3AccessKeyId: env.S3_ACCESS_KEY_ID,
     s3SecretAccessKey: env.S3_SECRET_ACCESS_KEY,
+    capabilityHandlers: createCapabilityHandlersFromEnv(env),
   });
 }
 
@@ -159,6 +201,9 @@ export function buildBackendDepsFromRuntime(
     mediaService: runtime.mediaService,
     gradingOrchestratorService: runtime.gradingOrchestratorService,
     accountLifecycleService: runtime.accountLifecycleService,
+    getUserProfile: (accountId) => runtime.getUserProfile(accountId),
+    updateUserProfile: (accountId, input) =>
+      runtime.updateUserProfile(accountId, input),
     taskGroupService: runtime.taskGroupService,
     subscriptionCodeService: runtime.subscriptionCodeService,
     subscriptionLibraryService: runtime.subscriptionLibraryService,

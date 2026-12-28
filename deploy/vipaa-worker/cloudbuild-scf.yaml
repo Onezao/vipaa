@@ -1,0 +1,223 @@
+# Vipaa Worker SCF Deployment Pipeline (Tencent Cloud SCF + COS Zip Repo)
+# (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential.
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+steps:
+  # 0. Setup .npmrc for Private Google Artifact Registry access
+  - name: "node:20"
+    id: "Setup-Npmrc"
+    entrypoint: "bash"
+    env:
+      - "PROJECT_ID=$PROJECT_ID"
+      - "GAR_PROJECT_ID=$_GAR_PROJECT_ID"
+      - "GAR_REGION=$_GAR_REGION"
+      - "GAR_REPO=$_GAR_REPO"
+    args:
+      - "-c"
+      - |
+        set -e
+        rm -f /workspace/.npmrc vipaa-worker/.npmrc
+        TARGET_PROJECT="$${GAR_PROJECT_ID:-$PROJECT_ID}"
+        echo "@topeetop:registry=https://$${GAR_REGION}-npm.pkg.dev/$${TARGET_PROJECT}/$${GAR_REPO}/" > /workspace/.npmrc
+        echo "//$${GAR_REGION}-npm.pkg.dev/$${TARGET_PROJECT}/$${GAR_REPO}/:always-auth=true" >> /workspace/.npmrc
+        npx -y google-artifactregistry-auth --repo-config=/workspace/.npmrc --credential-config=/workspace/.npmrc
+
+  # 1. Preflight: ensure the locally built vipaa-core version exists in GAR.
+  - name: "node:20"
+    id: "Preflight-Core-Version"
+    waitFor: ["Setup-Npmrc"]
+    entrypoint: "bash"
+    args:
+      - "-c"
+      - |
+        set -euo pipefail
+
+        CORE_VERSION=$(node -p "require('./vipaa-core/package.json').version")
+        MAX_SLEEPS="${_CORE_VERSION_CHECK_MAX_SLEEPS}"
+        INTERVAL="${_CORE_VERSION_CHECK_INTERVAL_SECONDS}"
+        ERR_FILE=/tmp/npm-view-core.err
+
+        echo "🔎 Checking @topeetop/vipaa-core@$${CORE_VERSION} in GAR..."
+        sleeps=0
+        while true; do
+          if npm view "@topeetop/vipaa-core@$${CORE_VERSION}" version \
+              --userconfig /workspace/.npmrc --prefer-online --fetch-retries 1 \
+              >/dev/null 2>"$${ERR_FILE}"; then
+            echo "✅ @topeetop/vipaa-core@$${CORE_VERSION} is published."
+            echo "$${CORE_VERSION}" > /workspace/CORE_VERSION
+            exit 0
+          fi
+
+          if ! grep -q "E404" "$${ERR_FILE}"; then
+            echo "❌ Version check failed with a non-404 error:"
+            cat "$${ERR_FILE}"
+            echo "   This is an auth/network problem, not a missing version."
+            exit 1
+          fi
+
+          if [ "$${sleeps}" -ge "$${MAX_SLEEPS}" ]; then
+            echo "❌ @topeetop/vipaa-core@$${CORE_VERSION} is still missing from GAR after $${MAX_SLEEPS} retries."
+            echo "   Publish it first:"
+            echo "     gcloud builds submit --config deploy/vipaa-core/cloudbuild.yaml ."
+            exit 1
+          fi
+
+          sleeps=$((sleeps + 1))
+          echo "⏳ Not published yet. Retry $${sleeps}/$${MAX_SLEEPS} in $${INTERVAL}s..."
+          sleep "$${INTERVAL}"
+        done
+
+  # 2. Build Worker (Workspace build + esbuild minify + javascript-obfuscator -> vipaa-worker/dist-prod/index.js)
+  - name: "node:20"
+    id: "Build-Worker"
+    waitFor: ["Setup-Npmrc"]
+    entrypoint: "bash"
+    args:
+      - "-c"
+      - |
+        set -e
+        npm install --workspace=@topeetop/vipaa-core --workspace=@topeetop/vipaa-worker --include-workspace-root --userconfig /workspace/.npmrc
+        npm run build --workspace=@topeetop/vipaa-core
+        node scripts/build-prod-obfuscated.mjs vipaa-worker
+
+  # 3. Prepare Standalone SCF Deployment Package (Zero-Install / Dereferenced node_modules)
+  - name: "node:20"
+    id: "Prepare-SCF-Package"
+    waitFor: ["Build-Worker", "Preflight-Core-Version"]
+    entrypoint: "bash"
+    args:
+      - "-c"
+      - |
+        set -e
+        mkdir -p scf_deploy/dist
+
+        # Copy obfuscated CJS Fastify bundle (zero sourcemap)
+        cp vipaa-worker/dist-prod/index.js scf_deploy/dist/index.js
+
+        # Dedicated standalone production install (pulls published @topeetop/vipaa-core from GAR)
+        cp /workspace/.npmrc vipaa-worker/.npmrc
+        cd vipaa-worker
+        rm -rf node_modules
+        npm install --omit=dev --prefer-offline --no-audit --no-package-lock --no-workspaces
+
+        EXPECTED_CORE_VERSION=$(cat /workspace/CORE_VERSION)
+        INSTALLED_CORE_VERSION=$(node -p "require('./node_modules/@topeetop/vipaa-core/package.json').version")
+        if [ "$${INSTALLED_CORE_VERSION}" != "$${EXPECTED_CORE_VERSION}" ]; then
+          echo "❌ Installed @topeetop/vipaa-core@$${INSTALLED_CORE_VERSION} != expected@$${EXPECTED_CORE_VERSION}"
+          exit 1
+        fi
+        echo "✅ Packaged @topeetop/vipaa-core@$${INSTALLED_CORE_VERSION}"
+        rm -f .npmrc
+
+        cd ..
+        cp deploy/vipaa-worker/scf_bootstrap scf_deploy/
+        cp vipaa-worker/package.json scf_deploy/
+
+        # Dereference symlinks so SCF extracts physical files cleanly
+        cp -RL vipaa-worker/node_modules scf_deploy/
+
+        rm -rf scf_deploy/.npmrc
+        chmod +x scf_deploy/scf_bootstrap
+
+  # 4. Zip Package with Git Tag (or Package Version) + Timestamp
+  - name: "alpine"
+    id: "Zip-Package"
+    waitFor: ["Prepare-SCF-Package"]
+    entrypoint: "sh"
+    env:
+      - "TAG_NAME=$TAG_NAME"
+    args:
+      - "-c"
+      - |
+        set -e
+        apk add --no-cache zip jq
+        VERSION=$(jq -r .version vipaa-worker/package.json)
+        RELEASE_LABEL="v$${VERSION}"
+        if [ -n "$${TAG_NAME}" ]; then
+          RELEASE_LABEL=$(printf '%s' "$${TAG_NAME}" | tr '/ ' '__')
+        fi
+        TIMESTAMP=$(date +%m%d%H%M%S)
+        ZIP_NAME="$${RELEASE_LABEL}_$${TIMESTAMP}.zip"
+        echo "Creating $${ZIP_NAME}..."
+        echo "$${ZIP_NAME}" > /workspace/ZIP_NAME
+        cd scf_deploy && zip -q -r "../$${ZIP_NAME}" .
+
+  # 5. Upload Zip to Tencent Cloud COS
+  - name: "amazon/aws-cli"
+    id: "Upload-To-COS"
+    waitFor: ["Zip-Package"]
+    secretEnv: ["AWS_SECRET_ACCESS_KEY"]
+    entrypoint: "bash"
+    args:
+      - "-c"
+      - |
+        set -e
+        ZIP_NAME=$(cat /workspace/ZIP_NAME)
+        echo "🚀 Uploading $${ZIP_NAME} to COS (Endpoint: $_COS_ENDPOINT)..."
+
+        aws configure set default.s3.addressing_style virtual
+        aws configure set default.s3.multipart_threshold 64MB
+
+        aws s3 cp "./$${ZIP_NAME}" "s3://$_COS_DEPLOY_BUCKET/vipaa-zip-repo/vipaa-worker/$${ZIP_NAME}" \
+          --endpoint-url "$_COS_ENDPOINT" \
+          --region "$_COS_REGION"
+    env:
+      - "AWS_ACCESS_KEY_ID=$_COS_SECRET_ID"
+
+  # 6. Update Tencent Cloud SCF Web Function Code from COS
+  - name: "python:3.10-slim"
+    id: "Deploy-SCF"
+    waitFor: ["Upload-To-COS"]
+    secretEnv: ["AWS_SECRET_ACCESS_KEY"]
+    entrypoint: "bash"
+    args:
+      - "-c"
+      - |
+        set -e
+        ZIP_NAME=$(cat /workspace/ZIP_NAME)
+        pip install tccli -q
+        tccli configure set secretId "${_COS_SECRET_ID}"
+        tccli configure set secretKey "$$AWS_SECRET_ACCESS_KEY"
+        tccli configure set region "${_SCF_REGION}"
+
+        echo "🚀 Updating SCF '${_SCF_FUNCTION_NAME}' in ${_SCF_REGION} from s3://${_COS_DEPLOY_BUCKET}/vipaa-zip-repo/vipaa-worker/$${ZIP_NAME}..."
+
+        tccli scf UpdateFunctionCode \
+          --FunctionName "${_SCF_FUNCTION_NAME}" \
+          --CosBucketName "${_COS_DEPLOY_BUCKET}" \
+          --CosObjectName "vipaa-zip-repo/vipaa-worker/$${ZIP_NAME}" \
+          --CosBucketRegion "${_COS_REGION}"
+
+  # 7. Final Cleanup
+  - name: "bash"
+    id: "Cleanup"
+    waitFor: ["Deploy-SCF"]
+    args:
+      - "-c"
+      - |
+        [ -f /workspace/ZIP_NAME ] && ZIP_NAME=$(cat /workspace/ZIP_NAME)
+        rm -rf scf_deploy vipaa-worker/dist-prod
+        [ -n "$${ZIP_NAME}" ] && rm -f "$${ZIP_NAME}"
+        rm -f /workspace/ZIP_NAME /workspace/CORE_VERSION /workspace/.npmrc .npmrc vipaa-worker/.npmrc
+
+substitutions:
+  _GAR_PROJECT_ID: ""
+  _GAR_REGION: "asia-northeast1"
+  _GAR_REPO: "topee-npm-repo"
+  _CORE_VERSION_CHECK_MAX_SLEEPS: "8"
+  _CORE_VERSION_CHECK_INTERVAL_SECONDS: "15"
+  _COS_DEPLOY_BUCKET: "YOUR_SCF_DEPLOY_COS_BUCKET"
+  _COS_REGION: "YOUR_COS_REGION"
+  _COS_ENDPOINT: "https://cos.YOUR_COS_REGION.myqcloud.com"
+  _COS_SECRET_ID: "YOUR_COS_SECRET_ID"
+  _SCF_FUNCTION_NAME: "YOUR_WORKER_SCF_FUNCTION_NAME"
+  _SCF_REGION: "YOUR_SCF_REGION"
+  _SECRET_VERSION: "projects/YOUR_GCP_PROJECT_NUMBER/secrets/YOUR_COS_SECRET_KEY/versions/latest"
+
+availableSecrets:
+  secretManager:
+    - versionName: $_SECRET_VERSION
+      env: "AWS_SECRET_ACCESS_KEY"
+
+timeout: "1800s"

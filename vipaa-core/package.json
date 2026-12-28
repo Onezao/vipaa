@@ -1,6 +1,6 @@
 {
   "name": "@topeetop/vipaa-core",
-  "version": "0.1.4",
+  "version": "0.1.6",
   "description": "Vipaa Core - Domain Models, Mappers, Spaced Repetition & Grading Engine",
   "main": "dist/index.js",
   "module": "dist/index.mjs",
@@ -22,6 +22,7 @@
     "@topeetop/security-core": "^0.9.111",
     "@topeetop/shared-core": "^0.9.112",
     "pg": "^8.11.3",
+    "pinyin-pro": "^3.29.5",
     "yaml": "^2.9.1",
     "zod": "^3.22.4"
   },

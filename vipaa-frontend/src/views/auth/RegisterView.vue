@@ -3,6 +3,16 @@
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { getVipaaAuthSession } from '@/stores/apiClient';
+
+interface SignupSuccessPayload {
+  access_token?: unknown;
+  accessToken?: unknown;
+  data?: {
+    access_token?: unknown;
+    accessToken?: unknown;
+  };
+}
 
 interface ApiErrorPayload {
   message?: unknown;
@@ -83,6 +93,28 @@ function extractMessage(payload: unknown, fallback: string): string {
     return record.error.message;
   }
   return fallback;
+}
+
+function extractAccessToken(payload: unknown): string | null {
+  if (!payload || typeof payload !== 'object') {
+    return null;
+  }
+  const record = payload as SignupSuccessPayload;
+  if (typeof record.access_token === 'string' && record.access_token.length > 0) {
+    return record.access_token;
+  }
+  if (typeof record.accessToken === 'string' && record.accessToken.length > 0) {
+    return record.accessToken;
+  }
+  if (record.data && typeof record.data === 'object') {
+    if (typeof record.data.access_token === 'string' && record.data.access_token.length > 0) {
+      return record.data.access_token;
+    }
+    if (typeof record.data.accessToken === 'string' && record.data.accessToken.length > 0) {
+      return record.data.accessToken;
+    }
+  }
+  return null;
 }
 
 function handleCodeInput(event: Event): void {
@@ -185,6 +217,14 @@ async function handleSubmit(): Promise<void> {
 
     if (!response.ok) {
       errorMessage.value = extractMessage(payload, t('auth.errorRequestFailed'));
+      return;
+    }
+
+    const accessToken = extractAccessToken(payload);
+    if (accessToken) {
+      getVipaaAuthSession().setAccessToken(accessToken);
+      infoMessage.value = t('auth.registerSuccess');
+      await router.replace('/home');
       return;
     }
 

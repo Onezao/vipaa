@@ -1,0 +1,169 @@
+/** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */
+
+# Vipaa 外部 AI 模型选型、协议与计费基线
+
+> **维护说明**：本文汇总 Vipaa 一期对接阿里云百炼（DashScope）的全部 AI 模型（ASR / VLM / TTS）的**选型结论、官方文档链接、通信协议、关键参数、环境变量与计费标准**，作为联调、成本核算与后续升级的唯一速查表。
+> **规范**：每次新增或替换模型前，必须先核对对应官方最新文档，确认 Model ID、协议、报文结构与计费口径后再改代码。
+
+---
+
+## 1. 一期正式选型总览
+
+| 能力 | 业务场景 | 默认 Model ID | 通信协议 | 备选 / 兜底模型 | 核心约束 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **ASR（语音识别）** | 语音背诵（`voice_recite`） | `qwen-audio-3.0-asr-flash` | 同步 HTTP REST | — | **严禁传标准原文/上下文**，防 ASR 脑补 |
+| **VLM（视觉理解）** | 拍图默写 / 填空批改（`vision_dictation` / `vision_blanks`） | `qwen3.8-flash` | OpenAI 兼容 HTTP REST | `qwen3.7-plus`（潦草手写高精度备选） | 强制 JSON Mode + Zod 校验 + `readable: false` 糊图检测 |
+| **TTS（语音合成）** | 示范朗读异步预生成（`vipaa-worker`） | `qwen-audio-3.1-tts-flash` | WebSocket 双工事件协议 | `qwen-audio-3.0-tts-flash`（按字符计费备选） | 异步预生成落私有 OSS/S3 + `tts_text_hash` CAS 防乱序 |
+
+> **轻量文本 LLM**：一期未启用（仅在 `recite_asr_api_tech_spec.md` 中预留给“背诵卡顿自纠边界复核”）。
+
+---
+
+## 2. 分模型详细规格、文档与协议
+
+### 2.1 语音识别 ASR — `qwen-audio-3.0-asr-flash`
+
+- **官方文档**：https://docs.bailian.console.aliyun.com/zh/model-studio/non-realtime-speech-recognition-user-guide
+- **代码适配器**：[dashscopeAsr.adapter.ts](../vipaa-core/src/modules/grading/dashscopeAsr.adapter.ts)
+- **关联 TDD**：[recite_asr_api_tech_spec.md](./tdd/recite_asr_api_tech_spec.md)
+- **接口地址**：`POST ${DASHSCOPE_BASE_URL}/api/v1/services/aigc/multimodal-generation/generation`
+  - 默认 `DASHSCOPE_BASE_URL`：`https://dashscope.aliyuncs.com`
+  - 支持 Workspace 专属域名：`https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com`
+- **鉴权头**：`Authorization: Bearer ${DASHSCOPE_API_KEY}`
+- **关键请求体格式**（⚠️ 必须使用 `input_audio.data`，不是旧版 `audio`）：
+
+```json
+{
+  "model": "qwen-audio-3.0-asr-flash",
+  "input": {
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_audio",
+            "input_audio": {
+              "data": "<180s 短期签名 GET URL>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": {
+    "asr_options": {
+      "language": "zh",
+      "enable_itn": false
+    }
+  }
+}
+```
+
+- **音频规格**：录音**固定首选 `m4a`（`audio/mp4` / AAC）**以兼容 iOS Safari / PWA（老设备不支持 `audio/mp4` 录音时以 `16kHz wav` 兜底，**禁用 `webm`**）；后端免 `ffmpeg` 转码，同时兼容 `mp3 / wav / ogg / aac`，单次最长 5 分钟（业务限制 `≤ 10 MB`）。
+- **后处理管线**：`transcript` → 文本清洗 → `pinyin-pro` 无声调小写拼音归一化（[pinyinNormalizer.utils.ts](../vipaa-core/src/modules/grading/pinyinNormalizer.utils.ts)）→ Diff 判分。
+- **为什么不选其他候选**：
+  - `qwen-audio-3.1-asr-flash-filetrans`：`-filetrans` 为**异步文件转写**，需提交轮询，不适合背诵提交后即时出分。
+  - `qwen-audio-3.1-asr-flash-message`：输入单价 `6 元/百万tokens`，成本远高于同步版且初期 RPM 600 已足够。
+
+---
+
+### 2.2 视觉理解 VLM — `qwen3.8-flash`
+
+- **官方文档**：https://docs.bailian.console.aliyun.com/zh/model-studio/qwen-api-via-openai-chat-completions
+- **代码适配器**：[dashscopeVision.adapter.ts](../vipaa-core/src/modules/grading/dashscopeVision.adapter.ts)
+- **关联 TDD**：[vision_grading_api_tech_spec.md](./tdd/vision_grading_api_tech_spec.md)
+- **接口地址**：`POST ${DASHSCOPE_BASE_URL}/compatible-mode/v1/chat/completions`
+- **鉴权头**：`Authorization: Bearer ${DASHSCOPE_API_KEY}`
+- **关键能力**（控制台已确认）：
+  - ✅ 结构化输出（`response_format: { type: 'json_object' }`）
+  - ✅ Function Calling
+  - ✅ Prompt Cache 缓存（缓存命中输入单价降至 `0.1 元/百万tokens`）
+  - ✅ 批量推理 / 前缀续写
+  - 上下文长度：`1M`
+- **调用要点**：
+  - 传入 `ANTI_PROMPT_INJECTION_SYSTEM_PROMPT`（防卷面手写 Prompt 注入）。
+  - 图片为 1~3 张压缩图（长边 `≤ 1600px`、`≤ 4MB`）的 180 秒短期签名 GET URL（`image_url` blocks）。
+  - 响应剥离可选 markdown code fence 后经 Zod 强校验；若 `readable: false` 走糊图免扣重拍逻辑。
+- **为什么不选其他候选**：
+  - `Qwen3-VL-Plus` / `Qwen3.5开源模型` / `Qwen3-Omni-*`：控制台已标注 **即将下线**。
+  - `Qwen-VL-OCR`：纯 OCR 识别，不擅长判对错、书写质量评价与糊图判断。
+  - `Qwen3.8-Max` / `Qwen4-Max`：单价是 `qwen3.8-flash` 的 10 倍以上，日常作业批改性价比低。
+  - `Qwen3.7-Plus`：保留为**高准确备选**（若实测潦草手写有误判，改环境变量 `DASHSCOPE_VLM_MODEL=qwen3.7-plus` 即可切换）。
+
+---
+
+### 2.3 语音合成 TTS — `qwen-audio-3.1-tts-flash`
+
+- **官方文档**：https://docs.bailian.console.aliyun.com/zh/model-studio/qwen-audio-tts-client-events
+- **代码适配器**：[dashscopeTts.adapter.ts](../vipaa-worker/src/adapters/dashscopeTts.adapter.ts)
+- **关联 TDD**：[tdd_m1_content_and_distribution.md](./tdd/tdd_m1_content_and_distribution.md) §4.3 / §5.5
+- **接口地址**（WebSocket）：`DASHSCOPE_TTS_WS_URL`
+  - 默认：`wss://dashscope.aliyuncs.com/api-ws/v1/inference`
+  - Workspace 专属：`wss://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference`
+- **握手请求头**：
+  - `Authorization: Bearer ${DASHSCOPE_API_KEY}`
+  - `X-DashScope-WorkSpace: ${DASHSCOPE_WORKSPACE_ID}`（可选，配置时携带）
+- **默认参数**：`voice = longanhuan_v3.1`、**固定 `format = mp3`**、`sample_rate = 24000`（全端 `<audio>` 原生播放）
+- **Client Events 交互时序**：
+  1. 建连后发送 `run-task`（携带 `model`、`voice`、`format`、`sample_rate`）。
+  2. 收到服务端 `task-started` 后，按句末标点分段发送一个或多个 `continue-task`（`payload.input.text`）。
+  3. 发送 `finish-task` 触发尾段合成。
+  4. 接收二进制音频帧与 `result-generated`（读取 `usage`）。
+  5. 收到 `task-finished` 后关闭 socket，拼接音频上传私有 OSS/S3 并执行 `tts_text_hash` CAS 回写。
+- **SCF / Serverless 部署注意事项**：
+  - `vipaa-worker` 作为 **出站 `wss://` 客户端** 完全支持腾讯云 SCF（需确保有公网出向 / NAT 网关放行 `443` 端口）。
+  - 建议将 Worker 函数执行超时设为 **≥ 90–120 秒**（适配器单次默认超时 `60s`，结束即关闭连接，不挂起长连接）。
+- **为什么不选其他候选**：
+  - `qwen-audio-3.1-tts-next`：Audiogen 统一音频生成，输入单价贵 4 倍（`6 元` vs `1.5 元`），纯文本朗读用不上。
+  - `cosyvoice-v2`：适合声音克隆场景（二期备选），价格约翻倍。
+  - `sambert`：传统引擎，机械感明显。
+  - `MiniMax speech-2.6 / 2.8`：拟真度高但价格高出约一个数量级，且需额外维护第二家供应商密钥与账单。
+  - `qwen-audio-3.0-tts-flash`（`1 元/每万字符`）：保留为按字符计费备选，后续可实测音质与账单后按环境变量切换。
+
+---
+
+## 3. 计费标准对比（以 2026-12-28 控制台截图为准）
+
+> *实际账单以阿里云百炼控制台实时价格、资源包与折扣为准。*
+
+### 3.1 当前默认主力模型
+
+| 模型 | 计费单位 | 控制台单价 | Vipaa 业务估算 | 并发限制 |
+| :--- | :--- | :--- | :--- | :--- |
+| **`qwen-audio-3.0-asr-flash`** | 音频时长 | **`0.00022 元 / 秒`**（≈ `0.792 元 / 小时`） | 单次 30s 背诵 ≈ **`0.0066 元`**；每日 5 分钟用满 ≈ `0.066 元/天` | RPM `600` |
+| **`qwen3.8-flash`** | Token | 输入 **`0.8 元 / 百万tokens`**（缓存命中 **`0.1 元`**）<br>输出 **`2.7 元 / 百万tokens`**<br>Batch File：输入 `0.4` / 输出 `1.35 元` | 单张拍图（≈2K 入 + 700 出）≈ **`0.0036 元 / 张`** | 随账号等级 |
+| **`qwen-audio-3.1-tts-flash`** | Token（模型详情页） | 输入 **`1.5 元 / 百万tokens`**<br>输出 **`12 元 / 百万tokens`** | 1 万字 ≈ 2,000s 音频；按 25–50 tokens/s 约 **`0.6–1.2 元 / 万字`**<br>*（若按模型列表页展示的字符档位则为 `1.4 元/万字符`）* | RPM `180` |
+
+### 3.2 备选 / 已排除模型参考
+
+| 类型 | 模型 | 价格 | 备注 |
+| :--- | :--- | :--- | :--- |
+| ASR | `qwen-audio-3.1-asr-flash-filetrans` | 输入 `0.8` / 输出 `2.7 元 / 百万tokens` | 异步文件转写，RPM 600 |
+| ASR | `qwen-audio-3.1-asr-flash-message` | 输入 `6` / 输出 `4.5 元 / 百万tokens` | RPM 1.2K，高价 |
+| VLM | `qwen3.7-plus` | 输入 `2` / 输出 `8 元 / 百万tokens` | 高精度手写备选（≈ `0.01 元/张`） |
+| VLM | `qwen3.7-flash` | 输入 `0.2` / 输出 `0.8 元 / 百万tokens` | 极低成本简单题备选 |
+| VLM | `qwen3.8-max` | 输入 `12` / 输出 `36 元 / 百万tokens` | 成本过高，不推荐 |
+| VLM | `qwen4-max` | 输出 `30 元 / 百万tokens` | 成本过高，不推荐 |
+| VLM | `qwen-vl-ocr` | 输入 `0.3` / 输出 `0.5 元 / 百万tokens` | 纯 OCR，不适合判分批改 |
+| TTS | `qwen-audio-3.0-tts-flash` | **`1 元 / 万字符`** | 账单最可预测的备选 |
+| TTS | `qwen-audio-3.1-tts-next` | 输入 `6` / 输出 `12 元 / 百万tokens` | Audiogen，不推荐 |
+
+---
+
+## 4. 环境变量清单
+
+> 生产环境严格要求使用 `DASHSCOPE_API_KEY_CIPHER`（经 `@topeetop/env-secure-conf` + `SECRET_MASTER_KEY` 解密），禁止配置明文 `DASHSCOPE_API_KEY`。
+
+| 变量名 | 所属服务 | 默认值 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `DASHSCOPE_API_KEY_CIPHER` | backend / worker | — | 百炼 API Key 密文（生产必填） |
+| `DASHSCOPE_API_KEY` | backend / worker | — | 仅开发/测试环境明文 Key（生产禁用） |
+| `DASHSCOPE_BASE_URL` | backend / worker | `https://dashscope.aliyuncs.com` | 百炼 HTTP REST 基础域名（可填 Workspace 域名） |
+| `DASHSCOPE_ASR_MODEL` | backend | `qwen-audio-3.0-asr-flash` | 语音背诵识别模型 ID |
+| `DASHSCOPE_VLM_MODEL` | backend | `qwen3.8-flash` | 拍图批改视觉理解模型 ID |
+| `DASHSCOPE_TTS_WS_URL` | worker | `wss://dashscope.aliyuncs.com/api-ws/v1/inference` | TTS WebSocket 接入地址 |
+| `DASHSCOPE_WORKSPACE_ID` | worker | — | 可选；设置后发送 `X-DashScope-WorkSpace` 握手头 |
+| `DASHSCOPE_TTS_MODEL` | worker | `qwen-audio-3.1-tts-flash` | 示范朗读合成模型 ID |
+| `DASHSCOPE_TTS_VOICE` | worker | `longanhuan_v3.1` | 示范朗读默认音色 |
+
+占位模板见 [vipaa-backend/.env.example](../vipaa-backend/.env.example) 与 [vipaa-worker/.env.example](../vipaa-worker/.env.example)。

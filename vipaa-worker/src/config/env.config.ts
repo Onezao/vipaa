@@ -40,6 +40,16 @@ export const workerEnvSchema = z.object({
   TASK_RELAY_TOKEN: z.string().optional(),
   TASK_RELAY_QUEUE_NAME: z.string().min(1).default('vipaa-jobs'),
   WORKER_TTS_CALLBACK_URL: z.string().optional(),
+  DASHSCOPE_API_KEY: z.string().optional(),
+  DASHSCOPE_API_KEY_CIPHER: z.string().optional(),
+  DASHSCOPE_BASE_URL: z.string().min(1).default('https://dashscope.aliyuncs.com'),
+  DASHSCOPE_TTS_WS_URL: z
+    .string()
+    .min(1)
+    .default('wss://dashscope.aliyuncs.com/api-ws/v1/inference'),
+  DASHSCOPE_WORKSPACE_ID: z.string().optional(),
+  DASHSCOPE_TTS_MODEL: z.string().min(1).default('qwen-audio-3.1-tts-flash'),
+  DASHSCOPE_TTS_VOICE: z.string().min(1).default('longanhuan_v3.1'),
 });
 
 export interface WorkerEnvConfig {
@@ -60,6 +70,12 @@ export interface WorkerEnvConfig {
   TASK_RELAY_PSK?: string;
   TASK_RELAY_QUEUE_NAME: string;
   WORKER_TTS_CALLBACK_URL?: string;
+  DASHSCOPE_API_KEY?: string;
+  DASHSCOPE_BASE_URL: string;
+  DASHSCOPE_TTS_WS_URL: string;
+  DASHSCOPE_WORKSPACE_ID?: string;
+  DASHSCOPE_TTS_MODEL: string;
+  DASHSCOPE_TTS_VOICE: string;
 }
 
 function normalizeOptional(value: string | undefined): string | undefined {
@@ -92,6 +108,8 @@ function validateStrictProductionEnv(
   config: WorkerEnvConfig,
   rawPlainDbUrl: string | undefined,
   rawCipherDbUrl: string | undefined,
+  rawPlainDashscopeKey: string | undefined,
+  rawCipherDashscopeKey: string | undefined,
 ): void {
   if (config.NODE_ENV !== 'production' || config.PREVIEW_MODE) {
     return;
@@ -104,6 +122,11 @@ function validateStrictProductionEnv(
   if (rawPlainDbUrl && !rawCipherDbUrl) {
     throw new Error(
       'Plaintext DB_URL is prohibited in production mode; provide DB_URL_CIPHER with SECRET_MASTER_KEY',
+    );
+  }
+  if (rawPlainDashscopeKey && !rawCipherDashscopeKey) {
+    throw new Error(
+      'Plaintext DASHSCOPE_API_KEY is prohibited in production mode; provide DASHSCOPE_API_KEY_CIPHER with SECRET_MASTER_KEY',
     );
   }
   if (!config.TASK_RELAY_CALLBACK_TOKEN && !config.INTERNAL_API_SECRET) {
@@ -120,6 +143,8 @@ export function loadWorkerEnv(
   const masterKey = normalizeOptional(raw.SECRET_MASTER_KEY);
   const rawPlainDbUrl = normalizeOptional(raw.DB_URL);
   const rawCipherDbUrl = normalizeOptional(raw.DB_URL_CIPHER);
+  const rawPlainDashscopeKey = normalizeOptional(raw.DASHSCOPE_API_KEY);
+  const rawCipherDashscopeKey = normalizeOptional(raw.DASHSCOPE_API_KEY_CIPHER);
 
   const dbUrl = resolveEncryptedSecret(
     'DB_URL_CIPHER',
@@ -154,6 +179,12 @@ export function loadWorkerEnv(
     masterKey,
     taskRelayPskFallback,
   );
+  const dashscopeApiKey = resolveEncryptedSecret(
+    'DASHSCOPE_API_KEY_CIPHER',
+    rawCipherDashscopeKey,
+    masterKey,
+    rawPlainDashscopeKey,
+  );
 
   const config: WorkerEnvConfig = {
     NODE_ENV: raw.NODE_ENV,
@@ -173,9 +204,21 @@ export function loadWorkerEnv(
     TASK_RELAY_PSK: taskRelayPsk,
     TASK_RELAY_QUEUE_NAME: raw.TASK_RELAY_QUEUE_NAME,
     WORKER_TTS_CALLBACK_URL: normalizeOptional(raw.WORKER_TTS_CALLBACK_URL),
+    DASHSCOPE_API_KEY: dashscopeApiKey,
+    DASHSCOPE_BASE_URL: raw.DASHSCOPE_BASE_URL,
+    DASHSCOPE_TTS_WS_URL: raw.DASHSCOPE_TTS_WS_URL,
+    DASHSCOPE_WORKSPACE_ID: normalizeOptional(raw.DASHSCOPE_WORKSPACE_ID),
+    DASHSCOPE_TTS_MODEL: raw.DASHSCOPE_TTS_MODEL,
+    DASHSCOPE_TTS_VOICE: raw.DASHSCOPE_TTS_VOICE,
   };
 
-  validateStrictProductionEnv(config, rawPlainDbUrl, rawCipherDbUrl);
+  validateStrictProductionEnv(
+    config,
+    rawPlainDbUrl,
+    rawCipherDbUrl,
+    rawPlainDashscopeKey,
+    rawCipherDashscopeKey,
+  );
 
   return config;
 }

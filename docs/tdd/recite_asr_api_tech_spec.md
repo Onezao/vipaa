@@ -55,11 +55,13 @@ Vipaa 面向 10 岁以上学习者提供「古诗文诵读」与「英语诵读�
 
 | 项目 | 选型与规格 | 说明 |
 | :--- | :--- | :--- |
-| **ASR 模型** | 阿里云百炼 **`qwen-audio-3.0-asr-flash`** | 同步 HTTP API；原生支持 `webm / m4a / ogg / opus / wav / mp3 / aac`，**后端免 `ffmpeg` 转码**；单次最长 5 分钟、官方上限 2GB（业务限制 `≤ 10 MB`）。 |
+| **ASR 模型** | 阿里云百炼 **`qwen-audio-3.0-asr-flash`** | 同步 HTTP API；优先 **`m4a`（`audio/mp4`）** 以兼容 iOS Safari / PWA（**禁用 `webm`**），亦支持 `ogg / wav / mp3 / aac`，**后端免 `ffmpeg` 转码**；单次最长 5 分钟、官方上限 2GB（业务限制 `≤ 10 MB`）。 |
 | **ASR 成本估算** | **`0.00022 元 / 秒`**（约 `0.792 元 / 小时`） | 单次 15–30 秒背诵约 `0.0033–0.0066 元`；单账号每日 5 分钟用满约 `0.066 元/天`（`1.98 元/月`）。 |
 | **边界语义复核（可选）** | 轻量文本 LLM（仅 `60% <= score < 85%` 且 `insert` 占比偏高时触发） | 仅做“卡顿自我纠正”复核，不降低真实错背检出率；受超时与开关控制。 |
 | **对象存储** | **国内低延迟 S3 兼容私有桶（阿里云 OSS / 腾讯云 COS 国内区**，经 `@aws-sdk/client-s3` + 预签名 URL） | 禁止公开桶匿名读；向百炼 ASR 提供 180 秒短期签名 GET URL 以保证国内回源毫秒~1 秒级稳定拉取。*若未来选用海外桶（如 Cloudflare R2），对 `≤ 2MB` 音频须改走 Base64 Data URI 调百炼、仅以 R2 做异步归档，避免跨境回源超时。* |
 | **端侧静音检测** | 浏览器原生 **Web Audio API**（`AnalyserNode` / `AudioBuffer` RMS） | `< 5ms` 零依赖拦截全程静音，**严禁引入 Rust/WASM**（遵循 [TDD_STANDARDS.md §2.2](../TDD_STANDARDS.md)）。 |
+
+> **已落地接线备注（2026-12-28）**：`vipaa-core` 已实现 `DashScopeAsrGateway`（原生 `fetch` 直调百炼 REST，严禁传递原文上下文）与 `createPinyinTokenNormalizer()`（基于 `pinyin-pro` 无声调小写拼音归一化），由 `vipaa-backend/src/composition/backend.composition.ts` 根据 `DASHSCOPE_API_KEY_CIPHER`（`EnvSecureConf.decrypt`）按需装配；占位模板见 `vipaa-backend/.env.example`。
 
 ---
 
@@ -161,17 +163,17 @@ sequenceDiagram
 {
   "purpose": "RECITE_AUDIO",
   "task_id": "tsk9k4m2p7q1",
-  "content_type": "audio/webm",
+  "content_type": "audio/mp4",
   "size_bytes": 482310,
   "duration_sec": 38
 }
 ```
-- 校验规则：`duration_sec` 必须在 `[2, 300]`、`size_bytes <= 10485760`（10 MB）、`content_type` 在白名单（`audio/webm`, `audio/mp4`, `audio/m4a`, `audio/ogg`, `audio/mpeg`, `audio/wav`, `audio/aac`）；同步校验账号订阅归属、剩余语音配额 `> 0` 与全站熔断状态。
+- 校验规则：`duration_sec` 必须在 `[2, 300]`、`size_bytes <= 10485760`（10 MB）、`content_type` 在白名单（`audio/mp4`, `audio/m4a`, `audio/ogg`, `audio/mpeg`, `audio/wav`，**禁用 `audio/webm`**）；同步校验账号订阅归属、剩余语音配额 `> 0` 与全站熔断状态。
 
 **Response 200 (JSON)**:
 ```json
 {
-  "media_key": "recite/20261227/acc8x2m1k9p0/med7q3n5v2b8.webm",
+  "media_key": "recite/20261227/acc8x2m1k9p0/med7q3n5v2b8.m4a",
   "upload_url": "https://<private-bucket>.oss-cn-shanghai.aliyuncs.com/...",
   "expires_in_sec": 300,
   "remaining_voice_sec_before": 135
@@ -185,7 +187,7 @@ sequenceDiagram
 {
   "task_id": "tsk9k4m2p7q1",
   "step_id": "stp1a2b3c4d5",
-  "media_key": "recite/20261227/acc8x2m1k9p0/med7q3n5v2b8.webm",
+  "media_key": "recite/20261227/acc8x2m1k9p0/med7q3n5v2b8.m4a",
   "practice_mode": "PLANNED",
   "idempotency_key": "idem_9f2c8b1e4a7d"
 }

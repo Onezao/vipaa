@@ -8,21 +8,20 @@
 
 ## P0 — 一期收尾高优先级待办（联调与上线前必做）
 
-- [ ] **共享平台服务对接配置（TaskRelay / Cron / Delivery）**（关联：[cron-jobs.sample.json](../deploy/vipaa-worker/cron-jobs.sample.json) · [internalAuth.ts](../vipaa-worker/src/plugins/internalAuth.ts)）
-  - **`task-relay-server`**：在 `queues.json` 新增 `vipaa-jobs`；在 `tenants.json` 为 `vipaa` 开启 `callback_token` 并配置 `allowed_domains` 放行 `vipaa-worker` HTTPS 域名；下发 `TASK_RELAY_ENDPOINT` / `TASK_RELAY_PSK`（及 `TASK_RELAY_CALLBACK_TOKEN`）。
-  - **`cron-scheduler-server`**：基于 [cron-jobs.sample.json](../deploy/vipaa-worker/cron-jobs.sample.json) 替换生产域名后挂载至 `/mnt/config/cron-jobs.json`（保留 5 位 Cron + `Asia/Shanghai`）。
-  - **`delivery-server`**：下发 `DELIVERY_ENDPOINT` / `DELIVERY_PSK`（及可选 `DELIVERY_TENANT_ID`），通过 `@topeetop/delivery-client` 注入 `@topeetop/auth-core` 发送短信验证码及 `@topee.top` 邮件。
-- [ ] **外部 AI 与对象存储适配器装配**（关联：[index.ts](../vipaa-worker/src/index.ts) · [runtime.ts](../vipaa-core/src/runtime.ts)）
-  - 接入百炼 **ASR**（`qwen-audio-3.0-asr-flash`，严禁传入标准原文）+ 中文拼音 `tokenNormalizer`、百炼 **VLM**（`qwen-vl-max`）、百炼 **TTS** 合成器。
-  - 在 `vipaa-worker/src/index.ts` 装配 `ttsGenerationHandler` 与 `ttsDeferredSweepHandler`（当前未配置时安全返回 `503`）。
-  - 配置国内私有 OSS/COS 凭据（`S3_BUCKET` / `S3_REGION` / `S3_ENDPOINT` / `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY`）。
-- [ ] **开箱种子数据与前端剩余二级页面 / 真实 API 联调**
-  - 新增 `db-schema/migration_v003_starter_seed.sql`（1–2 套 10+ 适龄开箱任务组）。
-  - 补齐创作者二级页（`GroupTasksView` / `GroupCodesView` / 预览沙箱）、任务库详情页、我的设置子页（资料/学习设置/改密/换绑手机/注销）、学习记录详情抽屉，并接入 Pinia 真实后端 API。
-  - 移除 `vipaa-frontend/package.json` 中未使用的 `tdesign-vue-next` 并同步锁文件。
+- [ ] **共享平台服务对接配置（TaskRelay / Cron / Delivery）**（关联：[deploy/platform/README.md](../deploy/platform/README.md) · [cron-jobs.sample.json](../deploy/vipaa-worker/cron-jobs.sample.json) · [internalAuth.ts](../vipaa-worker/src/plugins/internalAuth.ts)）
+  - 已备好配置模板：[task-relay-queues.sample.json](../deploy/platform/task-relay-queues.sample.json)、[task-relay-tenants.sample.json](../deploy/platform/task-relay-tenants.sample.json)、[cron-jobs.sample.json](../deploy/vipaa-worker/cron-jobs.sample.json) 与对接清单；待线上填入真实域名与 `*_CIPHER` 密文。
+- [ ] **外部 AI 与对象存储适配器装配**（关联：[docs/AI_MODELS.md](./AI_MODELS.md) · [vipaa-worker/src/adapters/dashscopeTts.adapter.ts](../vipaa-worker/src/adapters/dashscopeTts.adapter.ts)）
+  - 代码已装配完成（百炼 ASR `qwen-audio-3.0-asr-flash` + 拼音对齐、VLM `qwen3.8-flash`、WS TTS `qwen-audio-3.1-tts-flash`，音频统一 `m4a`/`mp3`）。
+  - 待上线注入真实凭据：`DASHSCOPE_API_KEY_CIPHER` 与国内私有 OSS/COS 凭据（`S3_BUCKET` / `S3_REGION` / `S3_ENDPOINT` / `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY_CIPHER`）。
+- [x] **开箱种子数据与前端剩余二级页面 / 真实 API 联调**
+  - 已新增 `db-schema/migration_v003_starter_seed.sql`（2 套 10+ 适龄开箱任务组）。
+  - 已补齐创作者二级页（`GroupTasksView` / `GroupCodesView` / `GroupPreviewView`）、任务库详情页（`LibraryDetailView`）、我的设置子页（`ProfileSettingsView` / `StudySettingsView` / `SecuritySettingsView`）、学习记录详情抽屉，并接入 Pinia 真实 API Store 层；已移除未使用的 `tdesign-vue-next` 并同步锁文件。
 - [ ] **生产构建验证与分支合并**
-  - 补齐 `deploy/` Dockerfile 并验证 `esbuild --minify` + `javascript-obfuscator` Zero-Install 构建。
-  - 执行 `npm run core:sync` 联动升版 `@topeetop/vipaa-core`，通过全量测试与门禁后合并 `feat/phase1-schema-and-mappers` 回 `main`。
+  - 已补齐 Zero-Install Dockerfile（backend/worker/frontend）与 `scripts/build-prod-obfuscated.mjs`，并验证 `esbuild --minify` + `javascript-obfuscator` 双包打包混淆通过（零 SourceMap）。
+  - 待用户确认后合并当前特性分支回 `main`（并按需执行 `npm run core:sync`）。
+- [ ] **L3 / L4 自动化测试补齐**（关联：[ENGINEERING_PLAYBOOK.md §5](./ENGINEERING_PLAYBOOK.md) · [CODING_STANDARDS.md §9](./CODING_STANDARDS.md)）
+  - **L3 真实 PostgreSQL 集成测试**：补齐 `vipaa-core/jest.integration.config.js`、`vipaa-core/tests/integration/helpers/{pgTestHarness,seedFactory}.ts` 及按序执行的 `NN-*.int.test.ts`（覆盖迁移、Mapper SQL、事务联动与 IDOR 隔离）。
+  - **L4 真环境 Playwright E2E 测试**：补齐 `e2e-live/{setup,fixtures,helpers,smoke,security,journeys}` 目录与核心用户旅程用例（登录/建组/订阅/复习/批改/统计闭环）。
 
 ---
 

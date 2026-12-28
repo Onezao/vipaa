@@ -71,7 +71,6 @@ const PURPOSE_MIME_EXTENSIONS: Readonly<
     'audio/x-m4a': 'm4a',
     'audio/wav': 'wav',
     'audio/x-wav': 'wav',
-    'audio/webm': 'webm',
     'audio/ogg': 'ogg',
   },
   VISION_PHOTO: {

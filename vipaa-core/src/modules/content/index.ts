@@ -12,6 +12,8 @@ export {
   computeContentDedupeHash,
   computeEditDistanceRatio,
   computeTtsTextHash,
+  type ListGroupTasksResult,
+  type TaskWithSteps,
 } from './TaskGroupService.js';
 export {
   SubscriptionCodeService,

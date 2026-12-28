@@ -32,6 +32,9 @@ describe('env.config', () => {
       CACHE_DRIVER: 'memory',
       JWT_CURRENT_VERSION: 'v1',
       TASK_RELAY_QUEUE_NAME: 'vipaa-jobs',
+      DASHSCOPE_BASE_URL: 'https://dashscope.aliyuncs.com',
+      DASHSCOPE_ASR_MODEL: 'qwen-audio-3.0-asr-flash',
+      DASHSCOPE_VLM_MODEL: 'qwen3.8-flash',
     });
   });
 
@@ -102,6 +105,10 @@ describe('env.config', () => {
       's3-secret-val',
       TEST_MASTER_KEY,
     );
+    const encryptedDashScopeKey = EnvSecureConf.encrypt(
+      'sk-dashscope-unit-test',
+      TEST_MASTER_KEY,
+    );
 
     const config = loadBackendEnv({
       SECRET_MASTER_KEY: TEST_MASTER_KEY,
@@ -109,12 +116,14 @@ describe('env.config', () => {
       JWT_CURRENT_PRIVATE_KEY_CIPHER: encryptedPrivKey,
       TASK_RELAY_PSK_CIPHER: encryptedTaskPsk,
       S3_SECRET_ACCESS_KEY_CIPHER: encryptedS3Secret,
+      DASHSCOPE_API_KEY_CIPHER: encryptedDashScopeKey,
     });
 
     expect(config.DB_URL).toBe('postgres://vipaa:secret@db.internal:5432/vipaa');
     expect(config.JWT_CURRENT_PRIVATE_KEY).toBe(TEST_PRIV_PEM.trim());
     expect(config.TASK_RELAY_PSK).toBe('relay-psk-secret');
     expect(config.S3_SECRET_ACCESS_KEY).toBe('s3-secret-val');
+    expect(config.DASHSCOPE_API_KEY).toBe('sk-dashscope-unit-test');
   });
 
   it('throws when *_CIPHER is set without SECRET_MASTER_KEY', () => {
@@ -185,6 +194,15 @@ describe('env.config', () => {
         JWT_PRIVATE_KEY: TEST_PRIV_PEM,
       }),
     ).toThrow(/Plaintext JWT_PRIVATE_KEY is prohibited/);
+
+    expect(() =>
+      loadBackendEnv({
+        NODE_ENV: 'production',
+        SECRET_MASTER_KEY: TEST_MASTER_KEY,
+        DB_URL_CIPHER: encryptedDbUrl,
+        DASHSCOPE_API_KEY: 'sk-plain-dashscope-key',
+      }),
+    ).toThrow(/Plaintext DASHSCOPE_API_KEY is prohibited/);
 
     expect(() =>
       loadBackendEnv({

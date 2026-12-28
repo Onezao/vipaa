@@ -164,7 +164,7 @@ describe('VoiceReciteCapabilityHandler', () => {
       {
         mediaKey: 'med123456789',
         mediaType: 'AUDIO',
-        url: 'https://storage.example.com/audio/signed.webm',
+        url: 'https://storage.example.com/audio/signed.m4a',
         sortOrder: 0,
       },
     ],
@@ -218,7 +218,7 @@ describe('VoiceReciteCapabilityHandler', () => {
     const result = await handler.evaluate(baseContext);
 
     expect(capturedRequest).toEqual({
-      audioUrl: 'https://storage.example.com/audio/signed.webm',
+      audioUrl: 'https://storage.example.com/audio/signed.m4a',
       language: 'en',
     });
     expect(Object.keys(capturedRequest ?? {}).sort()).toEqual(['audioUrl', 'language']);

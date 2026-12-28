@@ -1,6 +1,6 @@
 /** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */
 
-import { S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { ApiError, DatabaseService } from '@topeetop/shared-core';
 import { AttemptMediaMapper } from '../../db/AttemptMediaMapper.js';
 import { AttemptRecordMapper } from '../../db/AttemptRecordMapper.js';
@@ -16,7 +16,10 @@ import { TaskGroupMapper } from '../../db/TaskGroupMapper.js';
 import { TaskMapper } from '../../db/TaskMapper.js';
 import { TaskProgressMapper } from '../../db/TaskProgressMapper.js';
 import { TaskStepMapper } from '../../db/TaskStepMapper.js';
-import { UserProfileMapper } from '../../db/UserProfileMapper.js';
+import {
+  UserProfileMapper,
+  type UpdateUserProfileInput,
+} from '../../db/UserProfileMapper.js';
 import {
   AccountLifecycleService,
   type AuthAccountDeactivator,
@@ -25,8 +28,9 @@ import {
   CapabilityRegistry,
   type CapabilityHandler,
 } from '../grading/CapabilityRegistry.js';
-import type { TaskStepRow } from '../../types/index.js';
+import type { TaskStepRow, UserProfileRow } from '../../types/index.js';
 import { GradingOrchestratorService } from '../grading/GradingOrchestratorService.js';
+import { getBeijingDate } from '../shared/date.utils.js';
 import { MediaService } from '../shared/MediaService.js';
 import { QuotaAndBreakerService } from '../shared/QuotaAndBreakerService.js';
 import { StudyHeartbeatService } from '../study/StudyHeartbeatService.js';
@@ -80,7 +84,25 @@ export interface VipaaRuntime {
   studyRecordQueryService: StudyRecordQueryService;
   cleanupExpiredIdempotency(limit?: number): Promise<number>;
   claimDeferredTtsSteps(limit?: number): Promise<TaskStepRow[]>;
+  uploadObject(objectKey: string, body: Buffer, contentType?: string): Promise<void>;
+  deleteObject(objectKey: string): Promise<void>;
+  completeTtsIfHashMatches(input: {
+    stepId: string;
+    ttsTextHash: string;
+    audioKey: string;
+  }): Promise<boolean>;
+  markTtsFailed(input: { stepId: string; ttsTextHash: string }): Promise<void>;
+  recordGlobalTtsCost(input: {
+    costDate?: string;
+    ttsUsedCharsDelta: number;
+    estimatedCostFenDelta: number;
+  }): Promise<void>;
   loadGradingStepContext(input: GradingStepContextInput): Promise<GradingStepContext>;
+  getUserProfile(accountId: string): Promise<UserProfileRow | null>;
+  updateUserProfile(
+    accountId: string,
+    input: UpdateUserProfileInput,
+  ): Promise<UserProfileRow | null>;
   close(): Promise<void>;
 }
 
@@ -136,10 +158,11 @@ export function createVipaaRuntime(config: VipaaRuntimeConfig): VipaaRuntime {
     dailyAiQuotaMapper,
     dailyGlobalAiCostMapper,
   });
+  const s3Bucket = config.s3Bucket ?? 'vipaa-private-unconfigured';
   const mediaService = new MediaService({
     attemptMediaMapper,
     s3Client,
-    bucket: config.s3Bucket ?? 'vipaa-private-unconfigured',
+    bucket: s3Bucket,
   });
   const taskProgressService = new TaskProgressService({
     db,
@@ -263,6 +286,56 @@ export function createVipaaRuntime(config: VipaaRuntimeConfig): VipaaRuntime {
     async claimDeferredTtsSteps(limit?: number): Promise<TaskStepRow[]> {
       return taskStepMapper.claimDeferredTtsSteps(limit ?? 50);
     },
+    async uploadObject(objectKey: string, body: Buffer, contentType?: string): Promise<void> {
+      await s3Client.send(
+        new PutObjectCommand({
+          Bucket: s3Bucket,
+          Key: objectKey,
+          Body: body,
+          ...(contentType ? { ContentType: contentType } : {}),
+        }),
+      );
+    },
+    async deleteObject(objectKey: string): Promise<void> {
+      await s3Client.send(
+        new DeleteObjectCommand({
+          Bucket: s3Bucket,
+          Key: objectKey,
+        }),
+      );
+    },
+    async completeTtsIfHashMatches(input: {
+      stepId: string;
+      ttsTextHash: string;
+      audioKey: string;
+    }): Promise<boolean> {
+      const updated = await taskStepMapper.completeTtsIfHashMatches(
+        input.stepId,
+        input.ttsTextHash,
+        input.audioKey,
+      );
+      return updated !== null;
+    },
+    async markTtsFailed(input: { stepId: string; ttsTextHash: string }): Promise<void> {
+      const step = await taskStepMapper.findById(input.stepId);
+      if (!step || step.tts_text_hash !== input.ttsTextHash) {
+        return;
+      }
+      await taskStepMapper.updateTtsStatus(input.stepId, {
+        ttsStatus: 'FAILED',
+      });
+    },
+    async recordGlobalTtsCost(input: {
+      costDate?: string;
+      ttsUsedCharsDelta: number;
+      estimatedCostFenDelta: number;
+    }): Promise<void> {
+      await dailyGlobalAiCostMapper.incrementCost({
+        costDate: input.costDate ?? getBeijingDate(),
+        ttsUsedCharsDelta: input.ttsUsedCharsDelta,
+        estimatedCostFenDelta: input.estimatedCostFenDelta,
+      });
+    },
     async loadGradingStepContext(
       input: GradingStepContextInput,
     ): Promise<GradingStepContext> {
@@ -305,6 +378,15 @@ export function createVipaaRuntime(config: VipaaRuntimeConfig): VipaaRuntime {
           ...((step.payload ?? {}) as Record<string, unknown>),
         },
       };
+    },
+    async getUserProfile(accountId: string): Promise<UserProfileRow | null> {
+      return userProfileMapper.findByAccountId(accountId);
+    },
+    async updateUserProfile(
+      accountId: string,
+      input: UpdateUserProfileInput,
+    ): Promise<UserProfileRow | null> {
+      return userProfileMapper.updateProfile(accountId, input);
     },
     async close(): Promise<void> {
       await db.close();

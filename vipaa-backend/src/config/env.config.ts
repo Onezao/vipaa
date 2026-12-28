@@ -14,6 +14,10 @@ const CRITICAL_PLAIN_SECRETS: ReadonlyArray<{ plain: string; cipher: string }> =
     plain: 'JWT_PRIVATE_KEY',
     cipher: 'JWT_CURRENT_PRIVATE_KEY_CIPHER',
   },
+  {
+    plain: 'DASHSCOPE_API_KEY',
+    cipher: 'DASHSCOPE_API_KEY_CIPHER',
+  },
 ];
 
 const envBoolean = (defaultValue: boolean) =>
@@ -228,6 +232,16 @@ export const backendEnvSchema = z.object({
   TASK_RELAY_PSK: z.string().optional(),
   TASK_RELAY_QUEUE_NAME: z.string().min(1).default('vipaa-jobs'),
   WORKER_TTS_CALLBACK_URL: z.string().optional(),
+
+  // DashScope AI
+  DASHSCOPE_API_KEY: z.string().optional(),
+  DASHSCOPE_API_KEY_CIPHER: z.string().optional(),
+  DASHSCOPE_BASE_URL: z
+    .string()
+    .min(1)
+    .default('https://dashscope.aliyuncs.com'),
+  DASHSCOPE_ASR_MODEL: z.string().min(1).default('qwen-audio-3.0-asr-flash'),
+  DASHSCOPE_VLM_MODEL: z.string().min(1).default('qwen3.8-flash'),
 });
 
 export type BackendEnvConfig = z.infer<typeof backendEnvSchema>;
@@ -291,6 +305,11 @@ export function loadBackendEnv(
   const resolvedTaskRelayPsk =
     resolveCipherOrPlain(env, 'TASK_RELAY_PSK_CIPHER', 'TASK_RELAY_PSK') ??
     env.TASK_RELAY_TOKEN?.trim();
+  const resolvedDashScopeApiKey = resolveCipherOrPlain(
+    env,
+    'DASHSCOPE_API_KEY_CIPHER',
+    'DASHSCOPE_API_KEY',
+  );
 
   const candidate: Record<string, unknown> = {
     NODE_ENV: env.NODE_ENV,
@@ -320,6 +339,11 @@ export function loadBackendEnv(
     TASK_RELAY_PSK: resolvedTaskRelayPsk || undefined,
     TASK_RELAY_QUEUE_NAME: env.TASK_RELAY_QUEUE_NAME,
     WORKER_TTS_CALLBACK_URL: env.WORKER_TTS_CALLBACK_URL,
+    DASHSCOPE_API_KEY: resolvedDashScopeApiKey,
+    DASHSCOPE_API_KEY_CIPHER: env.DASHSCOPE_API_KEY_CIPHER,
+    DASHSCOPE_BASE_URL: env.DASHSCOPE_BASE_URL,
+    DASHSCOPE_ASR_MODEL: env.DASHSCOPE_ASR_MODEL,
+    DASHSCOPE_VLM_MODEL: env.DASHSCOPE_VLM_MODEL,
   };
 
   const config = backendEnvSchema.parse(candidate);

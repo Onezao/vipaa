@@ -93,6 +93,15 @@ export function registerContentRoutes(
     },
   );
 
+  app.get(
+    '/api/vipaa/v1/creator/task-groups/:groupId/tasks',
+    { preHandler: authGuard },
+    async (request, reply) => {
+      const params = groupIdParamsSchema.parse(request.params);
+      return controller.listGroupTasks(request, reply, params);
+    },
+  );
+
   app.post(
     '/api/vipaa/v1/creator/task-groups/:groupId/publish',
     { preHandler: authGuard },

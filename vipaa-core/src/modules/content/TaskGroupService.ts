@@ -186,6 +186,15 @@ export interface ReorderTasksResult {
   reorderedCount: number;
 }
 
+export interface TaskWithSteps extends TaskRow {
+  steps: TaskStepRow[];
+}
+
+export interface ListGroupTasksResult {
+  taskGroup: TaskGroupRow;
+  tasks: TaskWithSteps[];
+}
+
 export class TaskGroupService {
   private readonly db: Pick<DatabaseService, 'executeTx'>;
   private readonly taskGroupMapper: TaskGroupMapper;
@@ -874,5 +883,45 @@ export class TaskGroupService {
 
       return { reorderedCount: items.length };
     });
+  }
+
+  async listGroupTasks(
+    creatorAccountId: string,
+    groupId: string,
+  ): Promise<ListGroupTasksResult> {
+    const taskGroup = await this.taskGroupMapper.findById(groupId);
+    if (!taskGroup) {
+      throw new ApiError('Task group not found', 404, 'TASK_GROUP_NOT_FOUND');
+    }
+    if (taskGroup.creator_account_id !== creatorAccountId) {
+      throw new ApiError('Forbidden task group access', 403, 'FORBIDDEN');
+    }
+
+    const tasks = await this.taskMapper.listActiveByGroup(groupId);
+    if (tasks.length === 0) {
+      return { taskGroup, tasks: [] };
+    }
+
+    const steps = await this.taskStepMapper.listByTaskIds(tasks.map((task) => task.id));
+    const stepsByTaskId = new Map<string, TaskStepRow[]>();
+    for (const step of steps) {
+      const existing = stepsByTaskId.get(step.task_id);
+      if (existing) {
+        existing.push(step);
+      } else {
+        stepsByTaskId.set(step.task_id, [step]);
+      }
+    }
+    for (const taskSteps of stepsByTaskId.values()) {
+      taskSteps.sort((a, b) => a.step_order - b.step_order);
+    }
+
+    return {
+      taskGroup,
+      tasks: tasks.map((task) => ({
+        ...task,
+        steps: stepsByTaskId.get(task.id) ?? [],
+      })),
+    };
   }
 }

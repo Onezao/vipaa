@@ -11,9 +11,10 @@ export const DEFAULT_MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 export const DEFAULT_IMAGE_QUALITY = 0.85;
 
 const PREFERRED_AUDIO_MIME_TYPES: readonly string[] = [
-  'audio/webm;codecs=opus',
-  'audio/webm',
   'audio/mp4',
+  'audio/mp4;codecs=mp4a.40.2',
+  'audio/mpeg',
+  'audio/wav',
 ];
 
 const QUALITY_RETRY_STEPS: readonly number[] = [0.72, 0.58, 0.45];
