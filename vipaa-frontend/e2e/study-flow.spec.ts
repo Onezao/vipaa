@@ -30,7 +30,7 @@ test.describe('Study flow smoke suite', () => {
       { key: AUTH_TOKEN_KEY, token: MOCK_TOKEN }
     );
 
-    await page.route('**/api/v1/**', async (route) => {
+    await page.route('**/api/vipaa/v1/**', async (route) => {
       const url = route.request().url();
       if (url.includes(`/tasks/${STUDY_TASK_ID}`) || url.includes(`/study/${STUDY_TASK_ID}`)) {
         await route.fulfill({

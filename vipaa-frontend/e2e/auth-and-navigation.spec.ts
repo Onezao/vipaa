@@ -21,7 +21,7 @@ async function seedAuthenticatedSession(page: Page): Promise<void> {
     { key: AUTH_TOKEN_KEY, token: MOCK_TOKEN }
   );
 
-  await page.route('**/api/v1/**', async (route) => {
+  await page.route('**/api/vipaa/v1/**', async (route) => {
     const url = route.request().url();
     if (url.includes('/me') || url.includes('/profile')) {
       await route.fulfill({

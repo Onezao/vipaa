@@ -1,0 +1,22 @@
+/** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */
+
+import { z } from 'zod';
+
+export const backendEnvSchema = z.object({
+  PORT: z.coerce.number().int().min(1).max(65535).default(8080),
+  HOST: z.string().min(1).default('0.0.0.0'),
+  DB_URL: z.string().optional(),
+  S3_BUCKET: z.string().optional(),
+  S3_REGION: z.string().optional(),
+  S3_ENDPOINT: z.string().optional(),
+  S3_ACCESS_KEY_ID: z.string().optional(),
+  S3_SECRET_ACCESS_KEY: z.string().optional(),
+});
+
+export type BackendEnvConfig = z.infer<typeof backendEnvSchema>;
+
+export function loadBackendEnv(
+  env: NodeJS.ProcessEnv = process.env,
+): BackendEnvConfig {
+  return backendEnvSchema.parse(env);
+}

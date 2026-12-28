@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import AppSheet from '@/components/ui/AppSheet.vue';
-import type { StepRunnerLockEvent } from '@/core/StepRunnerRegistry';
+import type { StepRunnerLockEvent } from '@/composables/stepRunnerRegistry';
 import VoiceReciteRunner, {
   type VoiceReciteSubmitPayload,
 } from '@/views/study/VoiceReciteRunner.vue';

@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import FilterPills, { type FilterPillOption } from '@/components/ui/FilterPills.vue';
+import AppFilterPills, { type FilterPillOption } from '@/components/ui/AppFilterPills.vue';
 
 const { t } = useI18n();
 
@@ -70,7 +70,7 @@ const statusOptions = computed<FilterPillOption[]>(() => [
     </div>
 
     <!-- Row 2: status filter pills -->
-    <FilterPills v-model="activeStatus" :options="statusOptions" />
+    <AppFilterPills v-model="activeStatus" :options="statusOptions" />
 
     <!-- Empty guide card -->
     <section class="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center shadow-sm">

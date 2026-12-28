@@ -5,7 +5,7 @@ import type {
   AttemptStatus,
   PracticeMode,
   QuotaSource,
-} from '../types/schema.js';
+} from '../types/index.js';
 import { BaseMapper, type DbClient } from './BaseMapper.js';
 
 export interface InsertAttemptRecordInput {

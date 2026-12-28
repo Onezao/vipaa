@@ -5,7 +5,7 @@ import type {
   SubscriptionCodeRow,
   SubscriptionCodeStatus,
   SubscriptionCodeType,
-} from '../types/schema.js';
+} from '../types/index.js';
 import { BaseMapper, type DbClient } from './BaseMapper.js';
 
 export interface CreateSubscriptionCodeInput {

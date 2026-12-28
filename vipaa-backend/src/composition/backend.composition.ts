@@ -1,0 +1,145 @@
+/** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */
+
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import {
+  createVipaaRuntime,
+  type AccountLifecycleService,
+  type GradingOrchestratorService,
+  type MediaService,
+  type QuotaAndBreakerService,
+  type StudyHeartbeatService,
+  type StudyQueueService,
+  type StudyRecordQueryService,
+  type StudyStatsService,
+  type SubscriptionCodeService,
+  type SubscriptionLibraryService,
+  type TaskGroupService,
+  type TaskProgressService,
+  type VipaaRuntime,
+} from '@topeetop/vipaa-core';
+import type { BackendEnvConfig } from '../config/env.config.js';
+
+export interface VerifiedTokenPayload {
+  accountId: string;
+}
+
+export type AccessTokenVerifier = (token: string) => Promise<VerifiedTokenPayload>;
+
+export type AuthPreHandler = (
+  request: FastifyRequest,
+  reply: FastifyReply,
+) => Promise<void>;
+
+export interface GradingStepContext {
+  taskGroupId: string;
+  taskId: string;
+  stepId: string;
+  stepPayload: Record<string, unknown>;
+  taskContentSnapshot: Record<string, unknown>;
+}
+
+export interface BackendDeps {
+  verifyAccessToken?: AccessTokenVerifier;
+  /** Optional @topeetop/auth-core Fastify plugin mounted at /api/auth/v1 per auth_integration_guide.md */
+  authCorePlugin?: FastifyPluginAsync;
+  /** Optional @topeetop/auth-core JWKS plugin mounted at /api/auth/.well-known */
+  jwksPlugin?: FastifyPluginAsync;
+  loadGradingStepContext?: (input: {
+    accountId: string;
+    taskId: string;
+    stepId: string;
+  }) => Promise<GradingStepContext>;
+  quotaAndBreakerService?: Pick<
+    QuotaAndBreakerService,
+    'checkLearnerQuota' | 'isCircuitBreakerOpen' | 'getSystemConfig'
+  >;
+  mediaService?: Pick<MediaService, 'presignUpload' | 'presignReadUrl'>;
+  gradingOrchestratorService?: Pick<
+    GradingOrchestratorService,
+    'submitGrading' | 'applyManualOverride' | 'submitSelfCheck'
+  >;
+  accountLifecycleService?: Pick<
+    AccountLifecycleService,
+    'requestAccountDeletion' | 'getAccountStatus'
+  >;
+  taskGroupService?: Pick<
+    TaskGroupService,
+    | 'createTaskGroup'
+    | 'publishTaskGroup'
+    | 'takedownTaskGroup'
+    | 'republishTaskGroup'
+    | 'deleteTaskGroup'
+    | 'batchAppendTasks'
+    | 'hotUpdateTask'
+    | 'removeTask'
+    | 'reorderTasks'
+  >;
+  subscriptionCodeService?: Pick<
+    SubscriptionCodeService,
+    'generateCode' | 'revokeCode' | 'listCodes' | 'redeemCode'
+  >;
+  subscriptionLibraryService?: Pick<
+    SubscriptionLibraryService,
+    | 'listOfficialStarterGroups'
+    | 'joinStarterGroup'
+    | 'selfSubscribe'
+    | 'getLibraryShelf'
+    | 'togglePin'
+    | 'ackNewTasks'
+    | 'unsubscribe'
+    | 'restoreSubscription'
+  >;
+  taskProgressService?: Pick<
+    TaskProgressService,
+    'restartReview' | 'deferToTail'
+  >;
+  studyQueueService?: Pick<
+    StudyQueueService,
+    'buildTodayQueue' | 'requestExtraBatch' | 'updateStudySettings'
+  >;
+  studyHeartbeatService?: Pick<StudyHeartbeatService, 'recordHeartbeat'>;
+  studyStatsService?: Pick<StudyStatsService, 'getOverview'>;
+  studyRecordQueryService?: Pick<
+    StudyRecordQueryService,
+    'listRecords' | 'getRecordDetail'
+  >;
+}
+
+export function createBackendRuntimeFromEnv(
+  env: BackendEnvConfig,
+): VipaaRuntime | undefined {
+  if (!env.DB_URL) {
+    return undefined;
+  }
+
+  return createVipaaRuntime({
+    dbUrl: env.DB_URL,
+    s3Bucket: env.S3_BUCKET,
+    s3Region: env.S3_REGION,
+    s3Endpoint: env.S3_ENDPOINT,
+    s3AccessKeyId: env.S3_ACCESS_KEY_ID,
+    s3SecretAccessKey: env.S3_SECRET_ACCESS_KEY,
+  });
+}
+
+export function buildBackendDepsFromRuntime(
+  runtime: VipaaRuntime,
+  overrides: Partial<BackendDeps> = {},
+): BackendDeps {
+  return {
+    quotaAndBreakerService: runtime.quotaAndBreakerService,
+    mediaService: runtime.mediaService,
+    gradingOrchestratorService: runtime.gradingOrchestratorService,
+    accountLifecycleService: runtime.accountLifecycleService,
+    taskGroupService: runtime.taskGroupService,
+    subscriptionCodeService: runtime.subscriptionCodeService,
+    subscriptionLibraryService: runtime.subscriptionLibraryService,
+    taskProgressService: runtime.taskProgressService,
+    studyQueueService: runtime.studyQueueService,
+    studyHeartbeatService: runtime.studyHeartbeatService,
+    studyStatsService: runtime.studyStatsService,
+    studyRecordQueryService: runtime.studyRecordQueryService,
+    loadGradingStepContext: (input) => runtime.loadGradingStepContext(input),
+    ...overrides,
+  };
+}

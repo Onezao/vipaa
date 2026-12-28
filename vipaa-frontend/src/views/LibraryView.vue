@@ -3,7 +3,7 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppSheet from '@/components/ui/AppSheet.vue';
-import FilterPills, { type FilterPillOption } from '@/components/ui/FilterPills.vue';
+import AppFilterPills, { type FilterPillOption } from '@/components/ui/AppFilterPills.vue';
 
 const { t } = useI18n();
 
@@ -28,7 +28,7 @@ function handleRedeemSubmit(): void {
   <div class="space-y-4">
     <!-- Top filter & compact redeem action -->
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <FilterPills v-model="activeSubject" :options="subjectOptions" />
+      <AppFilterPills v-model="activeSubject" :options="subjectOptions" />
       <button
         type="button"
         class="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 active:scale-[0.98]"
