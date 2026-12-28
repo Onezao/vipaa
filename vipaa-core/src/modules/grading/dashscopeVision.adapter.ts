@@ -37,13 +37,23 @@ const visionHandwritingSchema = z.object({
   overallGrade: z.enum(['A', 'B', 'C', 'D']).optional(),
 });
 
-const visionModelResponseSchema = z.object({
-  readable: z.boolean(),
-  unreadableIndices: z.array(z.number().int()).optional(),
-  items: z.array(visionModelItemSchema),
-  handwriting: visionHandwritingSchema.optional(),
-  comment: z.string().optional(),
-});
+const visionModelResponseSchema = z
+  .object({
+    readable: z.boolean(),
+    unreadableIndices: z.array(z.number().int()).optional(),
+    items: z.array(visionModelItemSchema).optional(),
+    handwriting: visionHandwritingSchema.optional(),
+    comment: z.string().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.readable && data.items === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'items is required when readable is true',
+        path: ['items'],
+      });
+    }
+  });
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -226,7 +236,7 @@ export class DashScopeVisionGateway implements VisionModelGateway {
       ...(validation.data.unreadableIndices !== undefined
         ? { unreadableIndices: validation.data.unreadableIndices }
         : {}),
-      items: validation.data.items,
+      items: validation.data.items ?? [],
       ...(validation.data.handwriting !== undefined
         ? { handwriting: validation.data.handwriting }
         : {}),

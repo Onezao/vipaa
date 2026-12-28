@@ -7,6 +7,7 @@ import type { SubscriptionCodeMapper } from '../../src/db/SubscriptionCodeMapper
 import type { SubscriptionMapper } from '../../src/db/SubscriptionMapper.js';
 import type { TaskGroupMapper } from '../../src/db/TaskGroupMapper.js';
 import type { TaskMapper } from '../../src/db/TaskMapper.js';
+import type { TaskProgressMapper } from '../../src/db/TaskProgressMapper.js';
 import type { TaskStepMapper } from '../../src/db/TaskStepMapper.js';
 import type { UserProfileMapper } from '../../src/db/UserProfileMapper.js';
 import {
@@ -35,6 +36,7 @@ function createMockDb() {
     async <T>(callback: (client: DbClient) => Promise<T>): Promise<T> => callback(mockClient),
   );
   return {
+    mockClient,
     db: { executeTx: executeTx as DatabaseService['executeTx'] },
   };
 }
@@ -137,7 +139,7 @@ async function expectApiError(
 
 describe('TaskGroupService', () => {
   function setup() {
-    const { db } = createMockDb();
+    const { db, mockClient } = createMockDb();
     const taskGroupMapper = {
       findById: jest.fn(),
       findByIdForUpdate: jest.fn(),
@@ -156,18 +158,24 @@ describe('TaskGroupService', () => {
       reorderBatch: jest.fn().mockResolvedValue(0),
       softRemove: jest.fn(),
       deleteById: jest.fn().mockResolvedValue(true),
+      deleteByGroup: jest.fn().mockResolvedValue(0),
     } as unknown as jest.Mocked<TaskMapper>;
+    const taskProgressMapper = {
+      deleteByGroup: jest.fn().mockResolvedValue(0),
+    } as unknown as jest.Mocked<TaskProgressMapper>;
     const taskStepMapper = {
       findById: jest.fn(),
       listByTaskIds: jest.fn().mockResolvedValue([]),
       createBatch: jest.fn().mockResolvedValue([]),
       updatePayloadAndTtsHash: jest.fn(),
+      deleteByTaskGroup: jest.fn().mockResolvedValue(0),
     } as unknown as jest.Mocked<TaskStepMapper>;
     const subscriptionMapper = {
       existsAnyForGroup: jest.fn().mockResolvedValue(false),
     } as unknown as jest.Mocked<SubscriptionMapper>;
     const subscriptionCodeMapper = {
       revokeAllActiveByGroup: jest.fn().mockResolvedValue(0),
+      deleteByGroup: jest.fn().mockResolvedValue(0),
     } as unknown as jest.Mocked<SubscriptionCodeMapper>;
     const complianceAuditLogMapper = {
       insert: jest.fn().mockResolvedValue({}),
@@ -180,6 +188,7 @@ describe('TaskGroupService', () => {
       db,
       taskGroupMapper,
       taskMapper,
+      taskProgressMapper,
       taskStepMapper,
       subscriptionMapper,
       subscriptionCodeMapper,
@@ -188,9 +197,11 @@ describe('TaskGroupService', () => {
     });
 
     return {
+      mockClient,
       service,
       taskGroupMapper,
       taskMapper,
+      taskProgressMapper,
       taskStepMapper,
       subscriptionMapper,
       subscriptionCodeMapper,
@@ -340,7 +351,15 @@ describe('TaskGroupService', () => {
   });
 
   it('blocks deleteTaskGroup when any subscription history exists', async () => {
-    const { service, taskGroupMapper, subscriptionMapper } = setup();
+    const {
+      service,
+      taskGroupMapper,
+      taskMapper,
+      taskProgressMapper,
+      taskStepMapper,
+      subscriptionMapper,
+      subscriptionCodeMapper,
+    } = setup();
     taskGroupMapper.findByIdForUpdate.mockResolvedValue(
       makeGroup({ status: 'PUBLISHED', subscriber_count: 0 }),
     );
@@ -354,7 +373,73 @@ describe('TaskGroupService', () => {
       409,
       'TASK_GROUP_HAS_SUBSCRIBERS',
     );
+    expect(taskProgressMapper.deleteByGroup).not.toHaveBeenCalled();
+    expect(taskStepMapper.deleteByTaskGroup).not.toHaveBeenCalled();
+    expect(taskMapper.deleteByGroup).not.toHaveBeenCalled();
+    expect(subscriptionCodeMapper.deleteByGroup).not.toHaveBeenCalled();
     expect(taskGroupMapper.deleteByIdAndCreator).not.toHaveBeenCalled();
+  });
+
+  it('deletes child rows in FK-safe order when deleting a non-empty draft task group', async () => {
+    const {
+      mockClient,
+      service,
+      taskGroupMapper,
+      taskMapper,
+      taskProgressMapper,
+      taskStepMapper,
+      subscriptionMapper,
+      subscriptionCodeMapper,
+    } = setup();
+    const callOrder: string[] = [];
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(
+      makeGroup({ status: 'DRAFT', active_task_count: 2 }),
+    );
+    subscriptionMapper.existsAnyForGroup.mockResolvedValueOnce(false);
+    taskProgressMapper.deleteByGroup.mockImplementationOnce(async () => {
+      callOrder.push('taskProgress');
+      return 1;
+    });
+    taskStepMapper.deleteByTaskGroup.mockImplementationOnce(async () => {
+      callOrder.push('taskSteps');
+      return 2;
+    });
+    taskMapper.deleteByGroup.mockImplementationOnce(async () => {
+      callOrder.push('tasks');
+      return 2;
+    });
+    subscriptionCodeMapper.deleteByGroup.mockImplementationOnce(async () => {
+      callOrder.push('subscriptionCodes');
+      return 1;
+    });
+    taskGroupMapper.deleteByIdAndCreator.mockImplementationOnce(async () => {
+      callOrder.push('taskGroup');
+      return true;
+    });
+
+    const result = await service.deleteTaskGroup({
+      creatorAccountId: 'cre123456789',
+      taskGroupId: 'grp123456789',
+    });
+
+    expect(result).toEqual({ deleted: true, taskGroupId: 'grp123456789' });
+    expect(callOrder).toEqual([
+      'taskProgress',
+      'taskSteps',
+      'tasks',
+      'subscriptionCodes',
+      'taskGroup',
+    ]);
+    expect(taskProgressMapper.deleteByGroup).toHaveBeenCalledWith('grp123456789', mockClient);
+    expect(taskStepMapper.deleteByTaskGroup).toHaveBeenCalledWith('grp123456789', mockClient);
+    expect(taskMapper.deleteByGroup).toHaveBeenCalledWith('grp123456789', mockClient);
+    expect(subscriptionCodeMapper.deleteByGroup).toHaveBeenCalledWith('grp123456789', mockClient);
+    expect(taskGroupMapper.deleteByIdAndCreator).toHaveBeenCalledWith(
+      'grp123456789',
+      'cre123456789',
+      mockClient,
+    );
   });
 
   it('blocks republishTaskGroup when takedown_reason is ACCOUNT_DELETED', async () => {
@@ -875,7 +960,7 @@ describe('TaskGroupService', () => {
       );
     });
 
-    it('throws 403 FORBIDDEN when caller does not own the task group', async () => {
+    it('throws 403 TASK_GROUP_FORBIDDEN when caller does not own the task group', async () => {
       const { service, taskGroupMapper, taskMapper } = setup();
       taskGroupMapper.findById.mockResolvedValueOnce(
         makeGroup({ creator_account_id: 'other0000001' }),
@@ -884,7 +969,7 @@ describe('TaskGroupService', () => {
       await expectApiError(
         service.listGroupTasks('cre123456789', 'grp123456789'),
         403,
-        'FORBIDDEN',
+        'TASK_GROUP_FORBIDDEN',
       );
       expect(taskMapper.listActiveByGroup).not.toHaveBeenCalled();
     });

@@ -2,9 +2,14 @@
 
 import { ApiError } from '@topeetop/shared-core';
 import type { CapabilityHandler } from '../../src/modules/grading/CapabilityRegistry.js';
+import type { DbClient } from '../../src/db/BaseMapper.js';
+import type { AttemptCompletedHookParams } from '../../src/modules/grading/GradingOrchestratorService.js';
+import type { AdvanceTaskProgressResult } from '../../src/modules/study/TaskProgressService.js';
 import type {
+  DailyStudyStatRow,
   SubscriptionRow,
   TaskGroupRow,
+  TaskProgressRow,
   TaskRow,
   TaskStepRow,
 } from '../../src/types/index.js';
@@ -27,7 +32,10 @@ jest.mock('@topeetop/shared-core', () => {
   };
 });
 
-import { createVipaaRuntime } from '../../src/modules/workflows/VipaaRuntime.js';
+import {
+  createAttemptCompletedHook,
+  createVipaaRuntime,
+} from '../../src/modules/workflows/VipaaRuntime.js';
 
 const NOW = new Date('2026-12-27T04:00:00.000Z');
 
@@ -488,5 +496,393 @@ describe('createVipaaRuntime helpers', () => {
         ['newuser00002', 'Bob', 'Hello', 'en-US'],
       );
     });
+  });
+});
+
+function createDailyStudyStatRow(
+  overrides: Partial<DailyStudyStatRow> = {},
+): DailyStudyStatRow {
+  return {
+    id: 'stat00000001',
+    account_id: 'learner00001',
+    study_date: '2026-12-28',
+    effective_study_sec: 0,
+    recent_heartbeat_batches: [],
+    attempt_count: 1,
+    planned_completed_count: 1,
+    planned_review_completed_count: 0,
+    planned_new_completed_count: 1,
+    extra_review_slots: 0,
+    extra_new_slots: 0,
+    all_planned_cleared: false,
+    heatmap_level: 0,
+    updated_at: NOW,
+    ...overrides,
+  };
+}
+
+function createAdvanceResult(
+  overrides: Partial<AdvanceTaskProgressResult> = {},
+): AdvanceTaskProgressResult {
+  const progress: TaskProgressRow = {
+    id: 'prog00000001',
+    account_id: 'learner00001',
+    task_group_id: 'grp000000001',
+    task_id: 'task00000001',
+    current_step_order: 1,
+    status: 'LEARNING',
+    completed_review_rounds: 0,
+    next_due_date: '2026-12-29',
+    first_failed_date: null,
+    deferred_to_tail_date: null,
+    deferred_at: null,
+    created_at: NOW,
+    updated_at: NOW,
+  };
+  return {
+    progress,
+    outcome: 'FIRST_LEARN_DONE',
+    nextDueDate: '2026-12-29',
+    nextIntervalDays: 1,
+    countsTowardPlan: true,
+    planBucket: 'NEW',
+    canRestartReview: false,
+    ...overrides,
+  };
+}
+
+function createHookParams(
+  overrides: Partial<AttemptCompletedHookParams> = {},
+): AttemptCompletedHookParams {
+  return {
+    accountId: 'learner00001',
+    taskGroupId: 'grp000000001',
+    taskId: 'task00000001',
+    stepId: 'step00000001',
+    practiceMode: 'PLANNED',
+    status: 'PASSED',
+    passed: true,
+    hasMistakes: false,
+    attemptDate: '2026-12-28',
+    attemptId: 'att000000001',
+    ...overrides,
+  };
+}
+
+describe('createAttemptCompletedHook', () => {
+  const mockClient = {} as DbClient;
+
+  it('increments attempt_count and planned_new_completed_count and marks all_planned_cleared when queue is empty', async () => {
+    const taskGroupMapper = {
+      findById: jest.fn(async () => createTaskGroupRow()),
+    };
+    const taskProgressService = {
+      advance: jest.fn(async () => createAdvanceResult()),
+    };
+    const dailyStudyStatMapper = {
+      recordAttemptCompletion: jest.fn(async () =>
+        createDailyStudyStatRow({
+          effective_study_sec: 120,
+          all_planned_cleared: false,
+        }),
+      ),
+    };
+    const studyQueueService = {
+      buildTodayQueue: jest.fn(async () => ({
+        studyDate: '2026-12-28',
+        reviewItems: [],
+        newItems: [],
+        completedCount: 1,
+        totalCount: 1,
+        overflowReviewCount: 0,
+        canExtraBatch: false,
+        allPlannedCleared: false,
+        effectiveStudySec: 120,
+        dailyNewLimit: 2,
+        dailyReviewLimit: 5,
+        extraReviewSlots: 0,
+        extraNewSlots: 0,
+        totalDueReviewCount: 0,
+        totalUnstartedNewCount: 0,
+      })),
+    };
+
+    const hook = createAttemptCompletedHook({
+      taskGroupMapper,
+      taskProgressService,
+      dailyStudyStatMapper,
+      studyQueueService,
+    });
+
+    await hook(createHookParams(), mockClient);
+
+    expect(dailyStudyStatMapper.recordAttemptCompletion).toHaveBeenCalledTimes(2);
+    expect(dailyStudyStatMapper.recordAttemptCompletion).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        id: expect.stringMatching(/^[A-Za-z0-9_-]{12}$/),
+        accountId: 'learner00001',
+        studyDate: '2026-12-28',
+        attemptDelta: 1,
+        plannedCompletedDelta: 1,
+        plannedReviewCompletedDelta: 0,
+        plannedNewCompletedDelta: 1,
+        allPlannedCleared: false,
+        heatmapLevel: 0,
+      }),
+      mockClient,
+    );
+    expect(studyQueueService.buildTodayQueue).toHaveBeenCalledWith(
+      {
+        accountId: 'learner00001',
+        now: new Date('2026-12-28T04:00:00.000Z'),
+      },
+      mockClient,
+    );
+    expect(dailyStudyStatMapper.recordAttemptCompletion).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        id: expect.stringMatching(/^[A-Za-z0-9_-]{12}$/),
+        accountId: 'learner00001',
+        studyDate: '2026-12-28',
+        attemptDelta: 0,
+        plannedCompletedDelta: 0,
+        plannedReviewCompletedDelta: 0,
+        plannedNewCompletedDelta: 0,
+        allPlannedCleared: true,
+        heatmapLevel: 1,
+      }),
+      mockClient,
+    );
+  });
+
+  it('increments attempt_count only for failed attempt and does not trigger all_planned_cleared', async () => {
+    const taskGroupMapper = {
+      findById: jest.fn(async () => createTaskGroupRow()),
+    };
+    const taskProgressService = {
+      advance: jest.fn(async () =>
+        createAdvanceResult({
+          outcome: 'NOT_PASSED_RETRY',
+          countsTowardPlan: false,
+          planBucket: null,
+        }),
+      ),
+    };
+    const dailyStudyStatMapper = {
+      recordAttemptCompletion: jest.fn(async () =>
+        createDailyStudyStatRow({
+          planned_completed_count: 0,
+          planned_new_completed_count: 0,
+        }),
+      ),
+    };
+    const studyQueueService = {
+      buildTodayQueue: jest.fn(),
+    };
+
+    const hook = createAttemptCompletedHook({
+      taskGroupMapper,
+      taskProgressService,
+      dailyStudyStatMapper,
+      studyQueueService,
+    });
+
+    await hook(
+      createHookParams({ status: 'FAILED', passed: false }),
+      mockClient,
+    );
+
+    expect(dailyStudyStatMapper.recordAttemptCompletion).toHaveBeenCalledTimes(1);
+    expect(dailyStudyStatMapper.recordAttemptCompletion).toHaveBeenCalledWith(
+      expect.objectContaining({
+        accountId: 'learner00001',
+        studyDate: '2026-12-28',
+        attemptDelta: 1,
+        plannedCompletedDelta: 0,
+        plannedReviewCompletedDelta: 0,
+        plannedNewCompletedDelta: 0,
+        allPlannedCleared: false,
+        heatmapLevel: 0,
+      }),
+      mockClient,
+    );
+    expect(studyQueueService.buildTodayQueue).not.toHaveBeenCalled();
+  });
+
+  it('increments attempt_count only for free-practice attempt not counting toward plan', async () => {
+    const taskGroupMapper = {
+      findById: jest.fn(async () => createTaskGroupRow()),
+    };
+    const taskProgressService = {
+      advance: jest.fn(async () =>
+        createAdvanceResult({
+          outcome: 'FREE_PRACTICE_RECORDED',
+          countsTowardPlan: false,
+          planBucket: null,
+        }),
+      ),
+    };
+    const dailyStudyStatMapper = {
+      recordAttemptCompletion: jest.fn(async () =>
+        createDailyStudyStatRow({
+          planned_completed_count: 0,
+          planned_new_completed_count: 0,
+        }),
+      ),
+    };
+    const studyQueueService = {
+      buildTodayQueue: jest.fn(),
+    };
+
+    const hook = createAttemptCompletedHook({
+      taskGroupMapper,
+      taskProgressService,
+      dailyStudyStatMapper,
+      studyQueueService,
+    });
+
+    await hook(
+      createHookParams({ practiceMode: 'FREE', status: 'PASSED', passed: true }),
+      mockClient,
+    );
+
+    expect(dailyStudyStatMapper.recordAttemptCompletion).toHaveBeenCalledTimes(1);
+    expect(dailyStudyStatMapper.recordAttemptCompletion).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attemptDelta: 1,
+        plannedCompletedDelta: 0,
+        plannedReviewCompletedDelta: 0,
+        plannedNewCompletedDelta: 0,
+      }),
+      mockClient,
+    );
+    expect(studyQueueService.buildTodayQueue).not.toHaveBeenCalled();
+  });
+
+  it('increments planned_review_completed_count for passed review attempt and preserves cleared state', async () => {
+    const taskGroupMapper = {
+      findById: jest.fn(async () => createTaskGroupRow()),
+    };
+    const taskProgressService = {
+      advance: jest.fn(async () =>
+        createAdvanceResult({
+          outcome: 'ADVANCED_NEXT_ROUND',
+          countsTowardPlan: true,
+          planBucket: 'REVIEW',
+        }),
+      ),
+    };
+    const dailyStudyStatMapper = {
+      recordAttemptCompletion: jest.fn(async () =>
+        createDailyStudyStatRow({
+          planned_review_completed_count: 1,
+          planned_new_completed_count: 0,
+          all_planned_cleared: true,
+          heatmap_level: 2,
+        }),
+      ),
+    };
+    const studyQueueService = {
+      buildTodayQueue: jest.fn(),
+    };
+
+    const hook = createAttemptCompletedHook({
+      taskGroupMapper,
+      taskProgressService,
+      dailyStudyStatMapper,
+      studyQueueService,
+    });
+
+    await hook(createHookParams(), mockClient);
+
+    expect(dailyStudyStatMapper.recordAttemptCompletion).toHaveBeenCalledTimes(1);
+    expect(dailyStudyStatMapper.recordAttemptCompletion).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attemptDelta: 1,
+        plannedCompletedDelta: 1,
+        plannedReviewCompletedDelta: 1,
+        plannedNewCompletedDelta: 0,
+        allPlannedCleared: false,
+        heatmapLevel: 0,
+      }),
+      mockClient,
+    );
+    expect(studyQueueService.buildTodayQueue).not.toHaveBeenCalled();
+  });
+
+  it('does not double-increment attempt_count on manual override', async () => {
+    const taskGroupMapper = {
+      findById: jest.fn(async () => createTaskGroupRow()),
+    };
+    const taskProgressService = {
+      advance: jest.fn(async () =>
+        createAdvanceResult({
+          outcome: 'FIRST_LEARN_DONE',
+          countsTowardPlan: true,
+          planBucket: 'NEW',
+        }),
+      ),
+    };
+    const dailyStudyStatMapper = {
+      recordAttemptCompletion: jest.fn(async () =>
+        createDailyStudyStatRow({
+          effective_study_sec: 400,
+          all_planned_cleared: false,
+        }),
+      ),
+    };
+    const studyQueueService = {
+      buildTodayQueue: jest.fn(async () => ({
+        studyDate: '2026-12-28',
+        reviewItems: [],
+        newItems: [],
+        completedCount: 1,
+        totalCount: 1,
+        overflowReviewCount: 0,
+        canExtraBatch: false,
+        allPlannedCleared: false,
+        effectiveStudySec: 400,
+        dailyNewLimit: 2,
+        dailyReviewLimit: 5,
+        extraReviewSlots: 0,
+        extraNewSlots: 0,
+        totalDueReviewCount: 0,
+        totalUnstartedNewCount: 0,
+      })),
+    };
+
+    const hook = createAttemptCompletedHook({
+      taskGroupMapper,
+      taskProgressService,
+      dailyStudyStatMapper,
+      studyQueueService,
+    });
+
+    await hook(
+      createHookParams({ status: 'MANUAL_PASSED', passed: true }),
+      mockClient,
+    );
+
+    expect(dailyStudyStatMapper.recordAttemptCompletion).toHaveBeenCalledTimes(2);
+    expect(dailyStudyStatMapper.recordAttemptCompletion).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        attemptDelta: 0,
+        plannedCompletedDelta: 1,
+        plannedReviewCompletedDelta: 0,
+        plannedNewCompletedDelta: 1,
+      }),
+      mockClient,
+    );
+    expect(dailyStudyStatMapper.recordAttemptCompletion).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        attemptDelta: 0,
+        allPlannedCleared: true,
+        heatmapLevel: 2,
+      }),
+      mockClient,
+    );
   });
 });

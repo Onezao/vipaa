@@ -139,6 +139,60 @@ describe('DashScopeVisionGateway', () => {
     expect(result.items).toEqual([]);
   });
 
+  it('handles unreadable responses when items is omitted', async () => {
+    const modelPayload = {
+      readable: false,
+      unreadableIndices: [2],
+    };
+
+    const gateway = new DashScopeVisionGateway({
+      apiKey: secretKey,
+      fetchFn: async () =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify(modelPayload),
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+    });
+
+    const result = await gateway.grade(sampleRequest);
+    expect(result.readable).toBe(false);
+    expect(result.unreadableIndices).toEqual([2]);
+    expect(result.items).toEqual([]);
+    expect(result.rawModelResponse).toEqual(modelPayload);
+  });
+
+  it('throws VLM_INVALID_RESPONSE (502) when readable is true and items is omitted', async () => {
+    const gateway = new DashScopeVisionGateway({
+      apiKey: secretKey,
+      fetchFn: async () =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({ readable: true }),
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+    });
+
+    await expect(gateway.grade(sampleRequest)).rejects.toMatchObject({
+      statusCode: 502,
+      errorCode: 'VLM_INVALID_RESPONSE',
+    });
+  });
+
   it('throws VLM_PROVIDER_ERROR on non-2xx status without leaking apiKey', async () => {
     const gateway = new DashScopeVisionGateway({
       apiKey: secretKey,

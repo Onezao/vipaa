@@ -14,6 +14,11 @@
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "test:integration": "npm run test:integration --workspace=@topeetop/vipaa-core",
+    "test:e2e:live": "playwright test -c e2e-live/playwright.config.ts",
+    "test:e2e:live:smoke": "playwright test -c e2e-live/playwright.config.ts --project=smoke",
+    "test:e2e:live:security": "playwright test -c e2e-live/playwright.config.ts --project=security",
+    "test:e2e:live:journeys": "playwright test -c e2e-live/playwright.config.ts --project=journeys",
+    "test:e2e:live:typecheck": "tsc -p e2e-live/tsconfig.json --noEmit",
     "lint": "npm run lint --workspaces --if-present",
     "dev:backend": "npm run dev --workspace=@topeetop/vipaa-backend",
     "dev:frontend": "npm run dev --workspace=@topeetop/vipaa-frontend",
@@ -46,6 +51,7 @@
     "zod": "^3.22.4"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/jest": "^29.5.14",
     "@types/node": "^22.10.2",
     "@types/pg": "^8.11.10",

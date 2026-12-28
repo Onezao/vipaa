@@ -8,6 +8,7 @@ import type { SubscriptionCodeMapper } from '../../db/SubscriptionCodeMapper.js'
 import type { SubscriptionMapper } from '../../db/SubscriptionMapper.js';
 import type { TaskGroupMapper } from '../../db/TaskGroupMapper.js';
 import type { TaskMapper } from '../../db/TaskMapper.js';
+import type { TaskProgressMapper } from '../../db/TaskProgressMapper.js';
 import type { TaskStepMapper } from '../../db/TaskStepMapper.js';
 import type { UserProfileMapper } from '../../db/UserProfileMapper.js';
 import type {
@@ -93,6 +94,7 @@ export interface TaskGroupServiceDeps {
   db: Pick<DatabaseService, 'executeTx'>;
   taskGroupMapper: TaskGroupMapper;
   taskMapper: TaskMapper;
+  taskProgressMapper: TaskProgressMapper;
   taskStepMapper: TaskStepMapper;
   subscriptionMapper: SubscriptionMapper;
   subscriptionCodeMapper: SubscriptionCodeMapper;
@@ -199,6 +201,7 @@ export class TaskGroupService {
   private readonly db: Pick<DatabaseService, 'executeTx'>;
   private readonly taskGroupMapper: TaskGroupMapper;
   private readonly taskMapper: TaskMapper;
+  private readonly taskProgressMapper: TaskProgressMapper;
   private readonly taskStepMapper: TaskStepMapper;
   private readonly subscriptionMapper: SubscriptionMapper;
   private readonly subscriptionCodeMapper: SubscriptionCodeMapper;
@@ -209,6 +212,7 @@ export class TaskGroupService {
     this.db = deps.db;
     this.taskGroupMapper = deps.taskGroupMapper;
     this.taskMapper = deps.taskMapper;
+    this.taskProgressMapper = deps.taskProgressMapper;
     this.taskStepMapper = deps.taskStepMapper;
     this.subscriptionMapper = deps.subscriptionMapper;
     this.subscriptionCodeMapper = deps.subscriptionCodeMapper;
@@ -548,6 +552,11 @@ export class TaskGroupService {
             'TASK_GROUP_HAS_SUBSCRIBERS',
           );
         }
+
+        await this.taskProgressMapper.deleteByGroup(group.id, client);
+        await this.taskStepMapper.deleteByTaskGroup(group.id, client);
+        await this.taskMapper.deleteByGroup(group.id, client);
+        await this.subscriptionCodeMapper.deleteByGroup(group.id, client);
 
         const deleted = await this.taskGroupMapper.deleteByIdAndCreator(
           group.id,
@@ -894,7 +903,11 @@ export class TaskGroupService {
       throw new ApiError('Task group not found', 404, 'TASK_GROUP_NOT_FOUND');
     }
     if (taskGroup.creator_account_id !== creatorAccountId) {
-      throw new ApiError('Forbidden task group access', 403, 'FORBIDDEN');
+      throw new ApiError(
+        'Forbidden task group access',
+        403,
+        'TASK_GROUP_FORBIDDEN',
+      );
     }
 
     const tasks = await this.taskMapper.listActiveByGroup(groupId);

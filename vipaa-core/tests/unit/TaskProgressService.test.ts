@@ -190,6 +190,7 @@ function createTaskProgressTestHarness(initialRow: TaskProgressRow | null = null
     },
     auditLogs,
     attemptRecordMapper,
+    taskProgressMapper,
     taskMapper,
     taskGroupMapper,
     subscriptionMapper,
@@ -536,5 +537,86 @@ describe('TaskProgressService', () => {
     expect(res.progress.status).toBe('UNSTARTED');
     expect(res.progress.deferred_to_tail_date).toBe('2026-12-27');
     expect(res.progress.next_due_date).toBeNull();
+  });
+
+  it('rejects deferToTail with 404 TASK_NOT_FOUND when task is missing or belongs to another group', async () => {
+    const h = createTaskProgressTestHarness(null);
+    const findTaskMock = h.taskMapper.findById as jest.MockedFunction<
+      TaskMapper['findById']
+    >;
+
+    findTaskMock.mockResolvedValueOnce(null);
+    await expect(
+      h.service.deferToTail({
+        accountId: 'acc_00000001',
+        taskId: 'tsk_missing1',
+        taskGroupId: 'grp_00000001',
+        today: '2026-12-27',
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 404,
+      errorCode: 'TASK_NOT_FOUND',
+    });
+
+    findTaskMock.mockResolvedValueOnce(
+      makeTask({ task_group_id: 'grp_other_01' }),
+    );
+    await expect(
+      h.service.deferToTail({
+        accountId: 'acc_00000001',
+        taskId: 'tsk_00000001',
+        taskGroupId: 'grp_00000001',
+        today: '2026-12-27',
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 404,
+      errorCode: 'TASK_NOT_FOUND',
+    });
+
+    expect(
+      h.taskProgressMapper.findByAccountAndTaskForUpdate,
+    ).not.toHaveBeenCalled();
+    expect(h.taskProgressMapper.upsertProgress).not.toHaveBeenCalled();
+  });
+
+  it('rejects deferToTail with 403 TASK_GROUP_NOT_SUBSCRIBED when caller is not subscribed or unsubscribed', async () => {
+    const h = createTaskProgressTestHarness(null);
+    const findSubMock = h.subscriptionMapper
+      .findByAccountAndGroup as jest.MockedFunction<
+      SubscriptionMapper['findByAccountAndGroup']
+    >;
+
+    findSubMock.mockResolvedValueOnce(null);
+    await expect(
+      h.service.deferToTail({
+        accountId: 'acc_00000001',
+        taskId: 'tsk_00000001',
+        taskGroupId: 'grp_00000001',
+        today: '2026-12-27',
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 403,
+      errorCode: 'TASK_GROUP_NOT_SUBSCRIBED',
+    });
+
+    findSubMock.mockResolvedValueOnce(
+      makeSubscription({ status: 'UNSUBSCRIBED' }),
+    );
+    await expect(
+      h.service.deferToTail({
+        accountId: 'acc_00000001',
+        taskId: 'tsk_00000001',
+        taskGroupId: 'grp_00000001',
+        today: '2026-12-27',
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 403,
+      errorCode: 'TASK_GROUP_NOT_SUBSCRIBED',
+    });
+
+    expect(
+      h.taskProgressMapper.findByAccountAndTaskForUpdate,
+    ).not.toHaveBeenCalled();
+    expect(h.taskProgressMapper.upsertProgress).not.toHaveBeenCalled();
   });
 });

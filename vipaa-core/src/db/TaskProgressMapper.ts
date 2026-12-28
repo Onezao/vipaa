@@ -193,4 +193,14 @@ export class TaskProgressMapper extends BaseMapper {
     );
     return Number(row?.total ?? 0);
   }
+
+  async deleteByGroup(taskGroupId: string, client?: DbClient): Promise<number> {
+    return this.execute(
+      `DELETE FROM vipaa.task_progress
+       WHERE task_group_id = $1
+       RETURNING 1`,
+      [taskGroupId],
+      client,
+    );
+  }
 }

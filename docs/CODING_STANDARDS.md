@@ -288,7 +288,7 @@ Vipaa 严格遵循 **[ENGINEERING_PLAYBOOK.md §4–§6](./ENGINEERING_PLAYBOOK.
 
 - **L1 单元 / L2 路由契约测试**：`npm test --workspace=@topeetop/vipaa-core`（同理 `vipaa-backend` / `vipaa-worker` / `vipaa-frontend`），或根目录 `npm test`。
 - **L3 真实 PostgreSQL 集成测试**：`npm run test:integration`（依托 `vipaa-core/tests/integration/` 临时库隔离执行）。
-- **L4 Playwright 端到端测试**：`npx playwright test`（现行前端 E2E 位于 `vipaa-frontend/e2e/`，全链路活体测试后续统一归口 `e2e-live/`）。
+- **L4 Playwright 端到端测试**：`npm run test:e2e:live`（真环境活体测试位于 `e2e-live/`，按项目过滤 `test:e2e:live:smoke` / `test:e2e:live:security` / `test:e2e:live:journeys`，类型检查 `test:e2e:live:typecheck`；Playwright 自动拉起并回收 frontend/backend/worker/stub 进程与 `vipaa_e2e_*` 临时库，依赖本地 PostgreSQL `127.0.0.1:5432` 与 Playwright Chromium 缓存；现行前端 Mock E2E 保留在 `vipaa-frontend/e2e/`，在 `vipaa-frontend/` 下运行 `npx playwright test`）。
 - **仓库级静态门禁**：
   - 工程规范全量扫描：`npm run audit:conventions`（即 `bash deploy/scripts/audit-conventions.sh`，覆盖 SQL 隔离、`process.env` 隔离、版权头、零自建 `new Pool`、禁跨包相对路径、`core:check`、禁 `src/__tests__/`、禁 Controller 直引 Mapper、强制角色后缀）；
   - 前端样式与原语审计：`npm run audit:ui --workspace=@topeetop/vipaa-frontend`；

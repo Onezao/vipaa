@@ -44,6 +44,7 @@ playwright-report-live/
 test-results/
 test-results-live/
 e2e-live/.auth/
+e2e-live/test-results/
 *.lcov
 
 # OS & Editor

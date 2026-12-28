@@ -376,8 +376,14 @@ onMounted(() => {
           </span>
         </div>
 
-        <div class="grid grid-cols-2 gap-2.5">
-          <div class="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5">
+        <div class="grid grid-cols-3 gap-2">
+          <div class="rounded-xl border border-slate-100 bg-slate-50 px-2.5 py-2.5">
+            <p class="text-[11px] text-slate-500">{{ t('records.detailStatus') }}</p>
+            <p class="mt-0.5 text-sm font-semibold text-slate-800">
+              {{ getStatusLabel(recordsStore.selectedRecord.status) }}
+            </p>
+          </div>
+          <div class="rounded-xl border border-slate-100 bg-slate-50 px-2.5 py-2.5">
             <p class="text-[11px] text-slate-500">{{ t('records.detailScore') }}</p>
             <p class="mt-0.5 text-base font-bold text-slate-900 tabular-nums">
               {{
@@ -387,7 +393,7 @@ onMounted(() => {
               }}
             </p>
           </div>
-          <div class="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5">
+          <div class="rounded-xl border border-slate-100 bg-slate-50 px-2.5 py-2.5">
             <p class="text-[11px] text-slate-500">{{ t('records.detailMode') }}</p>
             <p class="mt-0.5 text-sm font-semibold text-slate-800">
               {{ getModeLabel(recordsStore.selectedRecord.practice_mode) }}

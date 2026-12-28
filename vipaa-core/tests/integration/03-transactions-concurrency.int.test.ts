@@ -321,6 +321,7 @@ describe('L3 transactions and concurrency against real PostgreSQL', () => {
       db: ctx.db,
       taskGroupMapper,
       taskMapper,
+      taskProgressMapper,
       taskStepMapper,
       subscriptionMapper,
       subscriptionCodeMapper,

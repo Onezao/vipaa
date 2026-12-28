@@ -92,6 +92,7 @@ describe('L3 IDOR and account isolation against real PostgreSQL', () => {
       db: ctx.db,
       taskGroupMapper,
       taskMapper,
+      taskProgressMapper,
       taskStepMapper,
       subscriptionMapper,
       subscriptionCodeMapper,
@@ -159,7 +160,7 @@ describe('L3 IDOR and account isolation against real PostgreSQL', () => {
     await expectApiError(
       taskGroupService.listGroupTasks(base.learnerB.account_id, base.publicGroup.id),
       403,
-      'FORBIDDEN',
+      'TASK_GROUP_FORBIDDEN',
     );
     await expectApiError(
       taskGroupService.listGroupTasks(base.creator.account_id, 'GRPMISSING04'),

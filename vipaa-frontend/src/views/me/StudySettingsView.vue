@@ -34,11 +34,12 @@ async function handleSave(): Promise<void> {
     <section class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
       <form class="space-y-5" @submit.prevent="handleSave">
         <div class="space-y-1.5">
-          <label class="block text-xs font-semibold text-slate-700">
+          <label for="daily-new-limit" class="block text-xs font-semibold text-slate-700">
             {{ t('me.dailyNewLimitLabel') }}
           </label>
           <p class="text-[11px] text-slate-500">{{ t('me.dailyNewLimitHint') }}</p>
           <input
+            id="daily-new-limit"
             v-model.number="dailyNewLimit"
             type="number"
             min="1"
@@ -48,11 +49,12 @@ async function handleSave(): Promise<void> {
         </div>
 
         <div class="space-y-1.5">
-          <label class="block text-xs font-semibold text-slate-700">
+          <label for="daily-review-limit" class="block text-xs font-semibold text-slate-700">
             {{ t('me.dailyReviewLimitLabel') }}
           </label>
           <p class="text-[11px] text-slate-500">{{ t('me.dailyReviewLimitHint') }}</p>
           <input
+            id="daily-review-limit"
             v-model.number="dailyReviewLimit"
             type="number"
             min="1"
@@ -63,13 +65,14 @@ async function handleSave(): Promise<void> {
 
         <div class="flex items-start justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50 p-3">
           <div class="min-w-0">
-            <p class="text-xs font-semibold text-slate-800">{{ t('me.fuzzyPinyinLabel') }}</p>
+            <p id="fuzzy-pinyin-label" class="text-xs font-semibold text-slate-800">{{ t('me.fuzzyPinyinLabel') }}</p>
             <p class="mt-0.5 text-[11px] text-slate-500">{{ t('me.fuzzyPinyinHint') }}</p>
           </div>
           <button
             type="button"
             role="switch"
             :aria-checked="fuzzyPinyinEnabled"
+            aria-labelledby="fuzzy-pinyin-label"
             class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             :class="fuzzyPinyinEnabled ? 'bg-indigo-600' : 'bg-slate-300'"
             @click="fuzzyPinyinEnabled = !fuzzyPinyinEnabled"

@@ -571,35 +571,61 @@ export class TaskProgressService {
     input: DeferToTailInput,
     client?: DbClient,
   ): Promise<DeferToTailResult> {
-    const now = input.now ?? new Date();
-    const today = input.today ?? getBeijingDate(now);
+    const run = async (txClient?: DbClient): Promise<DeferToTailResult> => {
+      const now = input.now ?? new Date();
+      const today = input.today ?? getBeijingDate(now);
 
-    const existing = await this.taskProgressMapper.findByAccountAndTaskForUpdate(
-      input.accountId,
-      input.taskId,
-      client,
-    );
+      const task = await this.taskMapper.findById(input.taskId, txClient);
+      if (!task || task.task_group_id !== input.taskGroupId) {
+        throw new ApiError('Task not found', 404, 'TASK_NOT_FOUND');
+      }
 
-    const progress = await this.taskProgressMapper.upsertProgress(
-      {
-        id: existing?.id ?? generateShortUuid(),
-        accountId: input.accountId,
-        taskGroupId: input.taskGroupId,
-        taskId: input.taskId,
-        currentStepOrder: existing?.current_step_order ?? 1,
-        status: existing?.status ?? 'UNSTARTED',
-        completedReviewRounds: existing?.completed_review_rounds ?? 0,
-        nextDueDate: existing?.next_due_date ?? null,
-        firstFailedDate: existing?.first_failed_date ?? null,
+      const subscription = await this.subscriptionMapper.findByAccountAndGroup(
+        input.accountId,
+        task.task_group_id,
+        txClient,
+      );
+      if (!subscription || subscription.status !== 'SUBSCRIBED') {
+        throw new ApiError(
+          'Task group is not subscribed',
+          403,
+          'TASK_GROUP_NOT_SUBSCRIBED',
+        );
+      }
+
+      const existing =
+        await this.taskProgressMapper.findByAccountAndTaskForUpdate(
+          input.accountId,
+          input.taskId,
+          txClient,
+        );
+
+      const progress = await this.taskProgressMapper.upsertProgress(
+        {
+          id: existing?.id ?? generateShortUuid(),
+          accountId: input.accountId,
+          taskGroupId: input.taskGroupId,
+          taskId: input.taskId,
+          currentStepOrder: existing?.current_step_order ?? 1,
+          status: existing?.status ?? 'UNSTARTED',
+          completedReviewRounds: existing?.completed_review_rounds ?? 0,
+          nextDueDate: existing?.next_due_date ?? null,
+          firstFailedDate: existing?.first_failed_date ?? null,
+          deferredToTailDate: today,
+          deferredAt: now,
+        },
+        txClient,
+      );
+
+      return {
+        progress,
         deferredToTailDate: today,
-        deferredAt: now,
-      },
-      client,
-    );
-
-    return {
-      progress,
-      deferredToTailDate: today,
+      };
     };
+
+    if (!client && this.db) {
+      return this.db.executeTx((txClient) => run(txClient));
+    }
+    return run(client);
   }
 }

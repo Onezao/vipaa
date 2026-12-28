@@ -240,4 +240,14 @@ export class TaskMapper extends BaseMapper {
     );
     return affected > 0;
   }
+
+  async deleteByGroup(taskGroupId: string, client?: DbClient): Promise<number> {
+    return this.execute(
+      `DELETE FROM vipaa.tasks
+       WHERE task_group_id = $1
+       RETURNING 1`,
+      [taskGroupId],
+      client,
+    );
+  }
 }

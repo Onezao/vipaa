@@ -1,7 +1,7 @@
 /** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */
 
 import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
-import { ApiError, DatabaseService } from '@topeetop/shared-core';
+import { ApiError, DatabaseService, generateShortUuid } from '@topeetop/shared-core';
 import { AttemptMediaMapper } from '../../db/AttemptMediaMapper.js';
 import { AttemptRecordMapper } from '../../db/AttemptRecordMapper.js';
 import { ComplianceAuditLogMapper } from '../../db/ComplianceAuditLogMapper.js';
@@ -29,7 +29,10 @@ import {
   type CapabilityHandler,
 } from '../grading/CapabilityRegistry.js';
 import type { TaskStepRow, UserProfileRow } from '../../types/index.js';
-import { GradingOrchestratorService } from '../grading/GradingOrchestratorService.js';
+import {
+  GradingOrchestratorService,
+  type AttemptCompletedHook,
+} from '../grading/GradingOrchestratorService.js';
 import { getBeijingDate } from '../shared/date.utils.js';
 import { MediaService } from '../shared/MediaService.js';
 import { QuotaAndBreakerService } from '../shared/QuotaAndBreakerService.js';
@@ -40,7 +43,10 @@ import { StudyStatsService } from '../stats/StudyStatsService.js';
 import { SubscriptionCodeService } from '../content/SubscriptionCodeService.js';
 import { SubscriptionLibraryService } from '../content/SubscriptionLibraryService.js';
 import { TaskGroupService } from '../content/TaskGroupService.js';
-import { TaskProgressService } from '../study/TaskProgressService.js';
+import {
+  TaskProgressService,
+  computeHeatmapLevel,
+} from '../study/TaskProgressService.js';
 
 export interface VipaaRuntimeConfig {
   dbUrl: string;
@@ -115,6 +121,100 @@ const unconfiguredAuthDeactivator: AuthAccountDeactivator = {
   },
 };
 
+export interface AttemptCompletedHookDeps {
+  taskGroupMapper: Pick<TaskGroupMapper, 'findById'>;
+  taskProgressService: Pick<TaskProgressService, 'advance'>;
+  dailyStudyStatMapper: Pick<DailyStudyStatMapper, 'recordAttemptCompletion'>;
+  studyQueueService: Pick<StudyQueueService, 'buildTodayQueue'>;
+}
+
+export function createAttemptCompletedHook(
+  deps: AttemptCompletedHookDeps,
+): AttemptCompletedHook {
+  return async (params, client) => {
+    if (params.status !== 'FAILED' && !params.passed) {
+      return undefined;
+    }
+    const group = await deps.taskGroupMapper.findById(
+      params.taskGroupId,
+      client,
+    );
+    if (!group) {
+      return undefined;
+    }
+    const isManualOverride = params.status === 'MANUAL_PASSED';
+    const outcome = await deps.taskProgressService.advance(
+      {
+        accountId: params.accountId,
+        taskGroupId: params.taskGroupId,
+        taskId: params.taskId,
+        category: group.category,
+        minReviewRounds: group.min_review_rounds,
+        passed: params.passed,
+        isManualOverride,
+        isFreePractice: params.practiceMode === 'FREE',
+        today: params.attemptDate,
+      },
+      client,
+    );
+
+    const attemptDelta = isManualOverride ? 0 : 1;
+    const plannedCompletedDelta = outcome.countsTowardPlan ? 1 : 0;
+    const plannedReviewCompletedDelta =
+      outcome.countsTowardPlan && outcome.planBucket === 'REVIEW' ? 1 : 0;
+    const plannedNewCompletedDelta =
+      outcome.countsTowardPlan && outcome.planBucket === 'NEW' ? 1 : 0;
+
+    const statAfterIncrement =
+      await deps.dailyStudyStatMapper.recordAttemptCompletion(
+        {
+          id: generateShortUuid(),
+          accountId: params.accountId,
+          studyDate: params.attemptDate,
+          attemptDelta,
+          plannedCompletedDelta,
+          plannedReviewCompletedDelta,
+          plannedNewCompletedDelta,
+          allPlannedCleared: false,
+          heatmapLevel: 0,
+        },
+        client,
+      );
+
+    if (outcome.countsTowardPlan && !statAfterIncrement.all_planned_cleared) {
+      const queue = await deps.studyQueueService.buildTodayQueue(
+        {
+          accountId: params.accountId,
+          now: new Date(`${params.attemptDate}T04:00:00.000Z`),
+        },
+        client,
+      );
+      if (queue.reviewItems.length === 0 && queue.newItems.length === 0) {
+        const heatmapLevel = computeHeatmapLevel(
+          statAfterIncrement.effective_study_sec,
+          true,
+        );
+        await deps.dailyStudyStatMapper.recordAttemptCompletion(
+          {
+            id: generateShortUuid(),
+            accountId: params.accountId,
+            studyDate: params.attemptDate,
+            attemptDelta: 0,
+            plannedCompletedDelta: 0,
+            plannedReviewCompletedDelta: 0,
+            plannedNewCompletedDelta: 0,
+            allPlannedCleared: true,
+            heatmapLevel,
+          },
+          client,
+        );
+      }
+    }
+
+    return { progressOutcome: outcome };
+  };
+}
+
 export function createVipaaRuntime(config: VipaaRuntimeConfig): VipaaRuntime {
   const db = new DatabaseService({ connectionString: config.dbUrl });
 
@@ -173,6 +273,16 @@ export function createVipaaRuntime(config: VipaaRuntimeConfig): VipaaRuntime {
     subscriptionMapper,
     complianceAuditLogMapper,
   });
+  const studyQueueService = new StudyQueueService({
+    db,
+    userProfileMapper,
+    subscriptionMapper,
+    taskGroupMapper,
+    taskMapper,
+    taskProgressMapper,
+    dailyStudyStatMapper,
+    complianceAuditLogMapper,
+  });
   const gradingOrchestratorService = new GradingOrchestratorService({
     db,
     registry: capabilityRegistry,
@@ -182,30 +292,12 @@ export function createVipaaRuntime(config: VipaaRuntimeConfig): VipaaRuntime {
     dailyAiQuotaMapper,
     quotaAndBreakerService,
     mediaService,
-    onAttemptCompleted: async (params, client) => {
-      if (params.status === 'FAILED' || params.passed) {
-        const group = await taskGroupMapper.findById(params.taskGroupId, client);
-        if (!group) {
-          return undefined;
-        }
-        const outcome = await taskProgressService.advance(
-          {
-            accountId: params.accountId,
-            taskGroupId: params.taskGroupId,
-            taskId: params.taskId,
-            category: group.category,
-            minReviewRounds: group.min_review_rounds,
-            passed: params.passed,
-            isManualOverride: params.status === 'MANUAL_PASSED',
-            isFreePractice: params.practiceMode === 'FREE',
-            today: params.attemptDate,
-          },
-          client,
-        );
-        return { progressOutcome: outcome };
-      }
-      return undefined;
-    },
+    onAttemptCompleted: createAttemptCompletedHook({
+      taskGroupMapper,
+      taskProgressService,
+      dailyStudyStatMapper,
+      studyQueueService,
+    }),
   });
   const accountLifecycleService = new AccountLifecycleService({
     db,
@@ -219,6 +311,7 @@ export function createVipaaRuntime(config: VipaaRuntimeConfig): VipaaRuntime {
     db,
     taskGroupMapper,
     taskMapper,
+    taskProgressMapper,
     taskStepMapper,
     subscriptionMapper,
     subscriptionCodeMapper,
@@ -238,16 +331,6 @@ export function createVipaaRuntime(config: VipaaRuntimeConfig): VipaaRuntime {
     taskMapper,
     subscriptionMapper,
     taskProgressMapper,
-  });
-  const studyQueueService = new StudyQueueService({
-    db,
-    userProfileMapper,
-    subscriptionMapper,
-    taskGroupMapper,
-    taskMapper,
-    taskProgressMapper,
-    dailyStudyStatMapper,
-    complianceAuditLogMapper,
   });
   const studyHeartbeatService = new StudyHeartbeatService({
     dailyStudyStatMapper,

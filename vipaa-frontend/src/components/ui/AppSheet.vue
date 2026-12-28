@@ -1,6 +1,7 @@
 <!-- /** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */ -->
 <script setup lang="ts">
 import { onBeforeUnmount, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 interface AppSheetProps {
   open: boolean;
@@ -8,6 +9,7 @@ interface AppSheetProps {
 }
 
 const props = defineProps<AppSheetProps>();
+const { t } = useI18n();
 
 const emit = defineEmits<{
   close: [];
@@ -65,7 +67,7 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-            aria-label="Close"
+            :aria-label="t('common.close')"
             @click="emit('close')"
           >
             <svg

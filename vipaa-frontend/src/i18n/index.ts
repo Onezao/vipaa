@@ -4,6 +4,9 @@ import { createI18n } from 'vue-i18n';
 
 const messages = {
   'zh-CN': {
+    common: {
+      close: '关闭',
+    },
     app: {
       title: 'Vipaa 智能学习助手',
       subtitle: '间隔重复复习与多模态辅助学习平台',
@@ -374,6 +377,9 @@ const messages = {
     },
   },
   'en-US': {
+    common: {
+      close: 'Close',
+    },
     app: {
       title: 'Vipaa Learning Assistant',
       subtitle: 'Spaced repetition and multimodal study assistant',

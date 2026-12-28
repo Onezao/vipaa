@@ -19,9 +19,9 @@
 - [ ] **生产构建验证与分支合并**
   - 已补齐 Zero-Install Dockerfile（backend/worker/frontend）与 `scripts/build-prod-obfuscated.mjs`，并验证 `esbuild --minify` + `javascript-obfuscator` 双包打包混淆通过（零 SourceMap）。
   - 待用户确认后合并当前特性分支回 `main`（并按需执行 `npm run core:sync`）。
-- [ ] **L3 / L4 自动化测试补齐**（关联：[ENGINEERING_PLAYBOOK.md §5](./ENGINEERING_PLAYBOOK.md) · [CODING_STANDARDS.md §9](./CODING_STANDARDS.md)）
-  - **L3 真实 PostgreSQL 集成测试**：补齐 `vipaa-core/jest.integration.config.js`、`vipaa-core/tests/integration/helpers/{pgTestHarness,seedFactory}.ts` 及按序执行的 `NN-*.int.test.ts`（覆盖迁移、Mapper SQL、事务联动与 IDOR 隔离）。
-  - **L4 真环境 Playwright E2E 测试**：补齐 `e2e-live/{setup,fixtures,helpers,smoke,security,journeys}` 目录与核心用户旅程用例（登录/建组/订阅/复习/批改/统计闭环）。
+- [x] **L3 / L4 自动化测试补齐**（关联：[ENGINEERING_PLAYBOOK.md §5](./ENGINEERING_PLAYBOOK.md) · [CODING_STANDARDS.md §9](./CODING_STANDARDS.md)）
+  - **L3 真实 PostgreSQL 集成测试**：已补齐 `vipaa-core/jest.integration.config.js`、`vipaa-core/tests/integration/helpers/{pgTestHarness,seedFactory}.ts` 及 5 个按序执行的 `NN-*.int.test.ts`（53 用例，覆盖迁移、Mapper SQL、事务并发与 IDOR 隔离）；回归暴露并修复 PostgreSQL DATE 列被解析为 JS `Date` 的缺陷（`BaseMapper.ts` 统一返回 `YYYY-MM-DD` 字符串）。
+  - **L4 真环境 Playwright E2E 测试**：已补齐 `e2e-live/{setup,fixtures,helpers,smoke,security,journeys}`、`playwright.config.ts` 与根 `test:e2e:live*` 脚本（39 用例：setup 3 + smoke 7 / security 18 / journeys 11，覆盖登录、越权、AI 红线、创作、订阅、语音背诵闭环、拍照识别、TTS 合成与统计记录）；Playwright 自动拉起并回收 frontend/backend/worker/stub 进程与 `vipaa_e2e_*` 临时库，登录走真实 `@topeetop/auth-core`，ASR/VLM/TTS/S3 上游为本地确定性 stub。
 
 ---
 

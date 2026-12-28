@@ -169,4 +169,14 @@ export class SubscriptionCodeMapper extends BaseMapper {
       client,
     );
   }
+
+  async deleteByGroup(taskGroupId: string, client?: DbClient): Promise<number> {
+    return this.execute(
+      `DELETE FROM vipaa.subscription_codes
+       WHERE task_group_id = $1
+       RETURNING 1`,
+      [taskGroupId],
+      client,
+    );
+  }
 }
