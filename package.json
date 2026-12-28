@@ -21,7 +21,11 @@
     "build:core": "npm run build --workspace=@topeetop/vipaa-core",
     "core:check": "node scripts/sync-core-version.mjs --check",
     "core:sync": "node scripts/sync-core-version.mjs --sync",
-    "docs:check": "node scripts/check-context-map.mjs"
+    "docs:check": "node scripts/check-context-map.mjs",
+    "audit:conventions": "bash deploy/scripts/audit-conventions.sh",
+    "db:check-migrations": "node scripts/check-db-migrations.mjs --strict-idempotent",
+    "db:check-migrations:cold": "node scripts/check-db-migrations.mjs",
+    "db:check-schema-drift": "node scripts/check-db-migrations.mjs --compare-live"
   },
   "keywords": [
     "learning",

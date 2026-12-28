@@ -3,7 +3,7 @@
 > **[MANDATORY] 强制合规指令**:
 >
 > 1. 开工前先查 **[docs/CONTEXT_MAP.md](./docs/CONTEXT_MAP.md)**，按任务类型只读命中章节；**严禁整份加载** `DESIGN.md`、`docs/BUSINESS_RULES.md`、`docs/CODING_STANDARDS.md`、`docs/prd/m*.md`。需要抽取章节时用 `./scripts/doc-section.sh <file> <heading>`，或按 `rg` 命中行用 offset/limit 读取；仅当任务跨域时才扩展相邻章节。
-> 2. 完成后必须执行**举证式自检**：逐条核对 §1 红线与 CONTEXT_MAP 指定章节；前端附 `npm run audit:ui --workspace=@topeetop/vipaa-frontend`，后端附 `npm test --workspace=...` / `npm run build --workspace=...` 结果。未自检不得声称完成。
+> 2. 完成后必须执行**举证式自检**：逐条核对 §1 红线与 CONTEXT_MAP 指定章节；前端附 `npm run audit:ui --workspace=@topeetop/vipaa-frontend`，后端附 `npm run audit:conventions` + `npm test --workspace=...` / `npm run build --workspace=...` 结果。未自检不得声称完成。
 
 ---
 
@@ -27,7 +27,7 @@
 | `prototype/**.html` | `invoke_subagent` 派发 `Prototype-Designer` | 高质感、100% Tailwind、真实 Mock、390×812、`DESIGN.md` + `ui-ux-pro-max`；**严禁依赖 Google 静态资源，外部 CDN 仅允许 `https://cdn.tailwindcss.com` 与 `https://unpkg.com/lucide@latest`**；完成后 Node.js VM 语法校验并交付 |
 | `docs/guides/**` | 自动 | `docs/USER_GUIDE_STANDARDS.md` + `writing-documentation-with-diataxis` (`write-guide`)；`.html` 同步 `frontend-design`，单文件零服务器 |
 | `docs/tdd/**/*.md` | 自动 | `docs/TDD_STANDARDS.md` + `technical-design-doc-creator`；禁止私自替换选型；文末附自检表 |
-| 业务源码 / 迁移脚本 | 自动 | `subagent-driven-development`（读 `SKILL.md`、实施 + Reviewer 复核、补/改单测、`npm test` + `npm run build`、架构自检）；仍受 §3 Git 门禁约束 |
+| 业务源码 / 迁移脚本（`.ts` / `.vue` / `.sql`，不论改动行数） | 自动（严禁主会话内联直改） | `subagent-driven-development`（先读 `SKILL.md`、实施子代理 + 独立 Reviewer 复核、补/改单测、`npm run audit:conventions` + `npm test` + `npm run build`、架构自检）；仍受 §3 Git 门禁约束 |
 | PRD + 原型同一需求 | 两阶段 | **Docs First**：主会话先 PRD 封板，再派发 Prototype；禁止原型发明业务逻辑 |
 
 ---
@@ -48,13 +48,13 @@
 - **Git 门禁**：重大重构/中大型功能必须提醒用户建 `feat/*` 或 `refactor/*` 分支，禁止直接大规模提交 `main`；使用 Conventional Commits（`feat:` / `fix:` / `refactor:` / `chore:` / `docs:`）；**未经用户确认严禁执行 `git add` / `commit` / `push` / `tag`**。
 - **Core 版本联动门禁**：调用通用 `git-master`（或准备提交/打 Tag）前，必须先执行 `npm run core:check`；若 `vipaa-core/src/**/*.ts`、构建配置或 `vipaa-core/package.json` 元数据自上次升版以来有变动，或下游依赖不一致，必须先执行 `npm run core:sync` 递增 `vipaa-core` 版本并同步更新 `vipaa-backend`、`vipaa-worker` 与根 `package-lock.json`。
 - **依赖同步**：修改 `package.json` 后必须调用 `dependency-sync`。
-- **规范文档同步门禁**：修改 `DESIGN.md`、`docs/BUSINESS_RULES.md`、`docs/CODING_STANDARDS.md`、`docs/TDD_STANDARDS.md`、`docs/GLOSSARY.md`、`docs/USER_GUIDE_STANDARDS.md`、`docs/prd/*.md`、`docs/tdd/*.md` 的章节标题或编号后，必须同步更新 `docs/CONTEXT_MAP.md`，并在收尾前运行 `npm run docs:check`；未通过不得声称完成。
+- **规范文档同步门禁**：修改 `DESIGN.md`、`docs/BUSINESS_RULES.md`、`docs/ENGINEERING_PLAYBOOK.md`、`docs/CODING_STANDARDS.md`、`docs/TDD_STANDARDS.md`、`docs/GLOSSARY.md`、`docs/USER_GUIDE_STANDARDS.md`、`docs/prd/*.md`、`docs/tdd/*.md` 的章节标题或编号后，必须同步更新 `docs/CONTEXT_MAP.md`，并在收尾前运行 `npm run docs:check`；未通过不得声称完成。
 - **构建/测试命令顺序**：必须 `npm run build --workspace=...` / `npm test --workspace=...`，禁止 `npm --workspace=... run build`。
 
 ### Token 成本与上下文治理 (Token Budget & Context Governance)
 
 - 开工前冻结 scope / AC / 非目标；中途变更先更新 brief/PRD/TDD 再继续。
-- 执行强度：小型机械改动（≤3 文件、无风险域）主会话内联 + 测试/构建 + 一次复核；中型 2–3 个任务，每任务最多 1 实施 + 1 复核；高风险/跨域执行完整 `subagent-driven-development`。
+- 执行强度：**凡涉及 `.ts` / `.vue` / `.sql` 业务源码与迁移脚本，不论改动行数多少，一律走 `subagent-driven-development`（实施子代理 + 独立 Reviewer 复核），严禁主会话内联直改**；仅纯文档 / 配置的机械改动（≤3 文件、无风险域）可主会话内联并做一次复核。中型 2–3 个任务，每任务最多 1 实施 + 1 复核；高风险/跨域执行完整 `subagent-driven-development`。
 - 风险域优先：AI 批改判分与熔断、复习曲线调度、权限/OpenAPI Key、状态机、DB 迁移、缓存边界、跨包契约一律按高风险。
 - 未获用户明确授权不得降档；档位与授权记入 SDD 台账。
 - **大文件分批写入**：当需要生成或更新体积较大的文件（如长篇 PRD、TDD、大型原型或复杂文档）时，可按逻辑章节分批写入，避免单次输出超限或中断。
@@ -91,7 +91,8 @@
 |---|---|---|
 | 术语 | `docs/GLOSSARY.md` | 标准中文词、英文 UI 对照、禁用词 |
 | 视觉交互 | `DESIGN.md` | 角色工作台、设计令牌、热力图色彩、Tailwind、PWA、i18n |
-| 架构编码 | `docs/CODING_STANDARDS.md` | Monorepo、C/S/M、DI、Schema/短 ID、Zod、ApiError、S3、Telemetry、构建 |
+| 架构编码 | `docs/CODING_STANDARDS.md` | Monorepo、C/S/M、DI、Schema/短 ID、Zod、ApiError、S3、Telemetry、构建、测试门禁 |
+| 工程目录与测试 | `docs/ENGINEERING_PLAYBOOK.md` | 通用 Monorepo 目录、分层边界、全栈命名、四层测试、静态门禁（零业务耦合） |
 | TDD 选型 | `docs/TDD_STANDARDS.md` | DB、缓存、PWA、AI 模型网关、异步/定时、i18n、安全设计 |
 | 业务规则 | `docs/BUSINESS_RULES.md` | 任务模型、复习曲线引擎、AI 批改与人工覆写、配额熔断与统计边界 |
 | 用户手册 | `docs/USER_GUIDE_STANDARDS.md` | 读者视角、零技术词、流程图、单文件 HTML |
