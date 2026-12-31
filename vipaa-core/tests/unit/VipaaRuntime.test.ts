@@ -348,6 +348,318 @@ describe('createVipaaRuntime helpers', () => {
     });
   });
 
+  describe('loadStudyTaskDetail', () => {
+    it('returns task detail for task group creator without querying subscriptions', async () => {
+      const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+      const task = createTaskRow({ title: 'Wang Lu Shan Pu Bu' });
+      const group = createTaskGroupRow({
+        title: 'Primary school poems',
+        category: 'SPACED_REPETITION',
+      });
+      const step = createTaskStepRow({
+        step_order: 1,
+        capability_key: 'voice_recite',
+        payload: {
+          reference_text: 'Zhao xiang lu sheng zi yan',
+          language: 'zh-CN',
+        },
+      });
+
+      mockExecuteQuery
+        .mockResolvedValueOnce([task])
+        .mockResolvedValueOnce([group])
+        .mockResolvedValueOnce([step]);
+
+      const detail = await runtime.loadStudyTaskDetail({
+        accountId: 'owner0000001',
+        taskId: task.id,
+      });
+
+      expect(detail).toEqual({
+        taskId: task.id,
+        taskGroupId: group.id,
+        taskGroupTitle: 'Primary school poems',
+        taskTitle: 'Wang Lu Shan Pu Bu',
+        category: 'SPACED_REPETITION',
+        capabilityKey: 'voice_recite',
+        stepId: step.id,
+        stepOrder: 1,
+        promptText: 'Zhao xiang lu sheng zi yan',
+      });
+      expect(mockExecuteQuery).toHaveBeenCalledTimes(3);
+      expect(mockExecuteQuery).toHaveBeenNthCalledWith(
+        3,
+        expect.stringContaining('FROM vipaa.task_steps'),
+        [[task.id]],
+      );
+    });
+
+    it('returns task detail for an active subscriber', async () => {
+      const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+      const task = createTaskRow();
+      const group = createTaskGroupRow();
+      const subscription = createSubscriptionRow({ status: 'SUBSCRIBED' });
+      const step = createTaskStepRow();
+
+      mockExecuteQuery
+        .mockResolvedValueOnce([task])
+        .mockResolvedValueOnce([group])
+        .mockResolvedValueOnce([subscription])
+        .mockResolvedValueOnce([step]);
+
+      const detail = await runtime.loadStudyTaskDetail({
+        accountId: 'subsc0000001',
+        taskId: task.id,
+      });
+
+      expect(detail.taskId).toBe(task.id);
+      expect(detail.taskGroupId).toBe(group.id);
+      expect(detail.stepId).toBe(step.id);
+      expect(mockExecuteQuery).toHaveBeenCalledTimes(4);
+    });
+
+    it('throws 403 FORBIDDEN when account is neither creator nor subscriber', async () => {
+      const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+      const task = createTaskRow();
+      const group = createTaskGroupRow();
+
+      mockExecuteQuery
+        .mockResolvedValueOnce([task])
+        .mockResolvedValueOnce([group])
+        .mockResolvedValueOnce([]);
+
+      await expect(
+        runtime.loadStudyTaskDetail({
+          accountId: 'stranger0001',
+          taskId: task.id,
+        }),
+      ).rejects.toMatchObject({
+        statusCode: 403,
+        errorCode: 'FORBIDDEN',
+      } as Partial<ApiError>);
+      expect(mockExecuteQuery).toHaveBeenCalledTimes(3);
+    });
+
+    it('throws 403 FORBIDDEN when subscription exists but is UNSUBSCRIBED', async () => {
+      const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+      const task = createTaskRow();
+      const group = createTaskGroupRow();
+      const subscription = createSubscriptionRow({ status: 'UNSUBSCRIBED' });
+
+      mockExecuteQuery
+        .mockResolvedValueOnce([task])
+        .mockResolvedValueOnce([group])
+        .mockResolvedValueOnce([subscription]);
+
+      await expect(
+        runtime.loadStudyTaskDetail({
+          accountId: 'subsc0000001',
+          taskId: task.id,
+        }),
+      ).rejects.toMatchObject({
+        statusCode: 403,
+        errorCode: 'FORBIDDEN',
+      } as Partial<ApiError>);
+    });
+
+    it('throws 404 TASK_NOT_FOUND when task does not exist', async () => {
+      const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+      mockExecuteQuery.mockResolvedValueOnce([]);
+
+      await expect(
+        runtime.loadStudyTaskDetail({
+          accountId: 'owner0000001',
+          taskId: 'missing00001',
+        }),
+      ).rejects.toMatchObject({
+        statusCode: 404,
+        errorCode: 'TASK_NOT_FOUND',
+      } as Partial<ApiError>);
+      expect(mockExecuteQuery).toHaveBeenCalledTimes(1);
+    });
+
+    it('throws 404 TASK_NOT_FOUND when task status is not ACTIVE', async () => {
+      const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+      const removedTask = createTaskRow({ status: 'REMOVED' });
+      mockExecuteQuery.mockResolvedValueOnce([removedTask]);
+
+      await expect(
+        runtime.loadStudyTaskDetail({
+          accountId: 'owner0000001',
+          taskId: removedTask.id,
+        }),
+      ).rejects.toMatchObject({
+        statusCode: 404,
+        errorCode: 'TASK_NOT_FOUND',
+      } as Partial<ApiError>);
+      expect(mockExecuteQuery).toHaveBeenCalledTimes(1);
+    });
+
+    it('throws 404 TASK_GROUP_NOT_FOUND when task group does not exist', async () => {
+      const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+      const task = createTaskRow();
+      mockExecuteQuery.mockResolvedValueOnce([task]).mockResolvedValueOnce([]);
+
+      await expect(
+        runtime.loadStudyTaskDetail({
+          accountId: 'owner0000001',
+          taskId: task.id,
+        }),
+      ).rejects.toMatchObject({
+        statusCode: 404,
+        errorCode: 'TASK_GROUP_NOT_FOUND',
+      } as Partial<ApiError>);
+      expect(mockExecuteQuery).toHaveBeenCalledTimes(2);
+    });
+
+    it('throws 404 TASK_STEP_NOT_FOUND when task has no steps', async () => {
+      const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+      const task = createTaskRow();
+      const group = createTaskGroupRow();
+      mockExecuteQuery
+        .mockResolvedValueOnce([task])
+        .mockResolvedValueOnce([group])
+        .mockResolvedValueOnce([]);
+
+      await expect(
+        runtime.loadStudyTaskDetail({
+          accountId: 'owner0000001',
+          taskId: task.id,
+        }),
+      ).rejects.toMatchObject({
+        statusCode: 404,
+        errorCode: 'TASK_STEP_NOT_FOUND',
+      } as Partial<ApiError>);
+      expect(mockExecuteQuery).toHaveBeenCalledTimes(3);
+    });
+
+    it('prefers payload.prompt over payload.reference_text and omits answer fields', async () => {
+      const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+      const task = createTaskRow();
+      const group = createTaskGroupRow();
+      const step = createTaskStepRow({
+        capability_key: 'vision_blanks',
+        payload: {
+          prompt: 'Fill in the blanks',
+          reference_text: 'Reference text',
+          blanks: ['correct answer'],
+          expected_answers: ['correct answer'],
+        },
+      });
+
+      mockExecuteQuery
+        .mockResolvedValueOnce([task])
+        .mockResolvedValueOnce([group])
+        .mockResolvedValueOnce([step]);
+
+      const detail = await runtime.loadStudyTaskDetail({
+        accountId: 'owner0000001',
+        taskId: task.id,
+      });
+
+      expect(detail.promptText).toBe('Fill in the blanks');
+      expect(detail).not.toHaveProperty('payload');
+      expect(detail).not.toHaveProperty('blanks');
+      expect(detail).not.toHaveProperty('expected_answers');
+      expect(JSON.stringify(detail)).not.toContain('correct answer');
+      expect(JSON.stringify(detail)).not.toContain('expected_answers');
+    });
+
+    it('falls back to payload.reference_text when payload.prompt is empty', async () => {
+      const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+      const task = createTaskRow({ title: 'Fallback Title' });
+      const group = createTaskGroupRow();
+      const step = createTaskStepRow({
+        payload: { prompt: '   ', reference_text: 'Reference text' },
+      });
+
+      mockExecuteQuery
+        .mockResolvedValueOnce([task])
+        .mockResolvedValueOnce([group])
+        .mockResolvedValueOnce([step]);
+
+      const detail = await runtime.loadStudyTaskDetail({
+        accountId: 'owner0000001',
+        taskId: task.id,
+      });
+
+      expect(detail.promptText).toBe('Reference text');
+    });
+
+    it('falls back to task title when payload has no usable prompt text', async () => {
+      const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+      const task = createTaskRow({ title: 'Fallback Title' });
+      const group = createTaskGroupRow();
+      const step = createTaskStepRow({
+        payload: { prompt: 42, reference_text: '' },
+      });
+
+      mockExecuteQuery
+        .mockResolvedValueOnce([task])
+        .mockResolvedValueOnce([group])
+        .mockResolvedValueOnce([step]);
+
+      const detail = await runtime.loadStudyTaskDetail({
+        accountId: 'owner0000001',
+        taskId: task.id,
+      });
+
+      expect(detail.promptText).toBe('Fallback Title');
+    });
+
+    it('returns the first step returned by listByTaskIds ordered by step_order', async () => {
+      const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+      const task = createTaskRow();
+      const group = createTaskGroupRow();
+      const firstStep = createTaskStepRow({
+        id: 'step00000001',
+        step_order: 1,
+        payload: { prompt: 'First prompt' },
+      });
+      const secondStep = createTaskStepRow({
+        id: 'step00000002',
+        step_order: 2,
+        payload: { prompt: 'Second prompt' },
+      });
+
+      mockExecuteQuery
+        .mockResolvedValueOnce([task])
+        .mockResolvedValueOnce([group])
+        .mockResolvedValueOnce([firstStep, secondStep]);
+
+      const detail = await runtime.loadStudyTaskDetail({
+        accountId: 'owner0000001',
+        taskId: task.id,
+      });
+
+      expect(detail.stepId).toBe(firstStep.id);
+      expect(detail.stepOrder).toBe(1);
+      expect(detail.promptText).toBe('First prompt');
+    });
+
+    it('returns detail even when task group status is TAKEDOWN', async () => {
+      const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+      const task = createTaskRow();
+      const group = createTaskGroupRow({ status: 'TAKEDOWN' });
+      const subscription = createSubscriptionRow({ status: 'SUBSCRIBED' });
+      const step = createTaskStepRow();
+
+      mockExecuteQuery
+        .mockResolvedValueOnce([task])
+        .mockResolvedValueOnce([group])
+        .mockResolvedValueOnce([subscription])
+        .mockResolvedValueOnce([step]);
+
+      const detail = await runtime.loadStudyTaskDetail({
+        accountId: 'subsc0000001',
+        taskId: task.id,
+      });
+
+      expect(detail.taskGroupId).toBe(group.id);
+      expect(detail.stepId).toBe(step.id);
+    });
+  });
+
   describe('getUserProfile and updateUserProfile', () => {
     it('getUserProfile returns existing profile row without inserting', async () => {
       const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });

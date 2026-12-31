@@ -49,6 +49,29 @@ export class StudyController {
     return reply.status(200).send(result);
   }
 
+  async getTaskDetail(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    params: StudyTaskIdParamsInput,
+  ): Promise<FastifyReply> {
+    const accountId = requireAccountId(request.authAccountId);
+
+    if (!this.deps.loadStudyTaskDetail) {
+      throw new ApiError(
+        'Study task detail service unavailable',
+        503,
+        'SERVICE_UNAVAILABLE',
+      );
+    }
+
+    const result = await this.deps.loadStudyTaskDetail({
+      accountId,
+      taskId: params.taskId,
+    });
+
+    return reply.status(200).send(result);
+  }
+
   async deferTail(
     request: FastifyRequest,
     reply: FastifyReply,

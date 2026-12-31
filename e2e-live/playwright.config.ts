@@ -92,6 +92,13 @@ function resolveExecutablePath(): string | undefined {
 
 const executablePath = resolveExecutablePath();
 
+// Headless Chromium synthesizes a non-silent audio track for getUserMedia with
+// these flags, so VoiceReciteRunner's RMS/duration silence precheck passes.
+const FAKE_MEDIA_ARGS = [
+  '--use-fake-device-for-media-stream',
+  '--use-fake-ui-for-media-stream',
+];
+
 export default defineConfig({
   testDir: './',
   outputDir: './test-results-live',
@@ -106,9 +113,13 @@ export default defineConfig({
     hasTouch: true,
     locale: 'zh-CN',
     timezoneId: 'Asia/Shanghai',
+    permissions: ['microphone'],
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
-    ...(executablePath ? { launchOptions: { executablePath } } : {}),
+    launchOptions: {
+      args: [...FAKE_MEDIA_ARGS],
+      ...(executablePath ? { executablePath } : {}),
+    },
   },
   projects: [
     {

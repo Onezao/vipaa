@@ -70,6 +70,17 @@ describe('backend.composition', () => {
       stepPayload: { text: 'sample' },
       taskContentSnapshot: { title: 'Sample Task' },
     };
+    const mockTaskDetail = {
+      taskId: 'tsk123456789',
+      taskGroupId: 'grp123456789',
+      taskGroupTitle: 'Sample Group',
+      taskTitle: 'Sample Task',
+      category: 'SPACED_REPETITION',
+      capabilityKey: 'voice_recite',
+      stepId: 'stp123456789',
+      stepOrder: 1,
+      promptText: 'sample',
+    };
 
     const fakeRuntime = {
       quotaAndBreakerService: { kind: 'quota' },
@@ -85,6 +96,7 @@ describe('backend.composition', () => {
       studyStatsService: { kind: 'stats' },
       studyRecordQueryService: { kind: 'recordQuery' },
       loadGradingStepContext: jest.fn().mockResolvedValue(mockContext),
+      loadStudyTaskDetail: jest.fn().mockResolvedValue(mockTaskDetail),
     } as unknown as VipaaRuntime;
 
     const verifyAccessToken = jest
@@ -122,5 +134,15 @@ describe('backend.composition', () => {
       stepId: 'stp123456789',
     });
     expect(contextResult).toEqual(mockContext);
+
+    const detailResult = await deps.loadStudyTaskDetail?.({
+      accountId: 'acc123456789',
+      taskId: 'tsk123456789',
+    });
+    expect(fakeRuntime.loadStudyTaskDetail).toHaveBeenCalledWith({
+      accountId: 'acc123456789',
+      taskId: 'tsk123456789',
+    });
+    expect(detailResult).toEqual(mockTaskDetail);
   });
 });

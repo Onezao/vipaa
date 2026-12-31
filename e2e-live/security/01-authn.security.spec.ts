@@ -79,6 +79,7 @@ test.describe('L4 security: authentication', () => {
       body?: Record<string, unknown>;
     }> = [
       { method: 'GET', path: '/api/vipaa/v1/study/today-queue' },
+      { method: 'GET', path: '/api/vipaa/v1/study/tasks/TSKSTRTCN001' },
       { method: 'GET', path: '/api/vipaa/v1/library/subscriptions' },
       { method: 'POST', path: '/api/vipaa/v1/creator/task-groups', body: {} },
     ];

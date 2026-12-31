@@ -4,16 +4,21 @@ import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import AppDialog from '@/components/ui/AppDialog.vue';
+import { ApiClientError } from '@/api/client';
+import { resolveErrorMessage } from '@/i18n';
 import { useLibraryStore } from '@/stores/library.store';
+import { useStudyStore } from '@/stores/study.store';
 
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
 const libraryStore = useLibraryStore();
+const studyStore = useStudyStore();
 
 const groupId = computed(() => String(route.params.groupId ?? ''));
 const unsubscribeOpen = ref(false);
 const errorMessage = ref('');
+const startLoading = ref(false);
 
 const activeItem = computed(
   () => libraryStore.subscriptions.find((item) => item.taskGroupId === groupId.value) ?? null
@@ -76,6 +81,29 @@ async function handleRestore(): Promise<void> {
     await libraryStore.fetchSubscriptions();
   } catch (err) {
     errorMessage.value = err instanceof Error ? err.message : t('errors.UNKNOWN');
+  }
+}
+
+async function handleStartStudy(): Promise<void> {
+  if (startLoading.value) {
+    return;
+  }
+  startLoading.value = true;
+  errorMessage.value = '';
+  try {
+    const queue = await studyStore.fetchTodayQueue();
+    const items = [...(queue.reviewItems ?? []), ...(queue.newItems ?? [])];
+    const firstInGroup = items.find((item) => item.taskGroupId === groupId.value);
+    if (firstInGroup) {
+      router.push({ name: 'study', params: { taskId: firstInGroup.taskId } });
+    } else {
+      errorMessage.value = t('library.noPendingTask');
+    }
+  } catch (err) {
+    errorMessage.value =
+      err instanceof ApiClientError ? resolveErrorMessage(err.code) : t('errors.UNKNOWN');
+  } finally {
+    startLoading.value = false;
   }
 }
 
@@ -156,8 +184,9 @@ onMounted(() => {
         <button
           v-if="!isRemoved"
           type="button"
-          class="inline-flex h-10 w-full items-center justify-center rounded-xl bg-indigo-600 text-sm font-semibold text-white transition hover:bg-indigo-700"
-          @click="router.push({ name: 'home' })"
+          :disabled="startLoading"
+          class="inline-flex h-10 w-full items-center justify-center rounded-xl bg-indigo-600 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+          @click="handleStartStudy"
         >
           {{ t('library.startStudy') }}
         </button>

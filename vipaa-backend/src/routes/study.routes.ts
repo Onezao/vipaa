@@ -43,6 +43,15 @@ export function registerStudyRoutes(
     },
   );
 
+  app.get(
+    '/api/vipaa/v1/study/tasks/:taskId',
+    { preHandler: authGuard },
+    async (request, reply) => {
+      const params = taskIdParamsSchema.parse(request.params);
+      return controller.getTaskDetail(request, reply, params);
+    },
+  );
+
   app.post(
     '/api/vipaa/v1/study/tasks/:taskId/defer-tail',
     { preHandler: authGuard },

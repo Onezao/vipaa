@@ -137,7 +137,7 @@ export const router = createRouter({
     {
       path: '/study/:taskId',
       name: 'study',
-      component: () => import('@/views/study/StudyView.vue'),
+      component: () => import('@/views/study/StudySessionView.vue'),
       meta: {
         showTabBar: false,
         showBack: true,

@@ -2,6 +2,7 @@
 
 export {
   createVipaaRuntime,
+  type StudyTaskDetail,
   type VipaaRuntime,
   type VipaaRuntimeConfig,
 } from './VipaaRuntime.js';

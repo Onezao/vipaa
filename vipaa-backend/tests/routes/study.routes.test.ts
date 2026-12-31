@@ -1,6 +1,7 @@
 /** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */
 
-import type { UserProfileRow } from '@topeetop/vipaa-core';
+import { ApiError } from '@topeetop/shared-core';
+import type { StudyTaskDetail, UserProfileRow } from '@topeetop/vipaa-core';
 import { buildApp } from '../../src/app.js';
 import type { BackendDeps } from '../../src/composition/backend.composition.js';
 
@@ -8,9 +9,22 @@ const AUTH_HEADERS = {
   authorization: 'Bearer valid-test-token',
 };
 
+const STUDY_TASK_DETAIL: StudyTaskDetail = {
+  taskId: 'tsk123456789',
+  taskGroupId: 'grp123456789',
+  taskGroupTitle: 'Primary school poems',
+  taskTitle: 'Wang Lu Shan Pu Bu',
+  category: 'SPACED_REPETITION',
+  capabilityKey: 'voice_recite',
+  stepId: 'stp123456789',
+  stepOrder: 1,
+  promptText: 'Zhao xiang lu sheng zi yan',
+};
+
 function makeBaseDeps(overrides: Partial<BackendDeps> = {}): BackendDeps {
   return {
     verifyAccessToken: jest.fn().mockResolvedValue({ accountId: 'acc123456789' }),
+    loadStudyTaskDetail: jest.fn().mockResolvedValue(STUDY_TASK_DETAIL),
     accountLifecycleService: {
       requestAccountDeletion: jest.fn(),
       getAccountStatus: jest.fn().mockResolvedValue('ACTIVE'),
@@ -237,6 +251,85 @@ describe('study.routes (/api/vipaa/v1/study/* and /api/vipaa/v1/me/study-setting
       accountId: 'acc123456789',
       taskId: 'tsk123456789',
     });
+    await app.close();
+  });
+
+  it('returns study task detail for authenticated account', async () => {
+    const deps = makeBaseDeps();
+    const app = await buildApp(deps);
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/vipaa/v1/study/tasks/tsk123456789',
+      headers: AUTH_HEADERS,
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual(STUDY_TASK_DETAIL);
+    expect(deps.loadStudyTaskDetail).toHaveBeenCalledWith({
+      accountId: 'acc123456789',
+      taskId: 'tsk123456789',
+    });
+    await app.close();
+  });
+
+  it('requires authentication for study task detail', async () => {
+    const deps = makeBaseDeps();
+    const app = await buildApp(deps);
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/vipaa/v1/study/tasks/tsk123456789',
+    });
+
+    expect(response.statusCode).toBe(401);
+    expect(response.json().error.code).toBe('UNAUTHORIZED');
+    expect(deps.loadStudyTaskDetail).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('propagates 403 and 404 ApiErrors from loadStudyTaskDetail', async () => {
+    const loadStudyTaskDetail = jest
+      .fn()
+      .mockRejectedValueOnce(
+        new ApiError('Account does not have access to this task', 403, 'FORBIDDEN'),
+      )
+      .mockRejectedValueOnce(
+        new ApiError('Task not found', 404, 'TASK_NOT_FOUND'),
+      );
+    const deps = makeBaseDeps({ loadStudyTaskDetail });
+    const app = await buildApp(deps);
+
+    const forbidden = await app.inject({
+      method: 'GET',
+      url: '/api/vipaa/v1/study/tasks/tsk123456789',
+      headers: AUTH_HEADERS,
+    });
+    expect(forbidden.statusCode).toBe(403);
+    expect(forbidden.json().error.code).toBe('FORBIDDEN');
+
+    const notFound = await app.inject({
+      method: 'GET',
+      url: '/api/vipaa/v1/study/tasks/tsk123456789',
+      headers: AUTH_HEADERS,
+    });
+    expect(notFound.statusCode).toBe(404);
+    expect(notFound.json().error.code).toBe('TASK_NOT_FOUND');
+    await app.close();
+  });
+
+  it('returns 503 SERVICE_UNAVAILABLE when loadStudyTaskDetail is unavailable', async () => {
+    const deps = makeBaseDeps({ loadStudyTaskDetail: undefined });
+    const app = await buildApp(deps);
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/vipaa/v1/study/tasks/tsk123456789',
+      headers: AUTH_HEADERS,
+    });
+
+    expect(response.statusCode).toBe(503);
+    expect(response.json().error.code).toBe('SERVICE_UNAVAILABLE');
     await app.close();
   });
 });

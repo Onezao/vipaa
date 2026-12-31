@@ -28,7 +28,12 @@ import {
   CapabilityRegistry,
   type CapabilityHandler,
 } from '../grading/CapabilityRegistry.js';
-import type { TaskStepRow, UserProfileRow } from '../../types/index.js';
+import type {
+  CapabilityKey,
+  TaskGroupCategory,
+  TaskStepRow,
+  UserProfileRow,
+} from '../../types/index.js';
 import {
   GradingOrchestratorService,
   type AttemptCompletedHook,
@@ -73,6 +78,18 @@ export interface GradingStepContext {
   taskContentSnapshot: Record<string, unknown>;
 }
 
+export interface StudyTaskDetail {
+  taskId: string;
+  taskGroupId: string;
+  taskGroupTitle: string;
+  taskTitle: string;
+  category: TaskGroupCategory;
+  capabilityKey: CapabilityKey;
+  stepId: string;
+  stepOrder: number;
+  promptText: string;
+}
+
 export interface VipaaRuntime {
   db: DatabaseService;
   capabilityRegistry: CapabilityRegistry;
@@ -104,12 +121,32 @@ export interface VipaaRuntime {
     estimatedCostFenDelta: number;
   }): Promise<void>;
   loadGradingStepContext(input: GradingStepContextInput): Promise<GradingStepContext>;
+  loadStudyTaskDetail(input: {
+    accountId: string;
+    taskId: string;
+  }): Promise<StudyTaskDetail>;
   getUserProfile(accountId: string): Promise<UserProfileRow | null>;
   updateUserProfile(
     accountId: string,
     input: UpdateUserProfileInput,
   ): Promise<UserProfileRow | null>;
   close(): Promise<void>;
+}
+
+function derivePromptText(
+  payload: Record<string, unknown> | null | undefined,
+  fallbackTitle: string,
+): string {
+  const source = payload ?? {};
+  const prompt = source.prompt;
+  if (typeof prompt === 'string' && prompt.trim().length > 0) {
+    return prompt;
+  }
+  const referenceText = source.reference_text;
+  if (typeof referenceText === 'string' && referenceText.trim().length > 0) {
+    return referenceText;
+  }
+  return fallbackTitle;
 }
 
 const unconfiguredAuthDeactivator: AuthAccountDeactivator = {
@@ -348,6 +385,26 @@ export function createVipaaRuntime(config: VipaaRuntimeConfig): VipaaRuntime {
     mediaService,
   });
 
+  async function assertGroupAccess(
+    accountId: string,
+    group: { id: string; creator_account_id: string },
+  ): Promise<void> {
+    if (group.creator_account_id === accountId) {
+      return;
+    }
+    const subscription = await subscriptionMapper.findByAccountAndGroup(
+      accountId,
+      group.id,
+    );
+    if (!subscription || subscription.status !== 'SUBSCRIBED') {
+      throw new ApiError(
+        'Account does not have access to this task',
+        403,
+        'FORBIDDEN',
+      );
+    }
+  }
+
   return {
     db,
     capabilityRegistry,
@@ -432,19 +489,7 @@ export function createVipaaRuntime(config: VipaaRuntimeConfig): VipaaRuntime {
         throw new ApiError('Task group not found', 404, 'TASK_GROUP_NOT_FOUND');
       }
 
-      if (group.creator_account_id !== input.accountId) {
-        const subscription = await subscriptionMapper.findByAccountAndGroup(
-          input.accountId,
-          group.id,
-        );
-        if (!subscription || subscription.status !== 'SUBSCRIBED') {
-          throw new ApiError(
-            'Account does not have access to this task',
-            403,
-            'FORBIDDEN',
-          );
-        }
-      }
+      await assertGroupAccess(input.accountId, group);
 
       const step = await taskStepMapper.findById(input.stepId);
       if (!step || step.task_id !== task.id) {
@@ -460,6 +505,40 @@ export function createVipaaRuntime(config: VipaaRuntimeConfig): VipaaRuntime {
           title: task.title,
           ...((step.payload ?? {}) as Record<string, unknown>),
         },
+      };
+    },
+    async loadStudyTaskDetail(input: {
+      accountId: string;
+      taskId: string;
+    }): Promise<StudyTaskDetail> {
+      const task = await taskMapper.findById(input.taskId);
+      if (!task || task.status !== 'ACTIVE') {
+        throw new ApiError('Task not found', 404, 'TASK_NOT_FOUND');
+      }
+
+      const group = await taskGroupMapper.findById(task.task_group_id);
+      if (!group) {
+        throw new ApiError('Task group not found', 404, 'TASK_GROUP_NOT_FOUND');
+      }
+
+      await assertGroupAccess(input.accountId, group);
+
+      const steps = await taskStepMapper.listByTaskIds([task.id]);
+      const step = steps[0];
+      if (!step) {
+        throw new ApiError('Task step not found', 404, 'TASK_STEP_NOT_FOUND');
+      }
+
+      return {
+        taskId: task.id,
+        taskGroupId: group.id,
+        taskGroupTitle: group.title,
+        taskTitle: task.title,
+        category: group.category,
+        capabilityKey: step.capability_key,
+        stepId: step.id,
+        stepOrder: step.step_order,
+        promptText: derivePromptText(step.payload, task.title),
       };
     },
     async getUserProfile(accountId: string): Promise<UserProfileRow | null> {

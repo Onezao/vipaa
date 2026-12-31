@@ -3,14 +3,17 @@
 import crypto from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { apiFor } from '../fixtures/roles';
+import { createBackendApiCaller } from '../helpers/api';
 import {
   beijingDateKey,
+  createFreshAccount,
   createPublishedSingleTaskGroup,
   createTaskGroup,
   fetchGroupTasks,
   generateSubscriptionCode,
   presignUpload,
   redeemCode,
+  uniqueSuffix,
 } from '../fixtures/dataFactory';
 import { queryRows } from '../helpers/db';
 import { resetStub, setAsrNext } from '../helpers/stub';
@@ -65,6 +68,19 @@ interface LibraryShelfItem {
 interface LibraryShelfBody {
   active?: LibraryShelfItem[];
   unsubscribed?: LibraryShelfItem[];
+  [key: string]: unknown;
+}
+
+interface StudyTaskDetailBody {
+  taskId?: string;
+  taskGroupId?: string;
+  taskGroupTitle?: string;
+  taskTitle?: string;
+  category?: string;
+  capabilityKey?: string;
+  stepId?: string;
+  stepOrder?: number;
+  promptText?: string;
   [key: string]: unknown;
 }
 
@@ -520,5 +536,59 @@ test.describe('L4 security: cross-account isolation (IDOR)', () => {
       (item) => item.taskGroupId,
     );
     expect(learnerActiveIds).toContain(groupId);
+  });
+
+  test('study task detail requires subscription and never leaks task answers', async () => {
+    const creator = await createFreshAccount();
+    const learner = await createFreshAccount();
+    const outsider = await createFreshAccount();
+    const creatorApi = createBackendApiCaller(creator.accessToken);
+    const learnerApi = createBackendApiCaller(learner.accessToken);
+    const outsiderApi = createBackendApiCaller(outsider.accessToken);
+    const suffix = uniqueSuffix();
+    const groupTitle = `E2E IDOR study detail ${suffix}`;
+    const referenceText = '春眠不觉晓，处处闻啼鸟。';
+
+    const setup = await createPublishedSingleTaskGroup(creatorApi, {
+      title: groupTitle,
+      capability_key: 'voice_recite',
+      payload: { reference_text: referenceText, language: 'zh' },
+    });
+    const code = await generateSubscriptionCode(
+      creatorApi,
+      setup.taskGroup.id,
+      'SINGLE_USE',
+    );
+    await redeemCode(learnerApi, code.code);
+
+    const detailPath = `/api/vipaa/v1/study/tasks/${setup.task.id}`;
+
+    const learnerDetail = await learnerApi.get<StudyTaskDetailBody>(detailPath);
+    expect(learnerDetail.status).toBe(200);
+    expect(learnerDetail.body).toMatchObject({
+      taskId: setup.task.id,
+      taskGroupId: setup.taskGroup.id,
+      taskGroupTitle: groupTitle,
+      taskTitle: groupTitle,
+      capabilityKey: 'voice_recite',
+      stepId: setup.step.id,
+      promptText: referenceText,
+    });
+    const detailKeys = Object.keys(learnerDetail.body);
+    expect(detailKeys).not.toContain('payload');
+    expect(detailKeys).not.toContain('blanks');
+    expect(detailKeys).not.toContain('expected_answers');
+    expect(JSON.stringify(learnerDetail.body)).not.toContain('expected_answers');
+    expect(JSON.stringify(learnerDetail.body)).not.toContain('"payload"');
+
+    const outsiderDetail = await outsiderApi.get<ErrorEnvelope>(detailPath);
+    expect(outsiderDetail.status).toBe(403);
+    expect(outsiderDetail.body).toMatchObject({ error: { code: 'FORBIDDEN' } });
+
+    const missingDetail = await learnerApi.get<ErrorEnvelope>(
+      '/api/vipaa/v1/study/tasks/TSKNOTFND001',
+    );
+    expect(missingDetail.status).toBe(404);
+    expect(missingDetail.body).toMatchObject({ error: { code: 'TASK_NOT_FOUND' } });
   });
 });

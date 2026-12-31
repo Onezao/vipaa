@@ -16,12 +16,16 @@
 - [x] **开箱种子数据与前端剩余二级页面 / 真实 API 联调**
   - 已新增 `db-schema/migration_v003_starter_seed.sql`（2 套 10+ 适龄开箱任务组）。
   - 已补齐创作者二级页（`GroupTasksView` / `GroupCodesView` / `GroupPreviewView`）、任务库详情页（`LibraryDetailView`）、我的设置子页（`ProfileSettingsView` / `StudySettingsView` / `SecuritySettingsView`）、学习记录详情抽屉，并接入 Pinia 真实 API Store 层；已移除未使用的 `tdesign-vue-next` 并同步锁文件。
+- [x] **前端学习闭环接线（首页今日待办 + 沉浸学习页会话）**（关联：[m0 §4](./prd/m0_workspace_and_home.md) · [m2 §4 / §9](./prd/m2_review_queue_and_study.md) · [m3 §4](./prd/m3_ai_grading_and_override.md) · [tdd_m2 §5.1](./tdd/tdd_m2_review_queue_and_study.md) · [tdd_01 §5.4–§5.6](./tdd/tdd_01_frontend_pwa_shell.md)）
+  - 已实现：`HomeView` 接 `GET /study/today-queue` 与 `GET /stats/overview?days=14`（进度 / 有效时长 / 连续天数 / 14 天热力条 / 待复习与今日新学分区 / 开始下一项 / 加练一组 / 订阅码兑换）；新增后端只读 `GET /api/vipaa/v1/study/tasks/:taskId`（创建者或有效订阅可读，热删任务 404，不返回答案字段）；`/study/:taskId` 会话容器（`StudySessionView.vue`）接管受控化 `StudyView.vue`，完成语音与拍图批改（预签名直传 → 提交批改 → 结果/进度提示/下次复习日期/书写评级 → 人工通过 → 再练 / 下一项 / 移至队尾）与 30s 有效时长心跳补报；任务库详情「开始学习」跳该组今日待办首项；修正 `VisionGradingRunner` 糊图高亮 1-based/0-based 索引错位；`vipaa-core` 升至 `0.1.10`。
+  - 已补充 `e2e-live` 3 条 UI 级语音 / 拍图闭环用例（`journeys/j9-study-ui.spec.ts`：语音 100% 达标 + 下一项回首页、50 分 → 人工通过、拍图 100% + 糊图 422 高亮重拍）与新接口 401 / 403 / 404 安全用例（`security/01-authn`、`security/02-idor`）。
+  - 未接（PRD 一期缺口，后续补）：离线草稿与恢复条；配额耗尽 / 熔断降级自查与同一题当日连续 2 次 `< 20%` 自查；剩余配额展示（需新增只读配额接口）；任务库篇目清单与单篇自由练习（[m1 §4.4](./prd/m1_content_and_distribution.md) 第 2 条 / [m2 §4.3](./prd/m2_review_queue_and_study.md)）；首页体验卡「一键加入并开练」；记录页「立即重练」；任务卡菜单「移至队尾」；示范音频 TTS 读 URL；录音 5 分钟自动停止与 10MB 提交前阻断（AC-M3-01）；「重新加入复习」；登录态持久化；Firefox `audio/webm` 录音（对象存储白名单未含）。
 - [ ] **生产构建验证与分支合并**
   - 已补齐 Zero-Install Dockerfile（backend/worker/frontend）与 `scripts/build-prod-obfuscated.mjs`，并验证 `esbuild --minify` + `javascript-obfuscator` 双包打包混淆通过（零 SourceMap）。
   - 待用户确认后合并当前特性分支回 `main`（并按需执行 `npm run core:sync`）。
 - [x] **L3 / L4 自动化测试补齐**（关联：[ENGINEERING_PLAYBOOK.md §5](./ENGINEERING_PLAYBOOK.md) · [CODING_STANDARDS.md §9](./CODING_STANDARDS.md)）
   - **L3 真实 PostgreSQL 集成测试**：已补齐 `vipaa-core/jest.integration.config.js`、`vipaa-core/tests/integration/helpers/{pgTestHarness,seedFactory}.ts` 及 5 个按序执行的 `NN-*.int.test.ts`（53 用例，覆盖迁移、Mapper SQL、事务并发与 IDOR 隔离）；回归暴露并修复 PostgreSQL DATE 列被解析为 JS `Date` 的缺陷（`BaseMapper.ts` 统一返回 `YYYY-MM-DD` 字符串）。
-  - **L4 真环境 Playwright E2E 测试**：已补齐 `e2e-live/{setup,fixtures,helpers,smoke,security,journeys}`、`playwright.config.ts` 与根 `test:e2e:live*` 脚本（39 用例：setup 3 + smoke 7 / security 18 / journeys 11，覆盖登录、越权、AI 红线、创作、订阅、语音背诵闭环、拍照识别、TTS 合成与统计记录）；Playwright 自动拉起并回收 frontend/backend/worker/stub 进程与 `vipaa_e2e_*` 临时库，登录走真实 `@topeetop/auth-core`，ASR/VLM/TTS/S3 上游为本地确定性 stub。
+  - **L4 真环境 Playwright E2E 测试**：已补齐 `e2e-live/{setup,fixtures,helpers,smoke,security,journeys}`、`playwright.config.ts` 与根 `test:e2e:live*` 脚本（43 用例：setup 3 + smoke 7 / security 19 / journeys 14，覆盖登录、越权、AI 红线、创作、订阅、语音背诵闭环、拍照识别、TTS 合成与统计记录，并含 UI 级学习闭环：首页今日待办 → 学习页录音/拍图 → 结果/人工通过 → 下一项回首页）；Playwright 自动拉起并回收 frontend/backend/worker/stub 进程与 `vipaa_e2e_*` 临时库，登录走真实 `@topeetop/auth-core`，ASR/VLM/TTS/S3 上游为本地确定性 stub。
 
 ---
 

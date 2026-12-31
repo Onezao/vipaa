@@ -18,6 +18,7 @@ import {
   type StudyQueueService,
   type StudyRecordQueryService,
   type StudyStatsService,
+  type StudyTaskDetail,
   type SubscriptionCodeService,
   type SubscriptionLibraryService,
   type TaskGroupService,
@@ -67,6 +68,10 @@ export interface BackendDeps {
     taskId: string;
     stepId: string;
   }) => Promise<GradingStepContext>;
+  loadStudyTaskDetail?: (input: {
+    accountId: string;
+    taskId: string;
+  }) => Promise<StudyTaskDetail>;
   quotaAndBreakerService?: Pick<
     QuotaAndBreakerService,
     'checkLearnerQuota' | 'isCircuitBreakerOpen' | 'getSystemConfig'
@@ -213,6 +218,7 @@ export function buildBackendDepsFromRuntime(
     studyStatsService: runtime.studyStatsService,
     studyRecordQueryService: runtime.studyRecordQueryService,
     loadGradingStepContext: (input) => runtime.loadGradingStepContext(input),
+    loadStudyTaskDetail: (input) => runtime.loadStudyTaskDetail(input),
     ...overrides,
   };
 }

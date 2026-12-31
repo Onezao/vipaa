@@ -17,6 +17,20 @@ export const STUB_TTS_PORT = 8092;
 const ASR_PATH = '/api/v1/services/aigc/multimodal-generation/generation';
 const VISION_PATH = '/compatible-mode/v1/chat/completions';
 
+// Browser media uploads PUT directly from the frontend origin to this stub S3.
+// A non-safelisted Content-Type triggers a CORS preflight, so every S3 response
+// carries `Access-Control-Allow-Origin` and OPTIONS is answered with 204.
+const S3_CORS_ORIGIN: Readonly<Record<string, string>> = {
+  'Access-Control-Allow-Origin': '*',
+};
+
+const S3_PREFLIGHT_HEADERS: Readonly<Record<string, string>> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'PUT, GET, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Max-Age': '600',
+};
+
 export interface StubAsrState {
   transcript: string;
   usageSeconds: number;
@@ -333,12 +347,18 @@ export async function startStub(): Promise<StubHandle> {
     res: ServerResponse,
   ): Promise<void> => {
     const method = req.method ?? 'GET';
+
+    if (method === 'OPTIONS') {
+      sendEmpty(res, 204, { ...S3_PREFLIGHT_HEADERS });
+      return;
+    }
+
     const url = new URL(req.url ?? '/', `http://127.0.0.1:${STUB_S3_PORT}`);
     const pathname = url.pathname;
     const rawParts = pathname.split('/').filter((part) => part.length > 0);
 
     if (rawParts.length < 2) {
-      sendEmpty(res, 404);
+      sendEmpty(res, 404, { ...S3_CORS_ORIGIN });
       return;
     }
 
@@ -357,7 +377,7 @@ export async function startStub(): Promise<StubHandle> {
         key,
         bytes: body.length,
       });
-      sendEmpty(res, 200, { ETag: `"${etag}"`, 'Content-Length': '0' });
+      sendEmpty(res, 200, { ...S3_CORS_ORIGIN, ETag: `"${etag}"`, 'Content-Length': '0' });
       return;
     }
 
@@ -369,17 +389,18 @@ export async function startStub(): Promise<StubHandle> {
         bucket,
         key,
       });
-      sendEmpty(res, 204);
+      sendEmpty(res, 204, { ...S3_CORS_ORIGIN });
       return;
     }
 
     if (method === 'GET') {
       const object = s3Objects.get(storageKey);
       if (!object) {
-        sendEmpty(res, 404);
+        sendEmpty(res, 404, { ...S3_CORS_ORIGIN });
         return;
       }
       res.writeHead(200, {
+        ...S3_CORS_ORIGIN,
         'Content-Type': contentTypeForKey(key),
         'Content-Length': String(object.length),
       });
@@ -387,13 +408,13 @@ export async function startStub(): Promise<StubHandle> {
       return;
     }
 
-    sendEmpty(res, 404);
+    sendEmpty(res, 404, { ...S3_CORS_ORIGIN });
   };
 
   const s3Server = http.createServer((req, res) => {
     void handleS3Request(req, res).catch(() => {
       if (!res.headersSent) {
-        sendEmpty(res, 500);
+        sendEmpty(res, 500, { ...S3_CORS_ORIGIN });
       } else {
         res.end();
       }

@@ -18,6 +18,7 @@ import { TaskGroupService } from '../../src/modules/content/TaskGroupService.js'
 import { StudyRecordQueryService } from '../../src/modules/stats/StudyRecordQueryService.js';
 import { StudyQueueService } from '../../src/modules/study/StudyQueueService.js';
 import { TaskProgressService } from '../../src/modules/study/TaskProgressService.js';
+import { createVipaaRuntime } from '../../src/modules/workflows/VipaaRuntime.js';
 import {
   createEphemeralPgContext,
   type PgTestContext,
@@ -551,5 +552,100 @@ describe('L3 IDOR and account isolation against real PostgreSQL', () => {
       await taskGroupMapper.deleteByIdAndCreator(draftGroup.id, base.creator.account_id),
     ).toBe(true);
     expect(await taskGroupMapper.findById(draftGroup.id)).toBeNull();
+  });
+
+  it('VipaaRuntime.loadStudyTaskDetail enforces task group access against real PostgreSQL', async () => {
+    const runtime = createVipaaRuntime({ dbUrl: ctx.dbUrl });
+    try {
+      const creatorDetail = await runtime.loadStudyTaskDetail({
+        accountId: base.creator.account_id,
+        taskId: base.task.id,
+      });
+      expect(creatorDetail).toEqual({
+        taskId: base.task.id,
+        taskGroupId: base.publicGroup.id,
+        taskGroupTitle: 'Seed Public Group',
+        taskTitle: 'Seed Task One',
+        category: 'SPACED_REPETITION',
+        capabilityKey: 'voice_recite',
+        stepId: base.step.id,
+        stepOrder: 1,
+        promptText: 'Seed public task text',
+      });
+      expect(creatorDetail).not.toHaveProperty('payload');
+
+      const subscriberDetail = await runtime.loadStudyTaskDetail({
+        accountId: base.learnerA.account_id,
+        taskId: base.task.id,
+      });
+      expect(subscriberDetail).toEqual(creatorDetail);
+
+      await expectApiError(
+        runtime.loadStudyTaskDetail({
+          accountId: base.learnerB.account_id,
+          taskId: base.task.id,
+        }),
+        403,
+        'FORBIDDEN',
+      );
+
+      const removedTask = await seedTaskWithSteps(ctx.db, {
+        id: 'TSKINT040031',
+        taskGroupId: base.publicGroup.id,
+        title: 'Removed Task',
+        status: 'REMOVED',
+      });
+      await expectApiError(
+        runtime.loadStudyTaskDetail({
+          accountId: base.creator.account_id,
+          taskId: removedTask.task.id,
+        }),
+        404,
+        'TASK_NOT_FOUND',
+      );
+
+      await expectApiError(
+        runtime.loadStudyTaskDetail({
+          accountId: base.creator.account_id,
+          taskId: 'TSKMISSING04',
+        }),
+        404,
+        'TASK_NOT_FOUND',
+      );
+
+      const archivedGroup = await seedTaskGroup(ctx.db, {
+        id: 'GRPINT040031',
+        creatorAccountId: base.creator.account_id,
+        title: 'Archived Group',
+        status: 'TAKEDOWN',
+        category: 'SPACED_REPETITION',
+      });
+      const archivedTask = await seedTaskWithSteps(ctx.db, {
+        id: 'TSKINT040032',
+        taskGroupId: archivedGroup.id,
+        title: 'Archived Task',
+        steps: [
+          {
+            stepOrder: 1,
+            capabilityKey: 'voice_recite',
+            payload: { reference_text: 'Archived reference text' },
+          },
+        ],
+      });
+      await seedSubscription(ctx.db, {
+        id: 'SUBINT040031',
+        accountId: base.learnerB.account_id,
+        taskGroupId: archivedGroup.id,
+      });
+
+      const archivedDetail = await runtime.loadStudyTaskDetail({
+        accountId: base.learnerB.account_id,
+        taskId: archivedTask.task.id,
+      });
+      expect(archivedDetail.taskGroupTitle).toBe('Archived Group');
+      expect(archivedDetail.promptText).toBe('Archived reference text');
+    } finally {
+      await runtime.close();
+    }
   });
 });

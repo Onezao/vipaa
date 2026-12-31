@@ -52,7 +52,8 @@ const isProcessing = ref(false);
 const errorMessage = ref('');
 let photoSeq = 0;
 
-const blurrySet = computed(() => new Set(props.unreadableIndices));
+// Backend unreadableIndices are 1-based photo positions; templates iterate 0-based.
+const blurrySet = computed(() => new Set(props.unreadableIndices.map((value) => value - 1)));
 
 const canAddMore = computed(
   () =>

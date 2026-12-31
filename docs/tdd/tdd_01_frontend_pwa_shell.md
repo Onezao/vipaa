@@ -170,8 +170,9 @@ stateDiagram-v2
   - **`idempotencyKey` 不可变载荷轮换铁律（防撞 `422` 糊图幂等缓存死循环）**：`idempotencyKey` 仅绑定**单次不可变提交载荷**——**仅当网络超时/断连重试完全相同的未改动媒体时复用**，以命中后端 Step 0 幂等；一旦用户对草稿媒体做任何修改（重录音频、增/删/重拍/重排任意照片）或收到 `422 IMAGE_UNREADABLE_BLURRY` 后替换模糊照片，**必须立刻轮换生成全新的 `idempotencyKey`**，严禁带着旧键提交新照片触发后端重放旧 `422` 响应；
   - 启动与进入学习页时惰性清理 `expiresAt < Date.now()` 的过期草稿；仅恢复最近 24 小时内的未完成进度。
 - **端侧媒体预处理管线（零 WASM / 零重型解码库 / 防双旋）**：
-  - **语音录制与静音前置拦截**：`MediaRecorder` 优先选用 `audio/webm;codecs=opus`（iOS Safari 自动回退 `audio/mp4`）；录音过程通过浏览器原生 **Web Audio API `AnalyserNode`** 采样实时波形与有效能量帧，提交前兜底核验时长 `≥ 2s` 且有效音量 RMS 达标，**`< 2s` 或全程静音在本机立即拦截提示重录（不上传、不扣配额、零 WASM 依赖）**。
+  - **语音录制与静音前置拦截**：`MediaRecorder` 优先选用 `audio/mp4`（次选 `audio/mp4;codecs=mp4a.40.2`，Chromium / iOS Safari 均支持；对象存储白名单仅接受 `audio/mpeg`、`audio/mp3`、`audio/mp4`、`audio/m4a`、`audio/x-m4a`、`audio/wav`、`audio/x-wav`、`audio/ogg`，**不含 `audio/webm`**，故 Firefox 录制的 `audio/webm` 暂不支持，记为已知限制）；录音过程通过浏览器原生 **Web Audio API `AnalyserNode`** 采样实时波形与有效能量帧，提交前兜底核验时长 `≥ 2s` 且有效音量 RMS 达标，**`< 2s` 或全程静音在本机立即拦截提示重录（不上传、不扣配额、零 WASM 依赖）**。
   - **拍图正向压缩与零重库 HEIC 策略**：支持 `1~3` 张图，文件选择器固定 `accept="image/jpeg,image/png,image/webp"`（iOS 系统相册自动透明将 HEIC 转为 JPEG，**一期严禁引入 MB 级前端 HEIC 解码库**）；统一调用浏览器原生 `createImageBitmap(file, { imageOrientation: 'from-image' })` 绘入 Canvas 完成等比缩放压缩（默认长边 `≤ 1600px`，可配至 `2048px`，单张 `≤ 4MB`）——**自动正向且剥离 EXIF GPS 位置隐私，严禁手写读取 EXIF Orientation 二次旋转导致照片倒置**；桌面端若用户强行拖入原生 `.heic` 导致解码报错，捕获异常并给出清晰双语格式指引。
+  - **预签名直传头一致性**：提交批改前先 `POST /api/v1/media/presign-upload` 取得 `media_key` 与 `upload_url`，再以 `fetch(upload_url, { method: 'PUT', body: blob, headers: { 'Content-Type': <规范化 MIME> }, credentials: 'omit' })` 直传对象存储；`Content-Type` 必须与预签名 `content_type` 字符串完全一致（签名覆盖 `content-type` 与 `content-length`），MIME 需先去掉 `;codecs=…` 等参数。
 
 ### 5.5 沉浸有效学习时长引擎 (`StudyTimerEngine`)
 - **激活范围**：仅当用户处于沉浸学习页（`StudyShell`：听示范音、录音背诵、拍图预览提交、查看本次批改结果）时启动计时，浏览列表、设置页或创作页均不计时。
@@ -187,6 +188,7 @@ stateDiagram-v2
     - `StudyShell` 向下传递：`task`、`step`、`draft`、`quotaState`、`practiceMode`、`isCircuitBroken`；
     - `StepRunner` 向上抛出：`@save-draft(patch)`、`@lock-change({ level, active })`（自动联动 PWA L1 硬保护）、`@media-active(boolean)`（联动有效时长 60s 免暂停）、`@submit(payload)`、`@complete(result)`；
     - 顶部进度条、有效时长计时、示范音播放控制、配额耗尽/熔断时的「对照原文自查」降级卡片与 `20% <= score < 85%` 时的「人工通过」入口全部由 `StudyShell` 统一承接。
+- **一期落地结构（学习闭环接线）**：路由 `/study/:taskId` 挂载会话容器 `StudySessionView.vue`（负责拉取单题上下文、预签名直传与批改提交、人工通过、移至队尾、下一项与 `StudyTimerEngine` 心跳）；`StudyView.vue` 承担 `StudyShell` 职责并直接内联 `voice_recite / vision_dictation / vision_blanks` 三个执行器（顶部模式与计时条、移至队尾、配额/熔断自查降级卡、`20% <= score < 85%` 人工通过入口、结果卡均在此承接）；`StepRunnerRegistry` 暂未接入，待二期多步骤任务模板（`steps.length > 1`）时按本节契约启用。
 - **双语（`zh-CN / en-US`）与固定北京时间展示**：
   - 全部界面文案、表单校验、按钮与空态通过 `vue-i18n` 字典维护，严禁模板硬编码不可切换中文；
   - 后端所有大写下划线 `ApiError.code` 统一经 `I18nErrorMapper` 映射至 `errors.<CODE>`（未命中时兜底通用友好提示，永不向用户裸露英文堆栈或内部表名）；
@@ -199,7 +201,7 @@ stateDiagram-v2
 | 风险 | 影响 | 概率 | 缓解措施 |
 | :--- | :---: | :---: | :--- |
 | iOS Safari PWA 切后台超过数分钟后 WebView 被系统回收内存导致内存态丢失 | 高 | 中 | 录音分段结束、选图压缩完成及答题关键动作即刻落盘 `IndexedDB`（`OfflineDraftStore`），冷重启回到学习页自动弹出/恢复 24h 草稿。 |
-| `MediaRecorder` 在不同 iOS / Android WebView 下编码格式差异或微信内录音受限 | 高 | 中 | 能力探测按 `webm/opus → mp4/aac` 降级选择；微信内置浏览器顶部给出明确外跳浏览器轻提示；端侧静音预检异常时降级放行（避免误杀正常人声）并上报埋点。 |
+| `MediaRecorder` 在不同 iOS / Android WebView 下编码格式差异或微信内录音受限 | 高 | 中 | 能力探测按 `audio/mp4 → audio/mp4;codecs=mp4a.40.2 → audio/mpeg → audio/wav` 降级选择（对象存储白名单不含 `audio/webm`）；微信内置浏览器顶部给出明确外跳浏览器轻提示；端侧静音预检异常时降级放行（避免误杀正常人声）并上报埋点。 |
 | 某业务页面申请了 PWA L1 保护锁但异常退出未释放，导致用户长期无法更新新版本 | 中 | 低 | 所有保护锁通过 Vue 组件 `onUnmounted` 生命周期自动清理，并绑定当前路由守卫（离页强制回收所属页面的 L1 锁）。 |
 | IndexedDB 在隐私浏览模式或存储配额满时写入失败 | 中 | 低 | `OfflineDraftStore` 封装优雅降级：捕获 `QuotaExceededError` 后先清理过期草稿重试，仍失败则回退至内存态并发出轻提示，绝不阻塞主流程提交。 |
 | 并发 401 刷新出现死循环或错误清掉表单 | 高 | 低 | Single-Flight 刷新队列限定单请求最多重试 1 次，且明确将网络错误/`5xx` 与 `401/403` 鉴权失效解耦。 |

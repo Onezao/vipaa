@@ -99,6 +99,7 @@ flowchart TD
 | 端点 | 方法 | 职责与核心规则 |
 | :--- | :---: | :--- |
 | `/api/v1/study/today-queue` | `GET` | 返回「首页」今日待办队列（`review_items[]`、`new_items[]`）、动态进度（`completed_count` / `total_count`）、`overflow_review_count`、`can_extra_batch`、`all_planned_cleared`、今日有效时长及首项快捷定位 |
+| `/api/v1/study/tasks/:taskId` | `GET` | 「沉浸学习页」读取单题学习上下文：返回 camelCase 字段 `taskId / taskGroupId / taskGroupTitle / taskTitle / category / capabilityKey / stepId / stepOrder / promptText`（与 `today-queue` 实际响应风格一致）；访问控制与批改链路同源——仅任务组创建者本人或 `subscriptions.status = 'SUBSCRIBED'` 的学习者可读，否则 `403 FORBIDDEN`；`tasks.status ≠ 'ACTIVE'` 返回 `404 TASK_NOT_FOUND`；**严禁按 `task_groups.status` 过滤**（下架/归档组对老订阅者继续可学）；`promptText` 按 `payload.prompt → payload.reference_text → task.title` 派生，**只返回派生结果、不下发 `payload` 本体**（`vision_blanks` 的 `blanks / expected_answers` 等标准答案永不出现在学习者可见响应中）；一期取 `step_order` 最小的唯一步骤 |
 | `/api/v1/study/tasks/:taskId/defer-tail` | `POST` | 「移至今日队尾」：懒 `UPSERT` `task_progress` 写入 `deferred_to_tail_date = today`、`deferred_at = NOW()`；仅调整今日分区内位置，绝不改变 `next_due_date`、绝不推迟到明日、绝不减少今日分母 |
 | `/api/v1/study/queue/extra-batch` | `POST` | 「加练一组（`+5`）」：短事务锁 `daily_study_stats` 行，校验当前剩余队列为空且全库仍有未展示到期复习或未学新题；按「优先补剩余到期复习、不足再补新学」计算 `addReview + addNew <= 5`，按**超额抹平公式**更新槽位：`extra_review_slots = max(extra_review_slots, doneReview - reviewLimit) + addReview`（`extra_new_slots` 同理），确保即使自由练习曾超额完成仍精确追加 `addReview + addNew` 项（次日 00:00 自动归零） |
 | `/api/v1/study/tasks/:taskId/restart-review` | `POST` | 对 `MASTERED` 任务在自由练习未达标后主动「重新加入复习」：校验归属订阅、当前为 `MASTERED` 且 **`task_groups.category = 'SPACED_REPETITION'`**（`ONE_TIME` 返回 `409 ONE_TIME_TASK_CANNOT_RESTART_REVIEW`），加 `FOR UPDATE` 行锁置 `LEARNING` + `next_due_date = today + 1d` 并写审计 |
@@ -125,6 +126,10 @@ flowchart TD
 5. **移至队尾的自然过期与边界**：
    - `deferred_to_tail_date` 存北京时间 `DATE`；队列查询仅当 `deferred_to_tail_date = today` 时生效，跨日零点自动失效（零定时清理任务）；
    - 当某道题被移至队尾后若当天完成推进，同步清空 `deferred_to_tail_date = NULL`、`deferred_at = NULL`。
+6. **学习页单题上下文读取边界（`GET /study/tasks/:taskId`）**：
+   - 访问控制与 `loadGradingStepContext` 完全同源：创建者本人或 `SUBSCRIBED` 学习者；未订阅、已退订与跨账号请求一律 `403 FORBIDDEN`，除任务是否存在外不泄露任何内容；
+   - **严禁过滤 `task_groups.status = 'PUBLISHED'`**（与队列查询同一铁律）；但 `tasks.status ≠ 'ACTIVE'`（创作者热删单题）必须 `404`，防止学习者通过直链练习已移除单题；
+   - **答案不外泄**：响应仅含派生后的 `promptText`，禁止下发 `payload` 本体；`vision_blanks` 的 `blanks / expected_answers` 等标准答案字段永不出现在学习者可见响应中。
 
 ---
 
@@ -156,14 +161,14 @@ flowchart TD
 
 ### 7.2 分阶段实施计划
 1. **Phase 1（核心状态机与队列引擎 · 2.5d）**：在 `vipaa-core` 实现 `TaskProgressService`、`StudyQueueService`（含 `LATERAL` 高效轮询查询）与 `StudyHeartbeatService`，完成高覆盖率单测。
-2. **Phase 2（API 路由与 L3 编排器挂接 · 1.5d）**：在 `vipaa-backend` 暴露 M2 全部 6 个 REST 端点，与 `GradingOrchestratorService` 短事务②完成原子对接。
+2. **Phase 2（API 路由与 L3 编排器挂接 · 1.5d）**：在 `vipaa-backend` 暴露 M2 全部 7 个 REST 端点（含 `GET /study/tasks/:taskId` 单题上下文），与 `GradingOrchestratorService` 短事务②完成原子对接。
 3. **Phase 3（「首页」待办与学习设置前端联调 · 2.5d）**：基于 `tdd_01` 外壳实现首页摘要卡、今日待办分区卡片、移至队尾、加练一组祝贺卡、学习设置页与 30s 心跳补报联调；通过 `audit:ui`。
 
 ---
 
 ## 8. 安全设计强制检查清单 (Security Checklist — 对齐 `TDD_STANDARDS.md §3`)
 
-- [x] **1. 防越权 (IDOR)**：队列查询、移至队尾、加练一组、重启复习、心跳与学习设置全部强制绑定 JWT `account_id` 过滤，并校验目标 `task_id` 归属当前账号的有效订阅组，杜绝跨账号推进或窥探他人进度。
+- [x] **1. 防越权 (IDOR)**：队列查询、单题上下文读取、移至队尾、加练一组、重启复习、心跳与学习设置全部强制绑定 JWT `account_id` 过滤，并校验目标 `task_id` 归属当前账号的有效订阅组，杜绝跨账号推进或窥探他人进度。
 - [x] **2. OpenAPI 安全**：一期不开放外部 OpenAPI；全部接口经 `/api/v1` Bearer JWT 鉴权与 Zod 入参校验。
 - [x] **3. AI 成本熔断**：「加练一组」仅释放待办队列配额，实际 AI 批改仍受 `tdd_00` 单账号每日配额（语音 5 分钟 / 拍图 12 张）与全站每日成本熔断（`¥50/日`）双重硬约束，超限无缝降级「对照原文自查」。
 - [x] **4. 媒体隐私**：M2 调度与进度表零存储媒体文件或明文签名 URL，学习页按需走 `tdd_00` / `tdd_m1` 鉴权签发短期 GET URL。

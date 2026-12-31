@@ -1,7 +1,7 @@
 <!-- /** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */ -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import AppSheet from '@/components/ui/AppSheet.vue';
 import type { StepRunnerLockEvent } from '@/composables/stepRunnerRegistry';
@@ -14,17 +14,33 @@ import VisionGradingRunner, {
 
 type PracticeMode = 'planned' | 'free';
 type StepCapabilityKey = 'voice_recite' | 'vision_dictation' | 'vision_blanks';
-type GradingOutcomeStatus = 'idle' | 'submitting' | 'graded' | 'manual_overridden' | 'self_checked';
+export type GradingOutcomeStatus =
+  | 'idle'
+  | 'submitting'
+  | 'graded'
+  | 'manual_overridden'
+  | 'self_checked';
 
 export interface GradingDiffItem {
   label: string;
   status: 'match' | 'wrong' | 'missing' | 'extra';
 }
 
+export interface StudyHandwritingSummary {
+  grade?: string;
+  clarity?: number;
+  neatness?: number;
+  alignment?: number;
+  comment?: string;
+}
+
 export interface StudyGradingResult {
   score: number;
-  summary: string;
+  summary?: string;
   items: GradingDiffItem[];
+  note?: string;
+  handwriting?: StudyHandwritingSummary;
+  comment?: string;
 }
 
 interface StudyViewProps {
@@ -39,7 +55,9 @@ interface StudyViewProps {
   remainingSeconds?: number | null;
   remainingPhotos?: number | null;
   unreadableIndices?: number[];
-  initialResult?: StudyGradingResult | null;
+  status?: GradingOutcomeStatus;
+  gradingResult?: StudyGradingResult | null;
+  submitError?: string | null;
 }
 
 const props = withDefaults(defineProps<StudyViewProps>(), {
@@ -54,7 +72,9 @@ const props = withDefaults(defineProps<StudyViewProps>(), {
   remainingSeconds: null,
   remainingPhotos: null,
   unreadableIndices: () => [],
-  initialResult: null,
+  status: 'idle',
+  gradingResult: null,
+  submitError: null,
 });
 
 const emit = defineEmits<{
@@ -65,10 +85,11 @@ const emit = defineEmits<{
   'manual-override': [score: number];
   'self-check': [result: 'mastered' | 'review'];
   'next-task': [];
+  'media-active': [active: boolean];
+  retry: [];
 }>();
 
 const route = useRoute();
-const router = useRouter();
 const { t } = useI18n();
 
 const activeCapability = computed<StepCapabilityKey>(() => {
@@ -116,8 +137,6 @@ const isFallbackActive = computed(
 const elapsedSec = ref(0);
 const isMediaActive = ref(false);
 const activeLock = ref<StepRunnerLockEvent>({ level: 'L1', active: false });
-const status = ref<GradingOutcomeStatus>(props.initialResult ? 'graded' : 'idle');
-const gradingResult = ref<StudyGradingResult | null>(props.initialResult);
 const overrideSheetOpen = ref(false);
 const deferConfirmed = ref(false);
 
@@ -131,16 +150,16 @@ const formattedElapsed = computed(() => {
 
 // Strict red line: manual override ONLY when 20 <= aiScore < 85
 const canManualOverride = computed(() => {
-  if (status.value !== 'graded' || !gradingResult.value) {
+  if (props.status !== 'graded' || !props.gradingResult) {
     return false;
   }
-  const score = gradingResult.value.score;
+  const score = props.gradingResult.score;
   return score >= 20 && score < 85;
 });
 
 const scoreBadgeClasses = computed(() => {
-  const score = gradingResult.value?.score ?? 0;
-  if (status.value === 'manual_overridden' || score >= 85) {
+  const score = props.gradingResult?.score ?? 0;
+  if (props.status === 'manual_overridden' || score >= 85) {
     return 'border-emerald-200 bg-emerald-50 text-emerald-800';
   }
   if (score >= 20) {
@@ -148,6 +167,15 @@ const scoreBadgeClasses = computed(() => {
   }
   return 'border-rose-200 bg-rose-50 text-rose-800';
 });
+
+const handwritingGrade = computed(() => props.gradingResult?.handwriting?.grade ?? '');
+const handwritingComment = computed(() => {
+  const fromHandwriting = props.gradingResult?.handwriting?.comment;
+  return fromHandwriting ?? props.gradingResult?.comment ?? '';
+});
+const showHandwritingInfo = computed(
+  () => Boolean(handwritingGrade.value || handwritingComment.value)
+);
 
 const capabilityLabel = computed(() => {
   if (activeCapability.value === 'vision_dictation') {
@@ -178,10 +206,10 @@ function handleLockChange(event: StepRunnerLockEvent): void {
 
 function handleMediaActive(active: boolean): void {
   isMediaActive.value = active;
+  emit('media-active', active);
 }
 
 function handleVoiceSubmit(payload: VoiceReciteSubmitPayload): void {
-  status.value = 'submitting';
   emit('submit-voice', payload);
 }
 
@@ -195,7 +223,6 @@ function handleVoiceDraft(payload: VoiceReciteSubmitPayload): void {
 }
 
 function handleVisionSubmit(payload: VisionGradingSubmitPayload): void {
-  status.value = 'submitting';
   emit('submit-vision', payload);
 }
 
@@ -222,31 +249,25 @@ function openOverrideSheet(): void {
 }
 
 function confirmManualOverride(): void {
-  if (!gradingResult.value || !canManualOverride.value) {
+  if (!props.gradingResult || !canManualOverride.value) {
     overrideSheetOpen.value = false;
     return;
   }
-  const originalScore = gradingResult.value.score;
-  status.value = 'manual_overridden';
+  const originalScore = props.gradingResult.score;
   overrideSheetOpen.value = false;
   emit('manual-override', originalScore);
 }
 
 function handleSelfCheck(result: 'mastered' | 'review'): void {
-  status.value = 'self_checked';
   emit('self-check', result);
 }
 
 function handleRetry(): void {
-  gradingResult.value = null;
-  status.value = 'idle';
+  emit('retry');
 }
 
 function handleNextTask(): void {
   emit('next-task');
-  if (activePracticeMode.value === 'free') {
-    void router.push('/home');
-  }
 }
 
 onMounted(() => {
@@ -334,6 +355,8 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
+    <p v-if="props.submitError" role="alert" class="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">{{ props.submitError }}</p>
+
     <!-- Self-check fallback card when quota exceeded or circuit breaker open -->
     <section
       v-if="isFallbackActive && status !== 'self_checked'"
@@ -413,6 +436,12 @@ onBeforeUnmount(() => {
                   : gradingResult?.summary || t('study.resultSummaryDefault')
             }}
           </p>
+          <p
+            v-if="props.gradingResult?.note && status !== 'manual_overridden'"
+            class="mt-1 text-xs leading-relaxed text-slate-600"
+          >
+            {{ props.gradingResult.note }}
+          </p>
         </div>
 
         <div
@@ -445,6 +474,22 @@ onBeforeUnmount(() => {
           >
             {{ item.label }}
           </span>
+        </div>
+      </div>
+
+      <!-- Handwriting rating / comment (non-blocking) -->
+      <div
+        v-if="showHandwritingInfo"
+        class="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5"
+      >
+        <p v-if="handwritingGrade" class="text-xs font-semibold text-slate-700">
+          {{ t('study.handwritingGrade', { grade: handwritingGrade }) }}
+        </p>
+        <div v-if="handwritingComment" class="space-y-0.5">
+          <p class="text-[11px] font-medium text-slate-500">
+            {{ t('study.handwritingComment') }}
+          </p>
+          <p class="text-xs leading-relaxed text-slate-600">{{ handwritingComment }}</p>
         </div>
       </div>
 
