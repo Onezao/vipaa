@@ -380,8 +380,20 @@ describe('useStudyStore', () => {
     expect(result.score).toBe(92);
     expect(result.passed).toBe(true);
     expect(result.items).toEqual([
-      { label: '床前', status: 'match' },
-      { label: '明月', status: 'wrong' },
+      {
+        label: '床前',
+        status: 'match',
+        kind: 'match',
+        expected: '床前',
+        actual: '床前',
+      },
+      {
+        label: '明月',
+        status: 'wrong',
+        kind: 'replace',
+        expected: '明月',
+        actual: '明日',
+      },
     ]);
     expect(result.progressOutcome).toBe('ADVANCED_NEXT_ROUND');
     expect(result.nextDueDate).toBe('2027-01-03');
@@ -400,6 +412,54 @@ describe('useStudyStore', () => {
     await store.submitVoiceCheck(input);
     const rotatedBody = calls[calls.length - 1]?.body as Record<string, unknown>;
     expect(rotatedBody.idempotency_key).not.toBe(firstBody.idempotency_key);
+  });
+
+  it('submitVoiceCheck presigns and uploads with the magic-byte MIME when blob.type disagrees', async () => {
+    const oggBytes = new Uint8Array([0x4f, 0x67, 0x67, 0x53, 0x02, 0x00, 0x00, 0x00]);
+    const audioBlob = new Blob([oggBytes], { type: 'audio/mp4' });
+
+    const { client, calls } = createMockApiClient(async (call) => {
+      if (call.path === '/api/vipaa/v1/media/presign-upload') {
+        return {
+          media_key: 'audio/2026/key.ogg',
+          upload_url: 'https://upload.example/put-ogg',
+        };
+      }
+      if (call.path === '/api/vipaa/v1/recite/check') {
+        return sampleGradingResponse();
+      }
+      throw new Error(`Unexpected path ${call.path}`);
+    });
+    setVipaaApiClient(client);
+    const store = useStudyStore();
+
+    await store.submitVoiceCheck({
+      taskId: 't1',
+      stepId: 'step_1',
+      practiceMode: 'PLANNED',
+      locale: 'zh-CN',
+      audioBlob,
+    });
+
+    expect(calls[0]).toEqual({
+      method: 'POST',
+      path: '/api/vipaa/v1/media/presign-upload',
+      body: {
+        purpose: 'RECITE_AUDIO',
+        content_type: 'audio/ogg',
+        size_bytes: audioBlob.size,
+      },
+      options: undefined,
+    });
+    expect(fetchCalls).toHaveLength(1);
+    expect(fetchCalls[0]?.url).toBe('https://upload.example/put-ogg');
+    expect(fetchCalls[0]?.init).toEqual({
+      method: 'PUT',
+      body: audioBlob,
+      headers: { 'Content-Type': 'audio/ogg' },
+      credentials: 'omit',
+      mode: 'cors',
+    });
   });
 
   it('submitVoiceCheck local validation rejects empty, oversized, and untyped audio before any API call', async () => {
@@ -1181,11 +1241,24 @@ describe('study store pure helpers', () => {
 
     const mapped = mapGradingResponse(voiceBody, 'voice_recite');
     expect(mapped.items).toEqual([
-      { label: '床前', status: 'match' },
-      { label: '明月', status: 'wrong' },
-      { label: '光', status: 'missing' },
-      { label: '啊', status: 'extra' },
+      {
+        label: '床前',
+        status: 'match',
+        kind: 'match',
+        expected: '床前',
+        actual: '床前',
+      },
+      {
+        label: '明月',
+        status: 'wrong',
+        kind: 'replace',
+        expected: '明月',
+        actual: '明日',
+      },
+      { label: '光', status: 'missing', kind: 'delete', expected: '光' },
+      { label: '啊', status: 'extra', kind: 'insert', actual: '啊' },
     ]);
+    expect(mapped.transcript).toBeUndefined();
     expect(mapped.noSpeechDetected).toBe(true);
     expect(mapped.progressOutcome).toBe('CONSOLIDATED_ROLLBACK');
     expect(mapped.nextDueDate).toBe('2027-01-02');
@@ -1226,6 +1299,124 @@ describe('study store pure helpers', () => {
     expect(mapped.nextDueDate).toBeNull();
     expect(mapped.nextIntervalDays).toBeNull();
     expect(mapped.canRestartReview).toBe(false);
+  });
+
+  it('mapGradingResponse maps voice transcript and detailed pinyin/accent op metadata', () => {
+    const voiceBody = sampleGradingResponse({
+      rawResult: {
+        transcription: '床前明月光，疑是地上霜',
+        ops: [
+          {
+            type: 'EQUAL',
+            expected: '床前',
+            actual: '床前',
+            expectedPinyin: 'chuang qian',
+            actualPinyin: 'chuang qian',
+            toleranceType: null,
+          },
+          {
+            type: 'REPLACE',
+            expected: '明',
+            actual: '民',
+            expectedPinyin: 'ming',
+            actualPinyin: 'min',
+            accentHint: true,
+            toleranceType: null,
+          },
+          {
+            type: 'REPLACE',
+            expected: '月',
+            actual: '乐',
+            expected_pinyin: 'yue',
+            actual_pinyin: 'le',
+            accent_hint: false,
+          },
+          { type: 'DELETE', expected: '光', expectedPinyin: 'guang' },
+          { type: 'INSERT', actual: '啊', actualPinyin: 'a' },
+        ],
+      },
+    });
+
+    const mapped = mapGradingResponse(voiceBody, 'voice_recite');
+    expect(mapped.transcript).toBe('床前明月光，疑是地上霜');
+    expect(mapped.items).toEqual([
+      {
+        label: '床前',
+        status: 'match',
+        kind: 'match',
+        expected: '床前',
+        actual: '床前',
+        expectedPinyin: 'chuang qian',
+        actualPinyin: 'chuang qian',
+        toleranceType: null,
+      },
+      {
+        label: '明',
+        status: 'wrong',
+        kind: 'replace',
+        expected: '明',
+        actual: '民',
+        expectedPinyin: 'ming',
+        actualPinyin: 'min',
+        accentHint: true,
+        toleranceType: null,
+      },
+      {
+        label: '月',
+        status: 'wrong',
+        kind: 'replace',
+        expected: '月',
+        actual: '乐',
+        expectedPinyin: 'yue',
+        actualPinyin: 'le',
+        accentHint: false,
+      },
+      {
+        label: '光',
+        status: 'missing',
+        kind: 'delete',
+        expected: '光',
+        expectedPinyin: 'guang',
+      },
+      {
+        label: '啊',
+        status: 'extra',
+        kind: 'insert',
+        actual: '啊',
+        actualPinyin: 'a',
+      },
+    ]);
+  });
+
+  it('mapGradingResponse falls back to rawResult.details and transcript when ops/transcription are absent', () => {
+    const voiceBody = sampleGradingResponse({
+      rawResult: {
+        transcript: 'hello world',
+        details: [
+          {
+            status: 'REPLACE',
+            expected_token: 'hello',
+            actual_token: 'hallo',
+            expected_phonetic: 'hello',
+            actual_phonetic: 'hallo',
+          },
+        ],
+      },
+    });
+
+    const mapped = mapGradingResponse(voiceBody, 'voice_recite');
+    expect(mapped.transcript).toBe('hello world');
+    expect(mapped.items).toEqual([
+      {
+        label: 'hello',
+        status: 'wrong',
+        kind: 'replace',
+        expected: 'hello',
+        actual: 'hallo',
+        expectedPinyin: 'hello',
+        actualPinyin: 'hallo',
+      },
+    ]);
   });
 
   it('mapGradingResponse returns empty items for empty rawResult and unknown outcomes', () => {

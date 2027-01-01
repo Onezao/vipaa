@@ -4,6 +4,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
+  type GetObjectCommandOutput,
   type S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
@@ -52,6 +53,7 @@ export interface CleanupExpiredMediaResult {
 const MB = 1024 * 1024;
 const DEFAULT_UPLOAD_EXPIRES_IN_SEC = 300;
 const DEFAULT_READ_EXPIRES_IN_SEC = 180;
+const DEFAULT_MAX_OBJECT_BYTES = 10 * MB;
 const PENDING_PLACEHOLDER_TTL_MS = 24 * 60 * 60 * 1000;
 
 const PURPOSE_SIZE_LIMITS: Readonly<Record<MediaUploadPurpose, number>> = {
@@ -87,6 +89,50 @@ const PURPOSE_MIME_EXTENSIONS: Readonly<
 
 function normalizeContentType(contentType: string): string {
   return contentType.split(';')[0]?.trim().toLowerCase() ?? '';
+}
+
+function discardStreamBody(body: unknown): void {
+  if (typeof body !== 'object' || body === null) {
+    return;
+  }
+  const candidate = body as { destroy?: () => unknown; cancel?: () => unknown };
+  try {
+    if (typeof candidate.destroy === 'function') {
+      candidate.destroy();
+    } else if (typeof candidate.cancel === 'function') {
+      const result = candidate.cancel();
+      if (result && typeof (result as Promise<unknown>).catch === 'function') {
+        (result as Promise<unknown>).catch(() => undefined);
+      }
+    }
+  } catch {
+    // Best-effort cleanup only.
+  }
+}
+
+function isS3NotFoundError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) {
+    return false;
+  }
+  const candidate = error as {
+    name?: unknown;
+    Code?: unknown;
+    $metadata?: unknown;
+  };
+  if (
+    candidate.name === 'NoSuchKey' ||
+    candidate.name === 'NotFound' ||
+    candidate.Code === 'NoSuchKey'
+  ) {
+    return true;
+  }
+  if (typeof candidate.$metadata === 'object' && candidate.$metadata !== null) {
+    const statusCode = (candidate.$metadata as { httpStatusCode?: unknown }).httpStatusCode;
+    if (statusCode === 404) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function defaultPresignFn(
@@ -209,6 +255,75 @@ export class MediaService {
     return this.presignFn(this.s3Client, getCommand, {
       expiresIn: expiresInSec,
     });
+  }
+
+  async getObjectBytes(
+    mediaKey: string,
+    options?: { maxBytes?: number },
+  ): Promise<Uint8Array> {
+    if (!mediaKey || mediaKey.trim().length === 0) {
+      throw new ApiError('Media key is required', 400, 'INVALID_MEDIA_KEY');
+    }
+    const maxBytes = options?.maxBytes ?? DEFAULT_MAX_OBJECT_BYTES;
+    if (!Number.isFinite(maxBytes) || maxBytes <= 0) {
+      throw new ApiError('Max bytes must be positive', 400, 'MEDIA_SIZE_INVALID');
+    }
+
+    const getCommand = new GetObjectCommand({
+      Bucket: this.bucket,
+      Key: mediaKey,
+    });
+
+    let result: GetObjectCommandOutput;
+    try {
+      result = await this.s3Client.send(getCommand);
+    } catch (error) {
+      if (isS3NotFoundError(error)) {
+        throw new ApiError('Media key is invalid or object is missing', 400, 'MEDIA_KEY_INVALID');
+      }
+      throw new ApiError(
+        'Audio duration unavailable due to media read failure',
+        502,
+        'ASR_DURATION_UNAVAILABLE',
+      );
+    }
+
+    const contentLength = result.ContentLength;
+    if (
+      typeof contentLength === 'number' &&
+      Number.isFinite(contentLength) &&
+      contentLength > maxBytes
+    ) {
+      discardStreamBody(result.Body);
+      throw new ApiError('Audio size exceeds limit', 400, 'AUDIO_LIMIT_EXCEEDED');
+    }
+
+    const body = result.Body;
+    if (!body) {
+      throw new ApiError(
+        'Audio duration unavailable because media body is missing',
+        502,
+        'ASR_DURATION_UNAVAILABLE',
+      );
+    }
+
+    let bytes: Uint8Array;
+    try {
+      bytes = await body.transformToByteArray();
+    } catch {
+      throw new ApiError(
+        'Audio duration unavailable due to media read failure',
+        502,
+        'ASR_DURATION_UNAVAILABLE',
+      );
+    }
+
+    if (bytes.byteLength > maxBytes) {
+      discardStreamBody(body);
+      throw new ApiError('Audio size exceeds limit', 400, 'AUDIO_LIMIT_EXCEEDED');
+    }
+
+    return bytes;
   }
 
   async deleteObject(mediaKey: string): Promise<void> {

@@ -33,9 +33,49 @@ describe('env.config', () => {
       JWT_CURRENT_VERSION: 'v1',
       TASK_RELAY_QUEUE_NAME: 'default',
       DASHSCOPE_BASE_URL: 'https://dashscope.aliyuncs.com',
-      DASHSCOPE_ASR_MODEL: 'qwen-audio-3.0-asr-flash',
+      DASHSCOPE_ASR_MODEL: 'qwen-audio-3.1-understanding',
+      VOICE_RECITE_TRANSCRIBE_MODE: 'UNDERSTANDING',
+      DASHSCOPE_PLAIN_ASR_MODEL: 'fun-asr-flash-2026-06-15',
+      DASHSCOPE_UNDERSTANDING_INPUT_PRICE_PER_M_TOKENS: 0,
+      DASHSCOPE_UNDERSTANDING_OUTPUT_PRICE_PER_M_TOKENS: 0,
       DASHSCOPE_VLM_MODEL: 'qwen3.8-flash',
     });
+  });
+
+  it('parses listening-check mode and non-negative token prices from env strings', () => {
+    const config = loadBackendEnv({
+      VOICE_RECITE_TRANSCRIBE_MODE: 'PLAIN_ASR',
+      DASHSCOPE_PLAIN_ASR_MODEL: 'fun-asr-legacy',
+      DASHSCOPE_UNDERSTANDING_INPUT_PRICE_PER_M_TOKENS: '1.25',
+      DASHSCOPE_UNDERSTANDING_OUTPUT_PRICE_PER_M_TOKENS: ' 0.6 ',
+    });
+
+    expect(config.VOICE_RECITE_TRANSCRIBE_MODE).toBe('PLAIN_ASR');
+    expect(config.DASHSCOPE_PLAIN_ASR_MODEL).toBe('fun-asr-legacy');
+    expect(config.DASHSCOPE_UNDERSTANDING_INPUT_PRICE_PER_M_TOKENS).toBe(1.25);
+    expect(config.DASHSCOPE_UNDERSTANDING_OUTPUT_PRICE_PER_M_TOKENS).toBe(0.6);
+
+    const emptyPriceConfig = loadBackendEnv({
+      DASHSCOPE_UNDERSTANDING_INPUT_PRICE_PER_M_TOKENS: '',
+      DASHSCOPE_UNDERSTANDING_OUTPUT_PRICE_PER_M_TOKENS: '   ',
+    });
+    expect(emptyPriceConfig.DASHSCOPE_UNDERSTANDING_INPUT_PRICE_PER_M_TOKENS).toBe(0);
+    expect(emptyPriceConfig.DASHSCOPE_UNDERSTANDING_OUTPUT_PRICE_PER_M_TOKENS).toBe(0);
+  });
+
+  it('rejects invalid listening-check mode and token prices', () => {
+    expect(() =>
+      loadBackendEnv({ VOICE_RECITE_TRANSCRIBE_MODE: 'LEGACY' }),
+    ).toThrow();
+    expect(() =>
+      loadBackendEnv({ DASHSCOPE_UNDERSTANDING_INPUT_PRICE_PER_M_TOKENS: '-1' }),
+    ).toThrow();
+    expect(() =>
+      loadBackendEnv({ DASHSCOPE_UNDERSTANDING_OUTPUT_PRICE_PER_M_TOKENS: 'abc' }),
+    ).toThrow();
+    expect(() =>
+      loadBackendEnv({ DASHSCOPE_UNDERSTANDING_INPUT_PRICE_PER_M_TOKENS: 'Infinity' }),
+    ).toThrow();
   });
 
   it('coerces numeric string PORT and preserves optional DB/S3 fields', () => {
@@ -237,6 +277,9 @@ describe('env.config', () => {
     });
     expect(validProd.MOUNT_AUTH_PLUGIN).toBe(true);
     expect(validProd.DB_URL).toBe('postgres://vipaa:secret@db.internal:5432/vipaa');
+    expect(validProd.VOICE_RECITE_TRANSCRIBE_MODE).toBe('UNDERSTANDING');
+    expect(validProd.DASHSCOPE_UNDERSTANDING_INPUT_PRICE_PER_M_TOKENS).toBe(0);
+    expect(validProd.DASHSCOPE_UNDERSTANDING_OUTPUT_PRICE_PER_M_TOKENS).toBe(0);
   });
 
   it('throws on invalid PORT values', () => {

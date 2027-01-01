@@ -12,6 +12,7 @@ import type {
   TaskProgressRow,
   TaskRow,
   TaskStepRow,
+  UserProfileRow,
 } from '../../src/types/index.js';
 
 const mockExecuteQuery = jest.fn<Promise<unknown[]>, [string, unknown[]?]>();
@@ -119,6 +120,28 @@ function createTaskStepRow(overrides: Partial<TaskStepRow> = {}): TaskStepRow {
   };
 }
 
+function createUserProfileRow(
+  overrides: Partial<UserProfileRow> = {},
+): UserProfileRow {
+  return {
+    account_id: 'owner0000001',
+    account_status: 'ACTIVE',
+    nickname: null,
+    avatar_key: null,
+    bio: null,
+    gender: null,
+    locale: 'zh-CN',
+    daily_new_limit: 2,
+    daily_review_limit: 5,
+    fuzzy_pinyin_enabled: false,
+    is_creator_whitelisted: false,
+    is_permanent_root_admin: false,
+    created_at: NOW,
+    updated_at: NOW,
+    ...overrides,
+  };
+}
+
 function createStubHandler(key: CapabilityHandler['key']): CapabilityHandler {
   return {
     key,
@@ -206,11 +229,13 @@ describe('createVipaaRuntime helpers', () => {
       const task = createTaskRow();
       const group = createTaskGroupRow();
       const step = createTaskStepRow();
+      const profile = createUserProfileRow();
 
       mockExecuteQuery
         .mockResolvedValueOnce([task])
         .mockResolvedValueOnce([group])
-        .mockResolvedValueOnce([step]);
+        .mockResolvedValueOnce([step])
+        .mockResolvedValueOnce([profile]);
 
       const context = await runtime.loadGradingStepContext({
         accountId: 'owner0000001',
@@ -228,8 +253,9 @@ describe('createVipaaRuntime helpers', () => {
           expected_text: 'Jing ye si',
           language: 'zh-CN',
         },
+        fuzzyPinyinEnabled: false,
       });
-      expect(mockExecuteQuery).toHaveBeenCalledTimes(3);
+      expect(mockExecuteQuery).toHaveBeenCalledTimes(4);
     });
 
     it('returns grading context for an active subscriber', async () => {
@@ -238,12 +264,14 @@ describe('createVipaaRuntime helpers', () => {
       const group = createTaskGroupRow();
       const subscription = createSubscriptionRow({ status: 'SUBSCRIBED' });
       const step = createTaskStepRow();
+      const profile = createUserProfileRow({ account_id: 'subsc0000001' });
 
       mockExecuteQuery
         .mockResolvedValueOnce([task])
         .mockResolvedValueOnce([group])
         .mockResolvedValueOnce([subscription])
-        .mockResolvedValueOnce([step]);
+        .mockResolvedValueOnce([step])
+        .mockResolvedValueOnce([profile]);
 
       const context = await runtime.loadGradingStepContext({
         accountId: 'subsc0000001',
@@ -260,7 +288,35 @@ describe('createVipaaRuntime helpers', () => {
         expected_text: 'Jing ye si',
         language: 'zh-CN',
       });
-      expect(mockExecuteQuery).toHaveBeenCalledTimes(4);
+      expect(context.fuzzyPinyinEnabled).toBe(false);
+      expect(mockExecuteQuery).toHaveBeenCalledTimes(5);
+    });
+
+    it('reads fuzzy_pinyin_enabled from the account profile into grading context', async () => {
+      const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+      const task = createTaskRow();
+      const group = createTaskGroupRow();
+      const step = createTaskStepRow();
+      const profile = createUserProfileRow({ fuzzy_pinyin_enabled: true });
+
+      mockExecuteQuery
+        .mockResolvedValueOnce([task])
+        .mockResolvedValueOnce([group])
+        .mockResolvedValueOnce([step])
+        .mockResolvedValueOnce([profile]);
+
+      const context = await runtime.loadGradingStepContext({
+        accountId: 'owner0000001',
+        taskId: task.id,
+        stepId: step.id,
+      });
+
+      expect(context.fuzzyPinyinEnabled).toBe(true);
+      expect(mockExecuteQuery).toHaveBeenNthCalledWith(
+        4,
+        expect.stringContaining('FROM vipaa.user_profiles'),
+        ['owner0000001'],
+      );
     });
 
     it('throws 404 TASK_NOT_FOUND when task does not exist', async () => {

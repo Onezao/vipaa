@@ -26,10 +26,10 @@ import {
   getTodayQueue,
   makeIdempotencyKey,
   makeReviewDue,
-  presignUpload,
   redeemCode,
   uniqueSuffix,
 } from '../fixtures/dataFactory';
+import { uploadReciteAudio } from '../fixtures/audio';
 
 const REFERENCE_TEXT = '春眠不觉晓，处处闻啼鸟。';
 const FULL_TRANSCRIPT = '春眠不觉晓处处闻啼鸟';
@@ -180,18 +180,14 @@ test.describe('L4 journeys: j4 voice recite API loop', () => {
     // ---------------------------------------------------------------------
     // 3. First grading: full transcript -> PASSED, FIRST_LEARN_DONE, due +1d.
     // ---------------------------------------------------------------------
-    const firstPresign = await presignUpload(learnerApi, {
-      purpose: 'RECITE_AUDIO',
-      content_type: 'audio/mp4',
-      size_bytes: 1024,
-    });
-    await setAsrNext({ transcript: FULL_TRANSCRIPT, usageSeconds: 3 });
+    const firstAudio = await uploadReciteAudio(learnerApi, { durationSec: 3 });
+    await setAsrNext({ transcript: FULL_TRANSCRIPT });
     const k1 = makeIdempotencyKey('j4-first');
     const firstCheckBody = buildReciteCheckBody(
       taskId,
       stepId,
       k1,
-      firstPresign.media_key,
+      firstAudio.mediaKey,
     );
     const firstCheck = await learnerApi.post<GradingAttemptBody>(
       '/api/vipaa/v1/recite/check',
@@ -244,7 +240,7 @@ test.describe('L4 journeys: j4 voice recite API loop', () => {
         taskId,
         stepId,
         makeIdempotencyKey('j4-reuse'),
-        firstPresign.media_key,
+        firstAudio.mediaKey,
       ),
     );
     expect(reuseCheck.status).toBe(409);
@@ -255,19 +251,15 @@ test.describe('L4 journeys: j4 voice recite API loop', () => {
     //    The first review is not due yet (LEARNING, due tomorrow), so the
     //    actual progress outcome is FREE_PRACTICE_RECORDED (schedule unchanged).
     // ---------------------------------------------------------------------
-    const secondPresign = await presignUpload(learnerApi, {
-      purpose: 'RECITE_AUDIO',
-      content_type: 'audio/mp4',
-      size_bytes: 1024,
-    });
-    await setAsrNext({ transcript: PARTIAL_TRANSCRIPT, usageSeconds: 2 });
+    const secondAudio = await uploadReciteAudio(learnerApi, { durationSec: 3 });
+    await setAsrNext({ transcript: PARTIAL_TRANSCRIPT });
     const secondCheck = await learnerApi.post<GradingAttemptBody>(
       '/api/vipaa/v1/recite/check',
       buildReciteCheckBody(
         taskId,
         stepId,
         makeIdempotencyKey('j4-partial'),
-        secondPresign.media_key,
+        secondAudio.mediaKey,
       ),
     );
     expect(secondCheck.status).toBe(200);
@@ -347,19 +339,15 @@ test.describe('L4 journeys: j4 voice recite API loop', () => {
     // ---------------------------------------------------------------------
     // 9. Pass the due review -> ADVANCED_NEXT_ROUND, interval 3d, round 1.
     // ---------------------------------------------------------------------
-    const thirdPresign = await presignUpload(learnerApi, {
-      purpose: 'RECITE_AUDIO',
-      content_type: 'audio/mp4',
-      size_bytes: 1024,
-    });
-    await setAsrNext({ transcript: FULL_TRANSCRIPT, usageSeconds: 2 });
+    const thirdAudio = await uploadReciteAudio(learnerApi, { durationSec: 3 });
+    await setAsrNext({ transcript: FULL_TRANSCRIPT });
     const advanceCheck = await learnerApi.post<GradingAttemptBody>(
       '/api/vipaa/v1/recite/check',
       buildReciteCheckBody(
         taskId,
         stepId,
         makeIdempotencyKey('j4-advance'),
-        thirdPresign.media_key,
+        thirdAudio.mediaKey,
       ),
     );
     expect(advanceCheck.status).toBe(200);

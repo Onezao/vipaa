@@ -2,9 +2,9 @@
 
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import {
-  createPinyinTokenNormalizer,
   createVipaaRuntime,
   DashScopeAsrGateway,
+  DashScopeUnderstandingGateway,
   DashScopeVisionGateway,
   VisionBlanksCapabilityHandler,
   VisionDictationCapabilityHandler,
@@ -26,6 +26,7 @@ import {
   type UpdateUserProfileInput,
   type UserProfileRow,
   type VipaaRuntime,
+  type VoiceTranscriptionGateway,
 } from '@topeetop/vipaa-core';
 import type { JwtTokenProvider } from '@topeetop/security-core';
 import {
@@ -33,6 +34,8 @@ import {
   type TtsTaskEnqueuer,
 } from '../adapters/taskRelay.adapter.js';
 import type { BackendEnvConfig } from '../config/env.config.js';
+import { PlainAsrTranscriptionGateway } from '../modules/grading/plainAsrTranscription.gateway.js';
+import { buildVoiceRecitePrompt } from '../modules/grading/voiceRecitePrompt.js';
 
 export interface VerifiedTokenPayload {
   accountId: string;
@@ -51,6 +54,7 @@ export interface GradingStepContext {
   stepId: string;
   stepPayload: Record<string, unknown>;
   taskContentSnapshot: Record<string, unknown>;
+  fuzzyPinyinEnabled: boolean;
 }
 
 export interface BackendDeps {
@@ -153,27 +157,57 @@ export function createTtsTaskEnqueuerFromEnv(
   });
 }
 
-export function createCapabilityHandlersFromEnv(
+function yuanToFenPerMillionTokens(yuanPerMillionTokens: number): number {
+  return Math.round(yuanPerMillionTokens * 100);
+}
+
+function buildVoiceTranscriptionGateway(
   env: BackendEnvConfig,
-): CapabilityHandler[] {
-  if (!env.DASHSCOPE_API_KEY?.trim()) {
-    return [];
+  apiKey: string,
+): VoiceTranscriptionGateway {
+  if (env.VOICE_RECITE_TRANSCRIBE_MODE === 'PLAIN_ASR') {
+    return new PlainAsrTranscriptionGateway(
+      new DashScopeAsrGateway({
+        apiKey,
+        baseUrl: env.DASHSCOPE_BASE_URL,
+        model: env.DASHSCOPE_PLAIN_ASR_MODEL,
+      }),
+    );
   }
 
-  const asrGateway = new DashScopeAsrGateway({
-    apiKey: env.DASHSCOPE_API_KEY,
+  return new DashScopeUnderstandingGateway({
+    apiKey,
     baseUrl: env.DASHSCOPE_BASE_URL,
     model: env.DASHSCOPE_ASR_MODEL,
   });
+}
+
+export function createCapabilityHandlersFromEnv(
+  env: BackendEnvConfig,
+): CapabilityHandler[] {
+  const apiKey = env.DASHSCOPE_API_KEY?.trim();
+  if (!apiKey) {
+    return [];
+  }
+
+  const transcriptionGateway = buildVoiceTranscriptionGateway(env, apiKey);
   const visionGateway = new DashScopeVisionGateway({
-    apiKey: env.DASHSCOPE_API_KEY,
+    apiKey,
     baseUrl: env.DASHSCOPE_BASE_URL,
     model: env.DASHSCOPE_VLM_MODEL,
   });
-  const tokenNormalizer = createPinyinTokenNormalizer();
 
   return [
-    new VoiceReciteCapabilityHandler({ asrGateway, tokenNormalizer }),
+    new VoiceReciteCapabilityHandler({
+      transcriptionGateway,
+      promptBuilder: buildVoiceRecitePrompt,
+      inputPricePerMillionTokensFen: yuanToFenPerMillionTokens(
+        env.DASHSCOPE_UNDERSTANDING_INPUT_PRICE_PER_M_TOKENS,
+      ),
+      outputPricePerMillionTokensFen: yuanToFenPerMillionTokens(
+        env.DASHSCOPE_UNDERSTANDING_OUTPUT_PRICE_PER_M_TOKENS,
+      ),
+    }),
     new VisionDictationCapabilityHandler({ gateway: visionGateway }),
     new VisionBlanksCapabilityHandler({ gateway: visionGateway }),
   ];

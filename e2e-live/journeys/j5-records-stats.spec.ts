@@ -21,12 +21,12 @@ import {
   fetchGroupTasks,
   generateSubscriptionCode,
   makeIdempotencyKey,
-  presignUpload,
   publishTaskGroup,
   redeemCode,
   uniqueSuffix,
 } from '../fixtures/dataFactory';
 import { resetStub, setAsrNext } from '../helpers/stub';
+import { uploadReciteAudio } from '../fixtures/audio';
 
 const REFERENCE_TEXT = '床前明月光，疑是地上霜。';
 const FULL_TRANSCRIPT = '床前明月光疑是地上霜';
@@ -85,12 +85,8 @@ test.describe('L4 journeys: j5 records & stats UI', () => {
     await redeemCode(learnerApi, code.code);
 
     // Attempt 1: full transcript -> 100% PASSED.
-    const presign1 = await presignUpload(learnerApi, {
-      purpose: 'RECITE_AUDIO',
-      content_type: 'audio/mp4',
-      size_bytes: 1024,
-    });
-    await setAsrNext({ transcript: FULL_TRANSCRIPT, usageSeconds: 2 });
+    const audio1 = await uploadReciteAudio(learnerApi, { durationSec: 3 });
+    await setAsrNext({ transcript: FULL_TRANSCRIPT });
     const passedAttempt = await learnerApi.post<GradingAttemptBody>(
       '/api/vipaa/v1/recite/check',
       {
@@ -99,7 +95,7 @@ test.describe('L4 journeys: j5 records & stats UI', () => {
         practice_mode: 'PLANNED',
         locale: 'zh-CN',
         idempotency_key: makeIdempotencyKey('j5-pass'),
-        media_key: presign1.media_key,
+        media_key: audio1.mediaKey,
       },
     );
     expect(passedAttempt.status).toBe(200);
@@ -107,12 +103,8 @@ test.describe('L4 journeys: j5 records & stats UI', () => {
     expect(requireNumber(passedAttempt.body.score, 'j5 passed score')).toBe(100);
 
     // Attempt 2: partial transcript -> 50% FAILED, then manually overridden.
-    const presign2 = await presignUpload(learnerApi, {
-      purpose: 'RECITE_AUDIO',
-      content_type: 'audio/mp4',
-      size_bytes: 1024,
-    });
-    await setAsrNext({ transcript: PARTIAL_TRANSCRIPT, usageSeconds: 2 });
+    const audio2 = await uploadReciteAudio(learnerApi, { durationSec: 3 });
+    await setAsrNext({ transcript: PARTIAL_TRANSCRIPT });
     const failedAttempt = await learnerApi.post<GradingAttemptBody>(
       '/api/vipaa/v1/recite/check',
       {
@@ -121,7 +113,7 @@ test.describe('L4 journeys: j5 records & stats UI', () => {
         practice_mode: 'PLANNED',
         locale: 'zh-CN',
         idempotency_key: makeIdempotencyKey('j5-fail'),
-        media_key: presign2.media_key,
+        media_key: audio2.mediaKey,
       },
     );
     expect(failedAttempt.status).toBe(200);

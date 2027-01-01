@@ -8,10 +8,30 @@ import type {
 } from './VoiceReciteCapabilityHandler.js';
 
 export const DEFAULT_DASHSCOPE_BASE_URL = 'https://dashscope.aliyuncs.com';
-export const DEFAULT_DASHSCOPE_ASR_MODEL = 'qwen-audio-3.0-asr-flash';
+export const DEFAULT_DASHSCOPE_ASR_MODEL = 'fun-asr-flash-2026-06-15';
 
 const DEFAULT_TIMEOUT_MS = 60_000;
 const ASR_PATH = '/api/v1/services/aigc/multimodal-generation/generation';
+
+const SUPPORTED_AUDIO_FORMATS = new Set<string>([
+  'm4a',
+  'mp4',
+  'mp3',
+  'mpeg',
+  'wav',
+  'ogg',
+  'aac',
+  'amr',
+  'flac',
+  'opus',
+  'webm',
+  'wma',
+  'mkv',
+  'mov',
+  'avi',
+  'flv',
+  'wmv',
+]);
 
 export interface DashScopeAsrGatewayOptions {
   apiKey: string;
@@ -30,6 +50,36 @@ function isTimeoutError(error: unknown): boolean {
     return false;
   }
   return error.name === 'TimeoutError' || error.name === 'AbortError';
+}
+
+function extractAudioFormat(audioUrl: string): string {
+  let pathname: string;
+  try {
+    pathname = new URL(audioUrl).pathname;
+  } catch {
+    pathname = audioUrl.replace(/[?#].*$/, '');
+  }
+
+  const match = /\.([a-zA-Z0-9]+)$/.exec(pathname);
+  const extension = match?.[1]?.toLowerCase() ?? '';
+  if (!SUPPORTED_AUDIO_FORMATS.has(extension)) {
+    throw new ApiError(
+      'Unsupported audio format in DashScope ASR audio URL',
+      400,
+      'ASR_UNSUPPORTED_AUDIO_FORMAT',
+    );
+  }
+
+  return extension;
+}
+
+function normalizeLanguageHint(language: string): string {
+  const trimmed = language.trim().toLowerCase();
+  if (trimmed.length === 0) {
+    return '';
+  }
+  const [primary] = trimmed.split(/[-_]/);
+  return primary ?? '';
 }
 
 function extractTranscript(payload: Record<string, unknown>): string | null {
@@ -107,6 +157,8 @@ export class DashScopeAsrGateway implements AsrGateway {
 
   async transcribe(request: AsrTranscriptionRequest): Promise<AsrTranscriptionResponse> {
     const url = `${this.baseUrl}${ASR_PATH}`;
+    const format = extractAudioFormat(request.audioUrl);
+    const languageHint = normalizeLanguageHint(request.language);
     // Anti-hallucination red line: send ONLY audio URL and language; never pass reference text.
     const body = {
       model: this.model,
@@ -119,10 +171,8 @@ export class DashScopeAsrGateway implements AsrGateway {
         ],
       },
       parameters: {
-        asr_options: {
-          language: request.language,
-          enable_itn: false,
-        },
+        format,
+        ...(languageHint.length > 0 ? { language_hints: [languageHint] } : {}),
       },
     };
 
@@ -133,6 +183,7 @@ export class DashScopeAsrGateway implements AsrGateway {
         headers: {
           Authorization: `Bearer ${this.apiKey}`,
           'Content-Type': 'application/json',
+          'X-DashScope-SSE': 'disable',
         },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(this.timeoutMs),

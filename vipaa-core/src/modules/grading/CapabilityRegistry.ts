@@ -9,6 +9,7 @@ export interface CapabilityEvaluationMediaItem {
   mediaType: MediaType;
   url: string;
   sortOrder: number;
+  bytes?: Uint8Array;
 }
 
 export interface CapabilityEvaluationContext {
@@ -20,6 +21,8 @@ export interface CapabilityEvaluationContext {
   mediaUrls: CapabilityEvaluationMediaItem[];
   practiceMode: PracticeMode;
   locale: LocaleCode;
+  taskTitle?: string;
+  fuzzyPinyinEnabled?: boolean;
 }
 
 export interface StandardGradedResult {

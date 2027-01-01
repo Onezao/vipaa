@@ -262,4 +262,124 @@ describe('MediaService', () => {
     await service.deleteObject('vision_photo/a.jpg');
     expect(mocks.send).toHaveBeenCalledTimes(1);
   });
+
+  describe('getObjectBytes', () => {
+    it('reads object bytes from the configured bucket and validates the media key', async () => {
+      const { service, mocks } = createMediaService();
+      const bytes = new Uint8Array([1, 2, 3, 4]);
+      const transformToByteArray = jest.fn(async () => bytes);
+      mocks.send.mockResolvedValueOnce({
+        ContentLength: 4,
+        Body: { transformToByteArray },
+      });
+
+      await expect(service.getObjectBytes('   ')).rejects.toMatchObject<
+        Partial<ApiError>
+      >({
+        statusCode: 400,
+        errorCode: 'INVALID_MEDIA_KEY',
+      });
+
+      const result = await service.getObjectBytes('recite_audio/a.ogg');
+      expect(result).toBe(bytes);
+      expect(transformToByteArray).toHaveBeenCalledTimes(1);
+      const command = mocks.send.mock.calls[0]?.[0] as {
+        input: Record<string, unknown>;
+      };
+      expect(command.input).toMatchObject({
+        Bucket: 'vipaa-private-bucket',
+        Key: 'recite_audio/a.ogg',
+      });
+    });
+
+    it('rejects oversized objects with AUDIO_LIMIT_EXCEEDED and cancels body when possible', async () => {
+      const { service, mocks } = createMediaService();
+      const destroy = jest.fn();
+      mocks.send.mockResolvedValueOnce({
+        ContentLength: 10 * 1024 * 1024 + 1,
+        Body: { destroy, transformToByteArray: jest.fn() },
+      });
+
+      await expect(service.getObjectBytes('recite_audio/big.ogg')).rejects.toMatchObject<
+        Partial<ApiError>
+      >({
+        statusCode: 400,
+        errorCode: 'AUDIO_LIMIT_EXCEEDED',
+      });
+      expect(destroy).toHaveBeenCalledTimes(1);
+
+      const transformToByteArray = jest.fn(async () => new Uint8Array(6));
+      mocks.send.mockResolvedValueOnce({
+        Body: { transformToByteArray },
+      });
+      await expect(
+        service.getObjectBytes('recite_audio/big.ogg', { maxBytes: 5 }),
+      ).rejects.toMatchObject<Partial<ApiError>>({
+        statusCode: 400,
+        errorCode: 'AUDIO_LIMIT_EXCEEDED',
+      });
+      expect(transformToByteArray).toHaveBeenCalledTimes(1);
+
+      await expect(
+        service.getObjectBytes('recite_audio/big.ogg', { maxBytes: 0 }),
+      ).rejects.toMatchObject<Partial<ApiError>>({
+        statusCode: 400,
+        errorCode: 'MEDIA_SIZE_INVALID',
+      });
+    });
+
+    it('maps missing objects to MEDIA_KEY_INVALID and other failures to ASR_DURATION_UNAVAILABLE', async () => {
+      const { service, mocks } = createMediaService();
+      const noSuchKey = new Error('The specified key does not exist.');
+      noSuchKey.name = 'NoSuchKey';
+      mocks.send.mockRejectedValueOnce(noSuchKey);
+      await expect(service.getObjectBytes('recite_audio/missing.ogg')).rejects.toMatchObject<
+        Partial<ApiError>
+      >({
+        statusCode: 400,
+        errorCode: 'MEDIA_KEY_INVALID',
+      });
+
+      const notFoundMetadata = Object.assign(new Error('not found'), {
+        $metadata: { httpStatusCode: 404 },
+      });
+      mocks.send.mockRejectedValueOnce(notFoundMetadata);
+      await expect(service.getObjectBytes('recite_audio/missing.ogg')).rejects.toMatchObject<
+        Partial<ApiError>
+      >({
+        statusCode: 400,
+        errorCode: 'MEDIA_KEY_INVALID',
+      });
+
+      mocks.send.mockRejectedValueOnce(new Error('S3_TIMEOUT'));
+      await expect(service.getObjectBytes('recite_audio/error.ogg')).rejects.toMatchObject<
+        Partial<ApiError>
+      >({
+        statusCode: 502,
+        errorCode: 'ASR_DURATION_UNAVAILABLE',
+      });
+
+      mocks.send.mockResolvedValueOnce({ ContentLength: 2 });
+      await expect(service.getObjectBytes('recite_audio/empty.ogg')).rejects.toMatchObject<
+        Partial<ApiError>
+      >({
+        statusCode: 502,
+        errorCode: 'ASR_DURATION_UNAVAILABLE',
+      });
+
+      const failingBody = jest.fn(async () => {
+        throw new Error('stream failure');
+      });
+      mocks.send.mockResolvedValueOnce({
+        ContentLength: 2,
+        Body: { transformToByteArray: failingBody },
+      });
+      await expect(service.getObjectBytes('recite_audio/stream.ogg')).rejects.toMatchObject<
+        Partial<ApiError>
+      >({
+        statusCode: 502,
+        errorCode: 'ASR_DURATION_UNAVAILABLE',
+      });
+    });
+  });
 });

@@ -16,6 +16,7 @@ const BASE_STEP_CONTEXT: GradingStepContext = {
   stepId: 'step_recite_1',
   stepPayload: { reference_text: 'server reference text' },
   taskContentSnapshot: { title: 'Poem 1' },
+  fuzzyPinyinEnabled: true,
 };
 
 function makeDeps(overrides: Partial<BackendDeps> = {}): BackendDeps {
@@ -110,6 +111,7 @@ describe('grading.routes (/api/vipaa/v1/recite/* and /api/vipaa/v1/vision/*)', (
       idempotencyKey: 'idem_002',
       stepPayload: { reference_text: 'server reference text' },
       taskContentSnapshot: { title: 'Poem 1' },
+      fuzzyPinyinEnabled: true,
       mediaKeys: ['media/acc123456789/audio.m4a'],
     });
     await app.close();

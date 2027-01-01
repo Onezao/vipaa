@@ -8,6 +8,7 @@ import type { DailyAiQuotaMapper } from '../../src/db/DailyAiQuotaMapper.js';
 import type { GradingIdempotencyRecordMapper } from '../../src/db/GradingIdempotencyRecordMapper.js';
 import {
   CapabilityRegistry,
+  type CapabilityEvaluationContext,
   type CapabilityHandler,
   type StandardGradingResult,
 } from '../../src/modules/grading/CapabilityRegistry.js';
@@ -248,6 +249,7 @@ describe('GradingOrchestratorService', () => {
 
     const mediaService = {
       presignReadUrl: jest.fn().mockResolvedValue('https://signed.example.com/get'),
+      getObjectBytes: jest.fn().mockResolvedValue(new Uint8Array([1, 2, 3, 4])),
     };
 
     const onAttemptCompleted = jest.fn().mockResolvedValue({ status: 'LEARNING' });
@@ -517,6 +519,119 @@ describe('GradingOrchestratorService', () => {
       errorCode: 'UPSTREAM_TIMEOUT',
     });
     expect(ctx.gradingIdempotencyMapper.markFailedRetryable).toHaveBeenCalledTimes(1);
+  });
+
+  it('fetches audio bytes only for AUDIO media and passes taskTitle and fuzzyPinyinEnabled to context', async () => {
+    let capturedContext: CapabilityEvaluationContext | undefined;
+    const handler = createHandler('voice_recite', async (context) => {
+      capturedContext = context;
+      return {
+        outcome: 'GRADED',
+        score: 100,
+        passed: true,
+        hasMistakes: false,
+        rawResult: { ok: true },
+        consumptionAmount: 10,
+        audioDurationSec: 10,
+        estimatedCostFen: 1,
+        wrongItems: [],
+      };
+    });
+    const ctx = setup(handler);
+    ctx.attemptMediaMapper.findPendingByAccountAndKeys.mockResolvedValueOnce([
+      createMediaRow({
+        id: 'mediaudio001',
+        media_type: 'AUDIO',
+        media_key: 'recite_audio/20261227/acc123456789/obj1.mp3',
+        sort_order: 0,
+      }),
+      createMediaRow({
+        id: 'medimage001',
+        media_type: 'IMAGE',
+        media_key: 'vision_photo/20261227/acc123456789/photo.jpg',
+        sort_order: 1,
+      }),
+    ]);
+    ctx.mediaService.presignReadUrl
+      .mockResolvedValueOnce('https://signed.example.com/audio')
+      .mockResolvedValueOnce('https://signed.example.com/image');
+    ctx.mediaService.getObjectBytes.mockResolvedValueOnce(new Uint8Array([7, 8, 9]));
+
+    await ctx.service.submitGrading({
+      ...baseInput,
+      mediaKeys: [
+        'recite_audio/20261227/acc123456789/obj1.mp3',
+        'vision_photo/20261227/acc123456789/photo.jpg',
+      ],
+      fuzzyPinyinEnabled: true,
+    });
+
+    expect(ctx.mediaService.getObjectBytes).toHaveBeenCalledTimes(1);
+    expect(ctx.mediaService.getObjectBytes).toHaveBeenCalledWith(
+      'recite_audio/20261227/acc123456789/obj1.mp3',
+    );
+    expect(ctx.mediaService.presignReadUrl).toHaveBeenCalledTimes(2);
+    expect(capturedContext?.mediaUrls).toEqual([
+      {
+        mediaKey: 'recite_audio/20261227/acc123456789/obj1.mp3',
+        mediaType: 'AUDIO',
+        url: 'https://signed.example.com/audio',
+        sortOrder: 0,
+        bytes: new Uint8Array([7, 8, 9]),
+      },
+      {
+        mediaKey: 'vision_photo/20261227/acc123456789/photo.jpg',
+        mediaType: 'IMAGE',
+        url: 'https://signed.example.com/image',
+        sortOrder: 1,
+      },
+    ]);
+    expect(capturedContext?.taskTitle).toBe('Poem');
+    expect(capturedContext?.fuzzyPinyinEnabled).toBe(true);
+  });
+
+  it('omits taskTitle and fuzzyPinyinEnabled when unavailable', async () => {
+    let capturedContext: CapabilityEvaluationContext | undefined;
+    const handler = createHandler('voice_recite', async (context) => {
+      capturedContext = context;
+      return {
+        outcome: 'GRADED',
+        score: 100,
+        passed: true,
+        hasMistakes: false,
+        rawResult: {},
+        consumptionAmount: 10,
+        audioDurationSec: 10,
+        estimatedCostFen: 1,
+        wrongItems: [],
+      };
+    });
+    const ctx = setup(handler);
+
+    await ctx.service.submitGrading({
+      ...baseInput,
+      taskContentSnapshot: { title: 123 },
+    });
+
+    expect(capturedContext?.taskTitle).toBeUndefined();
+    expect(capturedContext?.fuzzyPinyinEnabled).toBeUndefined();
+  });
+
+  it('releases retryable failure without quota when getObjectBytes fails', async () => {
+    const ctx = setup();
+    ctx.mediaService.getObjectBytes.mockRejectedValueOnce(
+      new ApiError('Audio size exceeds limit', 400, 'AUDIO_LIMIT_EXCEEDED'),
+    );
+
+    await expect(ctx.service.submitGrading(baseInput)).rejects.toMatchObject({
+      statusCode: 400,
+      errorCode: 'AUDIO_LIMIT_EXCEEDED',
+    });
+    expect(ctx.gradingIdempotencyMapper.markFailedRetryable).toHaveBeenCalledTimes(1);
+    expect(ctx.dailyAiQuotaMapper.incrementVoiceSec).not.toHaveBeenCalled();
+    expect(ctx.attemptRecordMapper.insert).not.toHaveBeenCalled();
+    expect(ctx.attemptMediaMapper.bindToAttempt).not.toHaveBeenCalled();
+    expect(ctx.onAttemptCompleted).not.toHaveBeenCalled();
   });
 
   it('validates manual-override guards and extends media expiry on valid override', async () => {

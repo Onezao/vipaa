@@ -51,7 +51,7 @@ export interface GradingOrchestratorServiceDeps {
   attemptMediaMapper: AttemptMediaMapper;
   dailyAiQuotaMapper: DailyAiQuotaMapper;
   quotaAndBreakerService: QuotaAndBreakerService;
-  mediaService: Pick<MediaService, 'presignReadUrl'>;
+  mediaService: Pick<MediaService, 'presignReadUrl' | 'getObjectBytes'>;
   onAttemptCompleted?: AttemptCompletedHook;
   clock?: () => Date;
 }
@@ -68,6 +68,7 @@ export interface SubmitGradingInput {
   stepPayload: Record<string, unknown>;
   taskContentSnapshot: Record<string, unknown>;
   mediaKeys: string[];
+  fuzzyPinyinEnabled?: boolean;
 }
 
 export interface SubmitGradingResult {
@@ -126,7 +127,7 @@ export class GradingOrchestratorService {
   private readonly attemptMediaMapper: AttemptMediaMapper;
   private readonly dailyAiQuotaMapper: DailyAiQuotaMapper;
   private readonly quotaAndBreakerService: QuotaAndBreakerService;
-  private readonly mediaService: Pick<MediaService, 'presignReadUrl'>;
+  private readonly mediaService: Pick<MediaService, 'presignReadUrl' | 'getObjectBytes'>;
   private readonly onAttemptCompleted?: AttemptCompletedHook;
   private readonly clock: () => Date;
 
@@ -287,17 +288,28 @@ export class GradingOrchestratorService {
     let evaluationResult;
     try {
       const mediaUrls = await Promise.all(
-        txOneOutcome.pendingMedia.map(async (item) => ({
-          mediaKey: item.media_key,
-          mediaType: item.media_type,
-          url: await this.mediaService.presignReadUrl(
-            item.media_key,
-            READ_URL_EXPIRES_IN_SEC,
-          ),
-          sortOrder: item.sort_order,
-        })),
+        txOneOutcome.pendingMedia.map(async (item) => {
+          const [url, bytes] = await Promise.all([
+            this.mediaService.presignReadUrl(
+              item.media_key,
+              READ_URL_EXPIRES_IN_SEC,
+            ),
+            item.media_type === 'AUDIO'
+              ? this.mediaService.getObjectBytes(item.media_key)
+              : Promise.resolve(undefined),
+          ]);
+          return {
+            mediaKey: item.media_key,
+            mediaType: item.media_type,
+            url,
+            sortOrder: item.sort_order,
+            ...(bytes !== undefined ? { bytes } : {}),
+          };
+        }),
       );
 
+      const snapshotTitle = input.taskContentSnapshot.title;
+      const taskTitle = typeof snapshotTitle === 'string' ? snapshotTitle : undefined;
       const context: CapabilityEvaluationContext = {
         accountId: input.accountId,
         taskId: input.taskId,
@@ -307,6 +319,10 @@ export class GradingOrchestratorService {
         mediaUrls,
         practiceMode: input.practiceMode,
         locale: input.locale,
+        ...(taskTitle !== undefined ? { taskTitle } : {}),
+        ...(input.fuzzyPinyinEnabled !== undefined
+          ? { fuzzyPinyinEnabled: input.fuzzyPinyinEnabled }
+          : {}),
       };
 
       evaluationResult = await handler.evaluate(context);

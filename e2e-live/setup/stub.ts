@@ -33,7 +33,14 @@ const S3_PREFLIGHT_HEADERS: Readonly<Record<string, string>> = {
 
 export interface StubAsrState {
   transcript: string;
-  usageSeconds: number;
+  /** Legacy plain-ASR usage; only present when explicitly configured. */
+  usageSeconds?: number;
+  inputTokens: number;
+  outputTokens: number;
+  inputAudioTokens: number;
+  extraFields?: Record<string, unknown>;
+  rawText?: string;
+  upstreamStatus?: number;
 }
 
 export type StubVisionState = Record<string, unknown>;
@@ -65,8 +72,92 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+const DEFAULT_ASR_INPUT_TOKENS = 440;
+const DEFAULT_ASR_OUTPUT_TOKENS = 110;
+const DEFAULT_ASR_INPUT_AUDIO_TOKENS = 180;
+
 function defaultAsrState(): StubAsrState {
-  return { transcript: '', usageSeconds: 2 };
+  return {
+    transcript: '',
+    inputTokens: DEFAULT_ASR_INPUT_TOKENS,
+    outputTokens: DEFAULT_ASR_OUTPUT_TOKENS,
+    inputAudioTokens: DEFAULT_ASR_INPUT_AUDIO_TOKENS,
+  };
+}
+
+/**
+ * Validate a `/__e2e/control/asr` payload and build the next ASR state.
+ * Each POST replaces the full ASR state (defaults applied for omitted fields),
+ * so stale `rawText`/`extraFields`/`upstreamStatus` never leak between cases.
+ */
+function parseAsrControlPayload(body: unknown): StubAsrState | string {
+  if (!isRecord(body)) {
+    return 'asr payload must be a JSON object';
+  }
+  const next = defaultAsrState();
+
+  if (body.transcript !== undefined) {
+    if (typeof body.transcript !== 'string') {
+      return 'transcript must be a string';
+    }
+    next.transcript = body.transcript;
+  }
+  if (body.usageSeconds !== undefined) {
+    if (
+      typeof body.usageSeconds !== 'number' ||
+      !Number.isFinite(body.usageSeconds) ||
+      body.usageSeconds < 0
+    ) {
+      return 'usageSeconds must be a non-negative finite number';
+    }
+    next.usageSeconds = body.usageSeconds;
+  }
+
+  const tokenFields: ReadonlyArray<{
+    key: 'inputTokens' | 'outputTokens' | 'inputAudioTokens';
+    fallback: number;
+  }> = [
+    { key: 'inputTokens', fallback: DEFAULT_ASR_INPUT_TOKENS },
+    { key: 'outputTokens', fallback: DEFAULT_ASR_OUTPUT_TOKENS },
+    { key: 'inputAudioTokens', fallback: DEFAULT_ASR_INPUT_AUDIO_TOKENS },
+  ];
+  for (const field of tokenFields) {
+    const value = body[field.key];
+    if (value === undefined) {
+      next[field.key] = field.fallback;
+      continue;
+    }
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+      return `${field.key} must be a non-negative finite number`;
+    }
+    next[field.key] = value;
+  }
+
+  if (body.extraFields !== undefined) {
+    if (!isRecord(body.extraFields)) {
+      return 'extraFields must be a JSON object';
+    }
+    next.extraFields = body.extraFields;
+  }
+  if (body.rawText !== undefined) {
+    if (typeof body.rawText !== 'string') {
+      return 'rawText must be a string';
+    }
+    next.rawText = body.rawText;
+  }
+  if (body.upstreamStatus !== undefined) {
+    if (
+      typeof body.upstreamStatus !== 'number' ||
+      !Number.isInteger(body.upstreamStatus) ||
+      body.upstreamStatus < 400 ||
+      body.upstreamStatus > 599
+    ) {
+      return 'upstreamStatus must be an integer HTTP error status (400-599)';
+    }
+    next.upstreamStatus = body.upstreamStatus;
+  }
+
+  return next;
 }
 
 function defaultVisionState(): StubVisionState {
@@ -227,14 +318,12 @@ export async function startStub(): Promise<StubHandle> {
 
     if (req.method === 'POST' && pathname === '/__e2e/control/asr') {
       const body = await readJsonBody(req);
-      if (isRecord(body)) {
-        if (typeof body.transcript === 'string') {
-          state.asr.transcript = body.transcript;
-        }
-        if (typeof body.usageSeconds === 'number' && Number.isFinite(body.usageSeconds)) {
-          state.asr.usageSeconds = body.usageSeconds;
-        }
+      const parsed = parseAsrControlPayload(body);
+      if (typeof parsed === 'string') {
+        sendJson(res, 400, { ok: false, error: parsed });
+        return true;
       }
+      state.asr = parsed;
       sendJson(res, 200, { ok: true });
       return true;
     }
@@ -290,17 +379,40 @@ export async function startStub(): Promise<StubHandle> {
     if (method === 'POST' && pathname === ASR_PATH) {
       const body = await readJsonBody(req);
       captured.asr.push({ method, path: pathname, body });
+      const asr = state.asr;
+      if (asr.upstreamStatus !== undefined) {
+        sendJson(res, asr.upstreamStatus, {
+          code: 'StubError',
+          message: 'stub upstream error',
+        });
+        return;
+      }
+      const contentText =
+        asr.rawText !== undefined
+          ? asr.rawText
+          : JSON.stringify({
+              ...(asr.extraFields ?? {}),
+              transcription: asr.transcript,
+            });
+      const usage: Record<string, unknown> = {
+        input_tokens: asr.inputTokens,
+        output_tokens: asr.outputTokens,
+        input_tokens_details: { audio_tokens: asr.inputAudioTokens },
+      };
+      if (asr.usageSeconds !== undefined) {
+        usage.seconds = asr.usageSeconds;
+      }
       sendJson(res, 200, {
         output: {
           choices: [
             {
               message: {
-                content: [{ text: state.asr.transcript }],
+                content: [{ text: contentText }],
               },
             },
           ],
         },
-        usage: { seconds: state.asr.usageSeconds },
+        usage,
       });
       return;
     }

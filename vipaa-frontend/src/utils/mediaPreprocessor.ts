@@ -19,6 +19,106 @@ const PREFERRED_AUDIO_MIME_TYPES: readonly string[] = [
 
 const QUALITY_RETRY_STEPS: readonly number[] = [0.72, 0.58, 0.45];
 
+const AUDIO_SNIFF_HEAD_BYTES = 16;
+
+export type SniffedAudioMimeType = 'audio/ogg' | 'audio/mp4' | 'audio/wav' | 'audio/mpeg';
+
+export function normalizeUploadContentType(mime: string): string {
+  const [base] = mime.split(';');
+  return (base ?? '').trim().toLowerCase();
+}
+
+function matchesAscii(bytes: Uint8Array, offset: number, expected: string): boolean {
+  if (bytes.length < offset + expected.length) {
+    return false;
+  }
+  for (let index = 0; index < expected.length; index += 1) {
+    if (bytes[offset + index] !== expected.charCodeAt(index)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function sniffAudioMimeType(bytes: Uint8Array): SniffedAudioMimeType | null {
+  if (!bytes || bytes.length === 0) {
+    return null;
+  }
+  if (matchesAscii(bytes, 0, 'OggS')) {
+    return 'audio/ogg';
+  }
+  if (matchesAscii(bytes, 0, 'RIFF') && matchesAscii(bytes, 8, 'WAVE')) {
+    return 'audio/wav';
+  }
+  if (matchesAscii(bytes, 4, 'ftyp')) {
+    return 'audio/mp4';
+  }
+  if (matchesAscii(bytes, 0, 'ID3')) {
+    return 'audio/mpeg';
+  }
+  if (bytes.length >= 2 && bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) {
+    return 'audio/mpeg';
+  }
+  return null;
+}
+
+function readBlobHeadViaFileReader(head: Blob, maxBytes: number): Promise<Uint8Array> {
+  return new Promise((resolve) => {
+    if (typeof FileReader === 'undefined') {
+      resolve(new Uint8Array(0));
+      return;
+    }
+    try {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = reader.result;
+        if (result instanceof ArrayBuffer) {
+          resolve(new Uint8Array(result, 0, Math.min(result.byteLength, maxBytes)));
+          return;
+        }
+        resolve(new Uint8Array(0));
+      };
+      reader.onerror = () => resolve(new Uint8Array(0));
+      reader.onabort = () => resolve(new Uint8Array(0));
+      reader.readAsArrayBuffer(head);
+    } catch {
+      resolve(new Uint8Array(0));
+    }
+  });
+}
+
+async function readBlobHeadBytes(blob: Blob, maxBytes: number): Promise<Uint8Array> {
+  let head: Blob = blob;
+  if (typeof blob.slice === 'function') {
+    try {
+      head = blob.slice(0, maxBytes);
+    } catch {
+      head = blob;
+    }
+  }
+  if (typeof head.size === 'number' && head.size === 0) {
+    return new Uint8Array(0);
+  }
+  if (typeof head.arrayBuffer === 'function') {
+    try {
+      const buffer = await head.arrayBuffer();
+      return new Uint8Array(buffer, 0, Math.min(buffer.byteLength, maxBytes));
+    } catch {
+      // Fall through to the FileReader fallback below.
+    }
+  }
+  return readBlobHeadViaFileReader(head, maxBytes);
+}
+
+export async function resolveAudioUploadMimeType(blob: Blob): Promise<string> {
+  const bytes = await readBlobHeadBytes(blob, AUDIO_SNIFF_HEAD_BYTES);
+  const sniffed = sniffAudioMimeType(bytes);
+  if (sniffed) {
+    return sniffed;
+  }
+  return normalizeUploadContentType(typeof blob.type === 'string' ? blob.type : '');
+}
+
 export interface AudioSilencePrecheckParams {
   durationSec: number;
   rmsEnergy: number;

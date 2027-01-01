@@ -8,10 +8,14 @@
 
 ## P0 — 一期收尾高优先级待办（联调与上线前必做）
 
+- [ ] **语音转写改用音频理解模型（听音核对）**（关联：[docs/AI_MODELS.md §2.1](./AI_MODELS.md) · [recite_asr_api_tech_spec.md §5.2 E / §5.4 / §9.2 Phase 5](./tdd/recite_asr_api_tech_spec.md) · [m3 §4.1 / AC-M3-02](./prd/m3_ai_grading_and_override.md)）
+  - 代码已落地（2027-01-01）：`qwen-audio-3.1-understanding` + 服务端听音核对提示词（含标准原文，仅服务端注入）；只取 `transcription` 判分；配额权威时长改为服务端解析音频容器；模糊音开关接入判分；前端按魔数归一上传 MIME；结果页展示「实际听到」与错字拼音、口音差异提示；`e2e-live` stub / 样本 / 安全用例已改造并通过（45 项全量两轮）。
+  - 待办：核对百炼控制台 token 单价并配置 `DASHSCOPE_UNDERSTANDING_INPUT/OUTPUT_PRICE_PER_M_TOKENS`；真实录音样本上线前最终抽检；纯 ASR 回退开关 `VOICE_RECITE_TRANSCRIBE_MODE=PLAIN_ASR` 演练。
+
 - [ ] **共享平台服务对接配置（TaskRelay / Cron / Delivery）**（关联：[deploy/platform/README.md](../deploy/platform/README.md) · [cron-jobs.sample.json](../deploy/vipaa-worker/cron-jobs.sample.json) · [internalAuth.ts](../vipaa-worker/src/plugins/internalAuth.ts)）
   - 已备好配置模板：[task-relay-queues.sample.json](../deploy/platform/task-relay-queues.sample.json)、[task-relay-tenants.sample.json](../deploy/platform/task-relay-tenants.sample.json)、[cron-jobs.sample.json](../deploy/vipaa-worker/cron-jobs.sample.json) 与对接清单；待线上填入真实域名与 `*_CIPHER` 密文。
 - [ ] **外部 AI 与对象存储适配器装配**（关联：[docs/AI_MODELS.md](./AI_MODELS.md) · [vipaa-worker/src/adapters/dashscopeTts.adapter.ts](../vipaa-worker/src/adapters/dashscopeTts.adapter.ts)）
-  - 代码已装配完成（百炼 ASR `qwen-audio-3.0-asr-flash` + 拼音对齐、VLM `qwen3.8-flash`、WS TTS `qwen-audio-3.1-tts-flash`，音频统一 `m4a`/`mp3`）。
+  - 代码已装配完成（百炼音频理解 `qwen-audio-3.1-understanding` + 听音核对提示词 + 拼音对齐、纯 ASR 回退 `fun-asr-flash-2026-06-15`、VLM `qwen3.8-flash`、WS TTS `qwen-audio-3.1-tts-flash`，音频按魔数识别容器）。
   - 待上线注入真实凭据：`DASHSCOPE_API_KEY_CIPHER` 与国内私有 OSS/COS 凭据（`S3_BUCKET` / `S3_REGION` / `S3_ENDPOINT` / `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY_CIPHER`）。
 - [x] **开箱种子数据与前端剩余二级页面 / 真实 API 联调**
   - 已新增 `db-schema/migration_v003_starter_seed.sql`（2 套 10+ 适龄开箱任务组）。

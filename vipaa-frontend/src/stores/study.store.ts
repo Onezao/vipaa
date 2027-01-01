@@ -5,7 +5,13 @@ import { defineStore } from 'pinia';
 import { ApiClientError } from '@/api/client';
 import { StudyTimerEngine } from '@/composables/useStudyTimer';
 import { i18n, resolveErrorMessage } from '@/i18n';
+import {
+  normalizeUploadContentType,
+  resolveAudioUploadMimeType,
+} from '@/utils/mediaPreprocessor';
 import { getVipaaApiClient } from './apiClient';
+
+export { normalizeUploadContentType };
 
 export type StudyCategory = 'SPACED_REPETITION' | 'ONE_TIME';
 export type StudyBucket = 'REVIEW' | 'NEW';
@@ -86,9 +92,18 @@ export interface StatsOverview14 {
   heatmap: StatsOverviewHeatmapCell[];
 }
 
+export type StudyDiffKind = 'replace' | 'delete' | 'insert' | 'match';
+
 export interface StudyGradingDiffItem {
   label: string;
   status: StudyDiffStatus;
+  kind?: StudyDiffKind;
+  expected?: string;
+  actual?: string;
+  expectedPinyin?: string;
+  actualPinyin?: string;
+  accentHint?: boolean;
+  toleranceType?: string | null;
 }
 
 export interface StudyHandwritingAssessment {
@@ -114,6 +129,7 @@ export interface StudyGradingResult {
   handwriting?: StudyHandwritingAssessment;
   comment?: string;
   noSpeechDetected?: boolean;
+  transcript?: string;
 }
 
 export interface GradingProgressOutcome {
@@ -179,11 +195,6 @@ const PROGRESS_OUTCOMES: readonly StudyProgressOutcome[] = [
   'MASTERED_FREE_PRACTICE',
 ];
 
-export function normalizeUploadContentType(mime: string): string {
-  const [base] = mime.split(';');
-  return (base ?? '').trim().toLowerCase();
-}
-
 export async function uploadBlobToPresignedUrl(
   uploadUrl: string,
   blob: Blob,
@@ -236,34 +247,128 @@ function isStudyProgressOutcome(value: unknown): value is StudyProgressOutcome {
   );
 }
 
-function parseVoiceDiffItems(rawResult: Record<string, unknown>): StudyGradingDiffItem[] {
-  const ops = rawResult.ops;
-  if (!Array.isArray(ops)) {
-    return [];
+const VOICE_OP_MAPPING: Record<string, { status: StudyDiffStatus; kind: StudyDiffKind }> = {
+  EQUAL: { status: 'match', kind: 'match' },
+  MATCH: { status: 'match', kind: 'match' },
+  REPLACE: { status: 'wrong', kind: 'replace' },
+  WRONG: { status: 'wrong', kind: 'replace' },
+  DELETE: { status: 'missing', kind: 'delete' },
+  MISSING: { status: 'missing', kind: 'delete' },
+  INSERT: { status: 'extra', kind: 'insert' },
+  EXTRA: { status: 'extra', kind: 'insert' },
+};
+
+function readOptionalString(
+  record: Record<string, unknown>,
+  keys: readonly string[]
+): string | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'string') {
+      return value;
+    }
   }
+  return undefined;
+}
+
+function readOptionalToleranceType(
+  record: Record<string, unknown>
+): string | null | undefined {
+  for (const key of ['toleranceType', 'tolerance_type'] as const) {
+    if (!(key in record)) {
+      continue;
+    }
+    const value = record[key];
+    if (typeof value === 'string') {
+      return value;
+    }
+    if (value === null) {
+      return null;
+    }
+  }
+  return undefined;
+}
+
+function readOptionalAccentHint(record: Record<string, unknown>): boolean | undefined {
+  if (record.accentHint === true || record.accent_hint === true) {
+    return true;
+  }
+  if (typeof record.accentHint === 'boolean' || typeof record.accent_hint === 'boolean') {
+    return false;
+  }
+  return undefined;
+}
+
+function collectVoiceOps(rawResult: Record<string, unknown>): unknown[] {
+  const ops = rawResult.ops;
+  if (Array.isArray(ops) && ops.length > 0) {
+    return ops;
+  }
+  const details = rawResult.details;
+  if (Array.isArray(details)) {
+    return details;
+  }
+  return Array.isArray(ops) ? ops : [];
+}
+
+function parseVoiceDiffItems(rawResult: Record<string, unknown>): StudyGradingDiffItem[] {
+  const ops = collectVoiceOps(rawResult);
   const items: StudyGradingDiffItem[] = [];
   for (const op of ops) {
     if (!op || typeof op !== 'object') {
       continue;
     }
     const record = op as Record<string, unknown>;
-    let status: StudyDiffStatus;
-    if (record.type === 'EQUAL') {
-      status = 'match';
-    } else if (record.type === 'REPLACE') {
-      status = 'wrong';
-    } else if (record.type === 'DELETE') {
-      status = 'missing';
-    } else if (record.type === 'INSERT') {
-      status = 'extra';
-    } else {
+    const rawTypeSource =
+      typeof record.type === 'string'
+        ? record.type
+        : typeof record.status === 'string'
+          ? record.status
+          : '';
+    const rawType = rawTypeSource.toUpperCase();
+    const mapping = VOICE_OP_MAPPING[rawType];
+    if (!mapping) {
       continue;
     }
-    const expected = typeof record.expected === 'string' ? record.expected : undefined;
-    const actual = typeof record.actual === 'string' ? record.actual : undefined;
-    items.push({ label: expected ?? actual ?? '', status });
+    const expected = readOptionalString(record, ['expected', 'expected_token', 'expectedToken']);
+    const actual = readOptionalString(record, ['actual', 'actual_token', 'actualToken']);
+    const expectedPinyin = readOptionalString(record, [
+      'expectedPinyin',
+      'expected_pinyin',
+      'expected_phonetic',
+    ]);
+    const actualPinyin = readOptionalString(record, [
+      'actualPinyin',
+      'actual_pinyin',
+      'actual_phonetic',
+    ]);
+    const accentHint = readOptionalAccentHint(record);
+    const toleranceType = readOptionalToleranceType(record);
+    items.push({
+      label: expected ?? actual ?? '',
+      status: mapping.status,
+      kind: mapping.kind,
+      ...(expected !== undefined ? { expected } : {}),
+      ...(actual !== undefined ? { actual } : {}),
+      ...(expectedPinyin !== undefined ? { expectedPinyin } : {}),
+      ...(actualPinyin !== undefined ? { actualPinyin } : {}),
+      ...(accentHint !== undefined ? { accentHint } : {}),
+      ...(toleranceType !== undefined ? { toleranceType } : {}),
+    });
   }
   return items;
+}
+
+function readNonEmptyString(record: Record<string, unknown>, key: string): string | undefined {
+  const value = record[key];
+  return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
+}
+
+function resolveVoiceTranscript(rawResult: Record<string, unknown>): string | undefined {
+  return (
+    readNonEmptyString(rawResult, 'transcription') ??
+    readNonEmptyString(rawResult, 'transcript')
+  );
 }
 
 function parseVisionDiffItems(rawResult: Record<string, unknown>): StudyGradingDiffItem[] {
@@ -345,6 +450,7 @@ export function mapGradingResponse(
   const items = isVoice
     ? parseVoiceDiffItems(rawResult)
     : parseVisionDiffItems(rawResult);
+  const transcript = isVoice ? resolveVoiceTranscript(rawResult) : undefined;
   const handwriting = parseHandwriting(rawResult);
   const comment =
     typeof rawResult.comment === 'string' ? rawResult.comment : undefined;
@@ -362,6 +468,7 @@ export function mapGradingResponse(
     nextIntervalDays,
     canRestartReview,
     ...(isVoice ? { noSpeechDetected: rawResult.noSpeechDetected === true } : {}),
+    ...(transcript !== undefined ? { transcript } : {}),
     ...(handwriting ? { handwriting } : {}),
     ...(comment !== undefined ? { comment } : {}),
   };
@@ -573,7 +680,7 @@ export const useStudyStore = defineStore('study', () => {
     if (input.audioBlob.size > MAX_AUDIO_BYTES) {
       throw beginSubmissionValidationFailure('MEDIA_SIZE_EXCEEDED');
     }
-    const contentType = normalizeUploadContentType(input.audioBlob.type);
+    const contentType = await resolveAudioUploadMimeType(input.audioBlob);
     if (!contentType) {
       throw beginSubmissionValidationFailure('UNSUPPORTED_MEDIA_TYPE');
     }

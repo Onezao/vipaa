@@ -35,7 +35,17 @@ export type StubTtsMode = 'ok' | 'fail';
 
 export interface StubAsrNextInput {
   transcript?: string;
+  /** Legacy plain-ASR usage; accepted for backwards compatibility. */
   usageSeconds?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  inputAudioTokens?: number;
+  /** Extra top-level fields merged into the model JSON payload (trace only). */
+  extraFields?: Record<string, unknown>;
+  /** Override the raw model content text verbatim (e.g. invalid/fenced JSON). */
+  rawText?: string;
+  /** Simulate an upstream HTTP error status (400-599); request still captured. */
+  upstreamStatus?: number;
 }
 
 export type StubVisionNextPayload = Record<string, unknown>;

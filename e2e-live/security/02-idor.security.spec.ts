@@ -15,6 +15,7 @@ import {
   redeemCode,
   uniqueSuffix,
 } from '../fixtures/dataFactory';
+import { uploadReciteAudio } from '../fixtures/audio';
 import { queryRows } from '../helpers/db';
 import { resetStub, setAsrNext } from '../helpers/stub';
 
@@ -229,12 +230,8 @@ test.describe('L4 security: cross-account isolation (IDOR)', () => {
     );
     await redeemCode(learner, code.code);
 
-    const presign = await presignUpload(learner, {
-      purpose: 'RECITE_AUDIO',
-      content_type: 'audio/mp4',
-      size_bytes: 1024,
-    });
-    await setAsrNext({ transcript: referenceText, usageSeconds: 1 });
+    const audio = await uploadReciteAudio(learner, { durationSec: 3 });
+    await setAsrNext({ transcript: referenceText });
     const checkRes = await learner.post<ReciteCheckBody>(
       '/api/vipaa/v1/recite/check',
       {
@@ -243,7 +240,7 @@ test.describe('L4 security: cross-account isolation (IDOR)', () => {
         practice_mode: 'PLANNED',
         locale: 'zh-CN',
         idempotency_key: makeIdempotencyKey('idor-record'),
-        media_key: presign.media_key,
+        media_key: audio.mediaKey,
       },
     );
     expect(checkRes.status).toBe(200);

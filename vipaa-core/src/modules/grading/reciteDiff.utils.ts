@@ -1,8 +1,20 @@
 /** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */
 
+import {
+  applyFuzzyPinyin,
+  getTokenPinyin,
+  isAccentOnlyPinyinPair,
+} from './pinyinNormalizer.utils.js';
+
 export type ReciteLanguage = 'zh' | 'en';
 
 export type DiffOpType = 'EQUAL' | 'REPLACE' | 'DELETE' | 'INSERT';
+
+export type ReciteToleranceType =
+  | 'HOMOPHONE'
+  | 'FUZZY_PINYIN'
+  | 'ENGLISH_HOMOPHONE'
+  | 'CONTRACTION';
 
 export interface DiffOp {
   type: DiffOpType;
@@ -10,6 +22,10 @@ export interface DiffOp {
   actual?: string;
   expectedIndex?: number;
   actualIndex?: number;
+  expectedPinyin?: string;
+  actualPinyin?: string;
+  accentHint?: boolean;
+  toleranceType?: ReciteToleranceType | null;
 }
 
 export interface AlignTokensResult {
@@ -32,6 +48,8 @@ export interface EvaluateRecitationInput {
   language: ReciteLanguage;
   passThreshold?: number;
   tokenNormalizer?: (token: string) => string;
+  expectedNormalizer?: (token: string) => string;
+  actualNormalizer?: (token: string) => string;
 }
 
 export interface EvaluateRecitationResult {
@@ -47,6 +65,41 @@ export interface EvaluateRecitationResult {
 }
 
 const DEFAULT_PASS_THRESHOLD = 85;
+const CJK_TOKEN_PATTERN = /[\u4e00-\u9fff]/;
+
+function isCjkToken(token: string): boolean {
+  return CJK_TOKEN_PATTERN.test(token);
+}
+
+function resolveToleranceType(
+  language: ReciteLanguage,
+  expectedToken: string | undefined,
+  actualToken: string | undefined,
+  expectedPinyin: string | undefined,
+  actualPinyin: string | undefined,
+): ReciteToleranceType | null {
+  if (
+    language !== 'zh' ||
+    expectedToken === undefined ||
+    actualToken === undefined ||
+    expectedToken === actualToken ||
+    !isCjkToken(expectedToken) ||
+    !isCjkToken(actualToken) ||
+    !expectedPinyin ||
+    !actualPinyin
+  ) {
+    return null;
+  }
+  if (expectedPinyin === actualPinyin) {
+    return 'HOMOPHONE';
+  }
+  const fuzzyExpected = applyFuzzyPinyin(expectedPinyin);
+  const fuzzyActual = applyFuzzyPinyin(actualPinyin);
+  if (fuzzyExpected.length > 0 && fuzzyExpected === fuzzyActual) {
+    return 'FUZZY_PINYIN';
+  }
+  return null;
+}
 
 const ONES_WORDS = [
   'zero',
@@ -83,6 +136,151 @@ const TENS_WORDS = [
   'eighty',
   'ninety',
 ] as const;
+
+// Chinese numeral characters are encoded as unicode escapes to keep vipaa-core free of CJK literals.
+const CHINESE_DIGITS = [
+  '\u96f6',
+  '\u4e00',
+  '\u4e8c',
+  '\u4e09',
+  '\u56db',
+  '\u4e94',
+  '\u516d',
+  '\u4e03',
+  '\u516b',
+  '\u4e5d',
+] as const;
+
+const CHINESE_ZERO = CHINESE_DIGITS[0];
+const CHINESE_ONE = CHINESE_DIGITS[1];
+const CHINESE_TEN = '\u5341';
+const CHINESE_HUNDRED = '\u767e';
+const CHINESE_THOUSAND = '\u5343';
+const CHINESE_TEN_THOUSAND = '\u4e07';
+const CHINESE_HUNDRED_MILLION = '\u4ebf';
+
+const CHINESE_SECTION_UNITS = [
+  CHINESE_THOUSAND,
+  CHINESE_HUNDRED,
+  CHINESE_TEN,
+  '',
+] as const;
+const CHINESE_SECTION_DIVISORS = [1000, 100, 10, 1] as const;
+
+const MAX_CHINESE_NUMERAL = 999_999_999_999;
+
+function convertChineseSection(value: number, allowLeadingTenShorthand: boolean): string {
+  const parts: string[] = [];
+  let remaining = value;
+  let zeroPending = false;
+
+  for (let index = 0; index < CHINESE_SECTION_DIVISORS.length; index += 1) {
+    const divisor = CHINESE_SECTION_DIVISORS[index];
+    const digit = Math.floor(remaining / divisor) % 10;
+    if (digit === 0) {
+      if (parts.length > 0 && remaining % divisor > 0) {
+        zeroPending = true;
+      }
+      continue;
+    }
+    if (zeroPending) {
+      parts.push(CHINESE_ZERO);
+      zeroPending = false;
+    }
+    // Collapse the leading one of 10-19 only when the section leads the whole
+    // number or is immediately followed by wan/yi; trailing remainders keep it.
+    const isLeadingTen =
+      allowLeadingTenShorthand && index === 2 && parts.length === 0 && digit === 1;
+    if (!isLeadingTen) {
+      parts.push(CHINESE_DIGITS[digit]);
+    }
+    parts.push(CHINESE_SECTION_UNITS[index]);
+    remaining %= divisor;
+  }
+
+  return parts.join('');
+}
+
+function convertChineseBelowHundredMillion(
+  value: number,
+  allowLeadingTenShorthand: boolean,
+): string {
+  if (value < 10_000) {
+    return convertChineseSection(value, allowLeadingTenShorthand);
+  }
+  const high = Math.floor(value / 10_000);
+  const low = value % 10_000;
+  let result = `${convertChineseSection(high, true)}${CHINESE_TEN_THOUSAND}`;
+  if (low > 0) {
+    if (low < 1000) {
+      result += CHINESE_ZERO;
+    }
+    result += convertChineseSection(low, false);
+  }
+  return result;
+}
+
+function isPowerOfTen(value: number): boolean {
+  if (value < 10) {
+    return false;
+  }
+  let remaining = value;
+  while (remaining % 10 === 0) {
+    remaining /= 10;
+  }
+  return remaining === 1;
+}
+
+interface ChineseNumeralOptions {
+  omitLeadingOne?: boolean;
+}
+
+function convertIntegerToChineseWords(
+  rawValue: string,
+  options?: ChineseNumeralOptions,
+): string {
+  const trimmed = rawValue.trim();
+  if (!/^\d+$/.test(trimmed)) {
+    return rawValue;
+  }
+  const normalizedDigits = trimmed.replace(/^0+(?=\d)/, '');
+  if (normalizedDigits.length > 12) {
+    return rawValue;
+  }
+  const value = Number.parseInt(normalizedDigits, 10);
+  if (!Number.isFinite(value) || value < 0 || value > MAX_CHINESE_NUMERAL) {
+    return rawValue;
+  }
+  if (value === 0) {
+    return CHINESE_ZERO;
+  }
+
+  let result: string;
+  if (value >= 100_000_000) {
+    const high = Math.floor(value / 100_000_000);
+    const low = value % 100_000_000;
+    result = `${convertChineseBelowHundredMillion(high, true)}${CHINESE_HUNDRED_MILLION}`;
+    if (low > 0) {
+      if (low < 10_000_000) {
+        result += CHINESE_ZERO;
+      }
+      result += convertChineseBelowHundredMillion(low, false);
+    }
+  } else {
+    result = convertChineseBelowHundredMillion(value, true);
+  }
+
+  if (
+    options?.omitLeadingOne === true &&
+    isPowerOfTen(value) &&
+    result.startsWith(CHINESE_ONE) &&
+    result.length > CHINESE_ONE.length
+  ) {
+    result = result.slice(CHINESE_ONE.length);
+  }
+
+  return result;
+}
 
 function convertIntegerToEnglishWords(rawValue: string): string {
   const num = Number.parseInt(rawValue, 10);
@@ -127,7 +325,13 @@ export function normalizeReciteText(text: string, language: ReciteLanguage): str
   }
 
   return collapsed
-    .replace(/\d+/g, (match) => convertIntegerToEnglishWords(match))
+    .replace(/\d+/g, (match: string, offset: number, source: string) => {
+      const nextChar = source.charAt(offset + match.length);
+      const followedByNonWhitespace = nextChar.length > 0 && !/\s/.test(nextChar);
+      return convertIntegerToChineseWords(match, {
+        omitLeadingOne: followedByNonWhitespace,
+      });
+    })
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -260,19 +464,58 @@ export function evaluateRecitation(input: EvaluateRecitationInput): EvaluateReci
   const referenceTokens = tokenizeReciteText(normalizedRef, input.language);
   const recognizedTokens = tokenizeReciteText(normalizedRec, input.language);
 
-  const refAlignTokens = input.tokenNormalizer
-    ? referenceTokens.map((token) => input.tokenNormalizer!(token))
+  const refNormalizer = input.expectedNormalizer ?? input.tokenNormalizer;
+  const recNormalizer = input.actualNormalizer ?? input.tokenNormalizer;
+  const refAlignTokens = refNormalizer
+    ? referenceTokens.map((token) => refNormalizer(token))
     : referenceTokens;
-  const recAlignTokens = input.tokenNormalizer
-    ? recognizedTokens.map((token) => input.tokenNormalizer!(token))
+  const recAlignTokens = recNormalizer
+    ? recognizedTokens.map((token) => recNormalizer(token))
     : recognizedTokens;
 
+  const referencePinyins = referenceTokens.map((token) => getTokenPinyin(token));
+  const recognizedPinyins = recognizedTokens.map((token) => getTokenPinyin(token));
+
   const alignment = alignTokens(refAlignTokens, recAlignTokens);
-  const ops: DiffOp[] = alignment.ops.map((op) => ({
-    ...op,
-    expected: op.expectedIndex !== undefined ? referenceTokens[op.expectedIndex] : undefined,
-    actual: op.actualIndex !== undefined ? recognizedTokens[op.actualIndex] : undefined,
-  }));
+  const ops: DiffOp[] = alignment.ops.map((op) => {
+    const expectedToken =
+      op.expectedIndex !== undefined ? referenceTokens[op.expectedIndex] : undefined;
+    const actualToken =
+      op.actualIndex !== undefined ? recognizedTokens[op.actualIndex] : undefined;
+    const expectedPinyin =
+      op.expectedIndex !== undefined ? referencePinyins[op.expectedIndex] : undefined;
+    const actualPinyin =
+      op.actualIndex !== undefined ? recognizedPinyins[op.actualIndex] : undefined;
+    const toleranceType =
+      op.type === 'EQUAL'
+        ? resolveToleranceType(
+            input.language,
+            expectedToken,
+            actualToken,
+            expectedPinyin,
+            actualPinyin,
+          )
+        : null;
+    const accentHint =
+      input.language === 'zh' &&
+      expectedToken !== undefined &&
+      actualToken !== undefined &&
+      isCjkToken(expectedToken) &&
+      isCjkToken(actualToken) &&
+      expectedPinyin !== undefined &&
+      actualPinyin !== undefined &&
+      isAccentOnlyPinyinPair(expectedPinyin, actualPinyin);
+
+    return {
+      ...op,
+      expected: expectedToken,
+      actual: actualToken,
+      ...(expectedPinyin !== undefined ? { expectedPinyin } : {}),
+      ...(actualPinyin !== undefined ? { actualPinyin } : {}),
+      accentHint,
+      toleranceType,
+    };
+  });
 
   const totalTokens = referenceTokens.length;
   const score = computeReciteScore({

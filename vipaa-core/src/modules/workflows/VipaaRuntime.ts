@@ -76,6 +76,7 @@ export interface GradingStepContext {
   stepId: string;
   stepPayload: Record<string, unknown>;
   taskContentSnapshot: Record<string, unknown>;
+  fuzzyPinyinEnabled: boolean;
 }
 
 export interface StudyTaskDetail {
@@ -496,6 +497,8 @@ export function createVipaaRuntime(config: VipaaRuntimeConfig): VipaaRuntime {
         throw new ApiError('Task step not found', 404, 'TASK_STEP_NOT_FOUND');
       }
 
+      const profile = await userProfileMapper.ensureExists(input.accountId);
+
       return {
         taskGroupId: group.id,
         taskId: task.id,
@@ -505,6 +508,7 @@ export function createVipaaRuntime(config: VipaaRuntimeConfig): VipaaRuntime {
           title: task.title,
           ...((step.payload ?? {}) as Record<string, unknown>),
         },
+        fuzzyPinyinEnabled: profile.fuzzy_pinyin_enabled === true,
       };
     },
     async loadStudyTaskDetail(input: {

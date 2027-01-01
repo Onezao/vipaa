@@ -1,7 +1,7 @@
 <!-- /** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */ -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { useRoute } from 'vue-router';
+import { RouterLink, useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import AppSheet from '@/components/ui/AppSheet.vue';
 import type { StepRunnerLockEvent } from '@/composables/stepRunnerRegistry';
@@ -24,6 +24,13 @@ export type GradingOutcomeStatus =
 export interface GradingDiffItem {
   label: string;
   status: 'match' | 'wrong' | 'missing' | 'extra';
+  kind?: 'replace' | 'delete' | 'insert' | 'match';
+  expected?: string;
+  actual?: string;
+  expectedPinyin?: string;
+  actualPinyin?: string;
+  accentHint?: boolean;
+  toleranceType?: string | null;
 }
 
 export interface StudyHandwritingSummary {
@@ -41,6 +48,7 @@ export interface StudyGradingResult {
   note?: string;
   handwriting?: StudyHandwritingSummary;
   comment?: string;
+  transcript?: string;
 }
 
 interface StudyViewProps {
@@ -176,6 +184,48 @@ const handwritingComment = computed(() => {
 const showHandwritingInfo = computed(
   () => Boolean(handwritingGrade.value || handwritingComment.value)
 );
+
+// Non-blocking voice details. Raw AI transcript is hidden once the learner manually marks passed.
+const voiceTranscript = computed(() => {
+  if (!isVoiceStep.value || props.status === 'manual_overridden') {
+    return '';
+  }
+  const raw = props.gradingResult?.transcript;
+  return typeof raw === 'string' ? raw.trim() : '';
+});
+
+const voiceMistakeItems = computed<GradingDiffItem[]>(() => {
+  if (!isVoiceStep.value || !props.gradingResult) {
+    return [];
+  }
+  return props.gradingResult.items.filter((item) => item.status !== 'match');
+});
+
+const hasAccentHint = computed(() => {
+  if (!isVoiceStep.value || !props.gradingResult) {
+    return false;
+  }
+  return props.gradingResult.items.some(
+    (item) => item.status !== 'match' && item.accentHint === true
+  );
+});
+
+function diffStatusLabel(itemStatus: GradingDiffItem['status']): string {
+  if (itemStatus === 'wrong') {
+    return t('study.diffStatusWrong');
+  }
+  if (itemStatus === 'missing') {
+    return t('study.diffStatusMissing');
+  }
+  if (itemStatus === 'extra') {
+    return t('study.diffStatusExtra');
+  }
+  return t('study.diffStatusMatch');
+}
+
+function diffItemKey(item: GradingDiffItem, index: number): string {
+  return `${item.status}_${item.label}_${item.expected ?? ''}_${item.actual ?? ''}_${index}`;
+}
 
 const capabilityLabel = computed(() => {
   if (activeCapability.value === 'vision_dictation') {
@@ -475,6 +525,88 @@ onBeforeUnmount(() => {
             {{ item.label }}
           </span>
         </div>
+      </div>
+
+      <!-- Actual heard transcript (voice only, hidden once manually marked passed) -->
+      <div
+        v-if="voiceTranscript"
+        class="space-y-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5"
+      >
+        <p class="text-xs font-semibold text-slate-700">{{ t('study.transcriptLabel') }}</p>
+        <p class="break-words text-xs leading-relaxed text-slate-600">{{ voiceTranscript }}</p>
+      </div>
+
+      <!-- Voice mistake breakdown with pinyin and accent hint -->
+      <div v-if="voiceMistakeItems.length > 0" class="space-y-2">
+        <p class="text-xs font-semibold text-slate-700">{{ t('study.wrongDetailTitle') }}</p>
+        <ul class="space-y-1.5">
+          <li
+            v-for="(item, index) in voiceMistakeItems"
+            :key="diffItemKey(item, index)"
+            class="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2"
+            :class="getDiffItemClasses(item.status)"
+          >
+            <div class="flex min-w-0 flex-wrap items-center gap-1.5 text-xs">
+              <template v-if="item.status !== 'extra' && (item.expected || item.expectedPinyin)">
+                <span class="text-[11px] font-medium opacity-75">
+                  {{ t('study.expectedLabel') }}
+                </span>
+                <span v-if="item.expected" class="font-semibold">{{ item.expected }}</span>
+                <span
+                  v-if="item.expectedPinyin"
+                  class="rounded-md bg-white/70 px-1.5 py-0.5 text-[11px] font-medium"
+                >
+                  {{ item.expectedPinyin }}
+                </span>
+              </template>
+              <span
+                v-if="item.status === 'wrong' && item.expected && item.actual"
+                class="text-[11px] opacity-70"
+                aria-hidden="true"
+              >
+                →
+              </span>
+              <template v-if="item.status !== 'missing' && (item.actual || item.actualPinyin)">
+                <span class="text-[11px] font-medium opacity-75">
+                  {{ t('study.actualLabel') }}
+                </span>
+                <span v-if="item.actual" class="font-semibold">{{ item.actual }}</span>
+                <span
+                  v-if="item.actualPinyin"
+                  class="rounded-md bg-white/70 px-1.5 py-0.5 text-[11px] font-medium"
+                >
+                  {{ item.actualPinyin }}
+                </span>
+              </template>
+              <span
+                v-if="!item.expected && !item.actual && !item.expectedPinyin && !item.actualPinyin"
+              >
+                {{ item.label }}
+              </span>
+            </div>
+            <span class="rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-semibold">
+              {{ diffStatusLabel(item.status) }}
+            </span>
+          </li>
+        </ul>
+      </div>
+
+      <!-- Accent-only hint (never affects score) -->
+      <div
+        v-if="hasAccentHint"
+        class="space-y-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2.5"
+      >
+        <div class="space-y-0.5">
+          <p class="text-xs font-semibold text-sky-900">{{ t('study.accentHintTitle') }}</p>
+          <p class="text-xs leading-relaxed text-sky-800">{{ t('study.accentHintDesc') }}</p>
+        </div>
+        <RouterLink
+          to="/me/study-settings"
+          class="inline-flex h-9 items-center justify-center rounded-xl border border-sky-300 bg-white px-3 text-xs font-semibold text-sky-900 transition hover:bg-sky-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+          @click.stop
+        >
+          {{ t('study.accentHintAction') }}
+        </RouterLink>
       </div>
 
       <!-- Handwriting rating / comment (non-blocking) -->

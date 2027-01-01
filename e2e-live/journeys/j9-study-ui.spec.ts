@@ -184,7 +184,7 @@ test.describe('L4 journeys: j9 UI study loop', () => {
       capability_key: 'voice_recite',
       payload: { reference_text: REFERENCE_TEXT, language: 'zh' },
     });
-    await setAsrNext({ transcript: '春眠不觉晓处处闻啼鸟', usageSeconds: 3 });
+    await setAsrNext({ transcript: '春眠不觉晓处处闻啼鸟' });
 
     const errors = trackRuntimeErrors(page);
     await loginAndStartTask(page, learner, taskTitle, setup.task.id);
@@ -246,7 +246,7 @@ test.describe('L4 journeys: j9 UI study loop', () => {
       payload: { reference_text: REFERENCE_TEXT, language: 'zh' },
     });
     // 5 of 10 reference characters differ -> 50% (inside [20, 85) manual override range).
-    await setAsrNext({ transcript: '春眠不觉晓琴棋书画诗', usageSeconds: 2 });
+    await setAsrNext({ transcript: '春眠不觉晓琴棋书画诗' });
 
     const errors = trackRuntimeErrors(page);
     await loginAndStartTask(page, learner, taskTitle, setup.task.id);

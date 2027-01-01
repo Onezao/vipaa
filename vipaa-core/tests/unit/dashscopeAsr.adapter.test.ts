@@ -10,6 +10,10 @@ import {
 describe('DashScopeAsrGateway', () => {
   const secretKey = 'sk-test-secret-asr-key-12345';
 
+  it('defaults to the literal fun-asr-flash-2026-06-15 model', () => {
+    expect(DEFAULT_DASHSCOPE_ASR_MODEL).toBe('fun-asr-flash-2026-06-15');
+  });
+
   it('sends only audioUrl and language without any reference text and parses response', async () => {
     let capturedUrl = '';
     let capturedInit: RequestInit | undefined;
@@ -56,6 +60,7 @@ describe('DashScopeAsrGateway', () => {
     const headers = capturedInit?.headers as Record<string, string>;
     expect(headers.Authorization).toBe(`Bearer ${secretKey}`);
     expect(headers['Content-Type']).toBe('application/json');
+    expect(headers['X-DashScope-SSE']).toBe('disable');
 
     const sentBodyText = String(capturedInit?.body ?? '');
     expect(sentBodyText).not.toContain('reference_text');
@@ -78,11 +83,95 @@ describe('DashScopeAsrGateway', () => {
       ],
     });
     expect(sentBody.parameters).toEqual({
-      asr_options: {
-        language: 'en',
-        enable_itn: false,
+      format: 'mp3',
+      language_hints: ['en'],
+    });
+  });
+
+  it('derives format from presigned URL path ignoring query string and normalizes zh-CN language', async () => {
+    let capturedBodyText = '';
+
+    const gateway = new DashScopeAsrGateway({
+      apiKey: secretKey,
+      fetchFn: async (_input, init) => {
+        capturedBodyText = String(init?.body ?? '');
+        return new Response(
+          JSON.stringify({
+            output: { text: 'real shaped transcript' },
+            usage: { duration: 6.4 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
       },
     });
+
+    const result = await gateway.transcribe({
+      audioUrl:
+        'https://bucket.oss-cn-shanghai.aliyuncs.com/recite/20261227/med7q3n5v2b8.m4a?X-Amz-Signature=abc123&X-Amz-Expires=180',
+      language: 'zh-CN' as unknown as 'zh',
+    });
+
+    expect(result.transcript).toBe('real shaped transcript');
+    expect(result.usageSeconds).toBe(6.4);
+
+    const sentBody = JSON.parse(capturedBodyText) as Record<string, unknown>;
+    expect(sentBody.parameters).toEqual({
+      format: 'm4a',
+      language_hints: ['zh'],
+    });
+    expect(capturedBodyText).not.toContain('sample_rate');
+    expect(capturedBodyText).not.toContain('reference_text');
+    expect(capturedBodyText).not.toContain('referenceText');
+    expect(capturedBodyText).not.toContain('prompt');
+  });
+
+  it('derives wav format from .wav audio URL', async () => {
+    let capturedBodyText = '';
+
+    const gateway = new DashScopeAsrGateway({
+      apiKey: secretKey,
+      fetchFn: async (_input, init) => {
+        capturedBodyText = String(init?.body ?? '');
+        return new Response(
+          JSON.stringify({
+            output: { text: 'wav transcript' },
+            usage: { duration: 3.5 },
+          }),
+          { status: 200 },
+        );
+      },
+    });
+
+    await gateway.transcribe({
+      audioUrl: 'https://cdn.example.com/path/recording.wav?sign=xyz',
+      language: 'zh',
+    });
+
+    const sentBody = JSON.parse(capturedBodyText) as Record<string, unknown>;
+    expect(sentBody.parameters).toEqual({
+      format: 'wav',
+      language_hints: ['zh'],
+    });
+  });
+
+  it('throws ASR_UNSUPPORTED_AUDIO_FORMAT for unknown or missing extension', async () => {
+    const fetchFn: typeof fetch = async () => {
+      throw new Error('fetch should not be called for unsupported formats');
+    };
+    const gateway = new DashScopeAsrGateway({ apiKey: secretKey, fetchFn });
+
+    for (const audioUrl of [
+      'https://cdn.example.com/audio.xyz',
+      'https://cdn.example.com/audio',
+      'https://cdn.example.com/audio.xyz?token=1',
+    ]) {
+      await expect(
+        gateway.transcribe({ audioUrl, language: 'zh' }),
+      ).rejects.toMatchObject({
+        errorCode: 'ASR_UNSUPPORTED_AUDIO_FORMAT',
+        statusCode: 400,
+      });
+    }
   });
 
   it('supports string content and output.text fallback with audio_seconds/duration usage', async () => {

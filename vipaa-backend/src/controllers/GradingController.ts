@@ -70,6 +70,7 @@ export class GradingController {
       idempotencyKey: input.idempotencyKey,
       stepPayload: context.stepPayload,
       taskContentSnapshot: context.taskContentSnapshot,
+      fuzzyPinyinEnabled: context.fuzzyPinyinEnabled,
       mediaKeys: input.mediaKeys,
     });
 

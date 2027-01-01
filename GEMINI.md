@@ -12,7 +12,7 @@
 - **数据访问红线**：SQL 仅可写在 `vipaa-core/src/db/*Mapper.ts`；一表一 Mapper；Mapper 继承 `BaseMapper` 且支持 `constructor(db?: DatabaseService)`；单测必须 DI `mockDb`，严禁模块级劫持连接。零自建连接池；单 Schema `vipaa.`（SQL 显式前缀）；12 位短 ID (`generateShortUuid`, `VARCHAR(12)`)，严禁 `SERIAL` / 36 位 UUID；`vipaa-core` 零中文，统一英文 `ApiError` + 大写错误码。详见 `docs/CODING_STANDARDS.md` §2–§4。
 - **业务与 AI 批改红线**：
   - **账号底座复用**：强制复用 `@topeetop/auth-core`，严禁自建 `accounts` / 密码表；用户资源查询强制带归属隔离过滤（防 IDOR）。
-  - **语音背诵 ASR 防脑补**：调用 `qwen-audio-3.0-asr-flash` 时**严禁传入标准原文上下文**；判分必须经「文本清洗 → 拼音级对齐（含多音字覆写）→ Diff」。
+  - **语音背诵听音核对防脑补**：调用 `qwen-audio-3.1-understanding` 时，标准原文**仅可由服务端固定提示词模板**下发（要求逐字还原实际发音），**严禁客户端传入原文**；**只取模型转写文本**判分，模型自带的比对结论 / 分数不得采信；判分必须经「文本清洗 → 拼音级对齐（含多音字覆写）→ Diff」。
   - **AI 误判人工覆写**：AI 批改结果页固定提供「人工通过 / 标记已掌握」入口（仅 `20% <= 准确率 < 85%` 开放，`<20%` 或静音隐藏），落库保留 `manual_override: true` 标记供学习者本人复盘，严禁篡改原始 AI 评分与原声/原图证据。
   - **内容热更新不丢进度**：修正任务文案/错别字时默认保留学生既有复习进度与打卡记录。
   - **AI 配额与熔断**：强制执行单学生每日 AI 批改配额与全站每日成本熔断阈值。详见 `docs/BUSINESS_RULES.md` §1–§4。

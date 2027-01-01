@@ -42,6 +42,26 @@ const envBoolean = (defaultValue: boolean) =>
     .default(defaultValue);
 
 /**
+ * Parse a non-negative finite number from an env string; empty or unset falls back to default.
+ */
+const envNonNegativeNumber = (defaultValue: number) =>
+  z
+    .preprocess((val) => {
+      if (val === undefined || val === null) {
+        return defaultValue;
+      }
+      if (typeof val === 'string') {
+        const trimmed = val.trim();
+        if (trimmed === '') {
+          return defaultValue;
+        }
+        return Number(trimmed);
+      }
+      return val;
+    }, z.number().finite().min(0))
+    .default(defaultValue);
+
+/**
  * Mask database connection string credentials for safe logging.
  */
 export function maskDbUrl(url: string): string {
@@ -240,7 +260,19 @@ export const backendEnvSchema = z.object({
     .string()
     .min(1)
     .default('https://dashscope.aliyuncs.com'),
-  DASHSCOPE_ASR_MODEL: z.string().min(1).default('qwen-audio-3.0-asr-flash'),
+  DASHSCOPE_ASR_MODEL: z
+    .string()
+    .min(1)
+    .default('qwen-audio-3.1-understanding'),
+  VOICE_RECITE_TRANSCRIBE_MODE: z
+    .enum(['UNDERSTANDING', 'PLAIN_ASR'])
+    .default('UNDERSTANDING'),
+  DASHSCOPE_PLAIN_ASR_MODEL: z
+    .string()
+    .min(1)
+    .default('fun-asr-flash-2026-06-15'),
+  DASHSCOPE_UNDERSTANDING_INPUT_PRICE_PER_M_TOKENS: envNonNegativeNumber(0),
+  DASHSCOPE_UNDERSTANDING_OUTPUT_PRICE_PER_M_TOKENS: envNonNegativeNumber(0),
   DASHSCOPE_VLM_MODEL: z.string().min(1).default('qwen3.8-flash'),
 });
 
@@ -343,6 +375,12 @@ export function loadBackendEnv(
     DASHSCOPE_API_KEY_CIPHER: env.DASHSCOPE_API_KEY_CIPHER,
     DASHSCOPE_BASE_URL: env.DASHSCOPE_BASE_URL,
     DASHSCOPE_ASR_MODEL: env.DASHSCOPE_ASR_MODEL,
+    VOICE_RECITE_TRANSCRIBE_MODE: env.VOICE_RECITE_TRANSCRIBE_MODE,
+    DASHSCOPE_PLAIN_ASR_MODEL: env.DASHSCOPE_PLAIN_ASR_MODEL,
+    DASHSCOPE_UNDERSTANDING_INPUT_PRICE_PER_M_TOKENS:
+      env.DASHSCOPE_UNDERSTANDING_INPUT_PRICE_PER_M_TOKENS,
+    DASHSCOPE_UNDERSTANDING_OUTPUT_PRICE_PER_M_TOKENS:
+      env.DASHSCOPE_UNDERSTANDING_OUTPUT_PRICE_PER_M_TOKENS,
     DASHSCOPE_VLM_MODEL: env.DASHSCOPE_VLM_MODEL,
   };
 
