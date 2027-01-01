@@ -26,6 +26,12 @@ export interface CreateTaskGroupInput {
   isOfficialStarter?: boolean;
 }
 
+export interface UpdateTaskGroupMetaInput {
+  title?: string;
+  subject?: string;
+  minReviewRounds?: number;
+}
+
 export class TaskGroupMapper extends BaseMapper {
   constructor(db?: DatabaseService) {
     super(db);
@@ -151,7 +157,7 @@ export class TaskGroupMapper extends BaseMapper {
         input.title,
         input.category,
         input.subCategory ?? null,
-        input.subject ?? null,
+        input.subject ?? 'OTHER',
         input.groupType ?? null,
         input.visibility ?? 'PRIVATE',
         input.minReviewRounds ?? 5,
@@ -166,6 +172,24 @@ export class TaskGroupMapper extends BaseMapper {
       throw new Error('TASK_GROUP_CREATE_FAILED');
     }
     return row;
+  }
+
+  async updateMeta(
+    id: string,
+    input: UpdateTaskGroupMetaInput,
+    client?: DbClient,
+  ): Promise<TaskGroupRow | null> {
+    return this.queryOne<TaskGroupRow>(
+      `UPDATE vipaa.task_groups
+       SET title = COALESCE($2, title),
+           subject = COALESCE($3, subject),
+           min_review_rounds = COALESCE($4, min_review_rounds),
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [id, input.title ?? null, input.subject ?? null, input.minReviewRounds ?? null],
+      client,
+    );
   }
 
   async updateStatus(

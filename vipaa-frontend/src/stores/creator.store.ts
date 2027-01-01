@@ -3,6 +3,7 @@
 import { ref } from 'vue';
 import { defineStore } from 'pinia';
 import { getVipaaApiClient } from './apiClient';
+import type { SubjectCode } from '@/utils/subject';
 
 export type TaskGroupCategory = 'SPACED_REPETITION' | 'ONE_TIME';
 export type TaskGroupVisibility = 'PRIVATE' | 'PUBLIC';
@@ -21,7 +22,7 @@ export interface CreateTaskGroupPayload {
   title: string;
   category: TaskGroupCategory;
   sub_category?: string | null;
-  subject?: string | null;
+  subject: SubjectCode;
   group_type?: string | null;
   visibility?: TaskGroupVisibility;
   min_review_rounds?: number;

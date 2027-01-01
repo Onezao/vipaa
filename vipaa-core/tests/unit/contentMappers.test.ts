@@ -260,6 +260,22 @@ describe('content mappers (DI mockDb)', () => {
       expect(executeQuery.mock.calls[1][1]).toEqual(['grp000000001', -1, null]);
     });
 
+    it('updates title/subject/min_review_rounds selectively via updateMeta', async () => {
+      const { db, executeQuery } = createMockDb([{ id: 'grp000000001', subject: 'MATH' }]);
+      const { client, query } = createMockClient([{ id: 'grp000000001', subject: 'MATH' }]);
+      const mapper = new TaskGroupMapper(db);
+
+      await mapper.updateMeta('grp000000001', { subject: 'MATH' }, client);
+      expect(executeQuery).not.toHaveBeenCalled();
+      const [sql, params] = query.mock.calls[0];
+      expect(sql).toContain('UPDATE vipaa.task_groups');
+      expect(sql).toContain('subject = COALESCE($3, subject)');
+      expect(params).toEqual(['grp000000001', null, 'MATH', null]);
+
+      await mapper.updateMeta('grp000000001', { title: 'Renamed', minReviewRounds: 3 });
+      expect(executeQuery.mock.calls[0][1]).toEqual(['grp000000001', 'Renamed', null, 3]);
+    });
+
     it('lists all official starter groups regardless of status for management', async () => {
       const { db, executeQuery } = createMockDb([
         { id: 'grp000000001', is_official_starter: true, status: 'DRAFT' },
@@ -318,7 +334,7 @@ describe('content mappers (DI mockDb)', () => {
         'Starter',
         'SPACED_REPETITION',
         null,
-        null,
+        'OTHER',
         null,
         'PRIVATE',
         5,
@@ -334,7 +350,7 @@ describe('content mappers (DI mockDb)', () => {
         title: 'Custom',
         category: 'ONE_TIME',
         subCategory: 'Music',
-        subject: 'Piano',
+        subject: 'MATH',
         groupType: 'PRACTICE',
         visibility: 'PUBLIC',
         minReviewRounds: 3,
@@ -349,7 +365,7 @@ describe('content mappers (DI mockDb)', () => {
         'Custom',
         'ONE_TIME',
         'Music',
-        'Piano',
+        'MATH',
         'PRACTICE',
         'PUBLIC',
         3,

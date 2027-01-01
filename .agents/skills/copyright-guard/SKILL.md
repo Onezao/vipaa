@@ -26,4 +26,4 @@ description: 自动化检查并为 Vipaa 项目中的所有源代码文件（TS,
    - 对于外部库源码（非自研），严禁随意替换其原有版权信息。
 
 ## Available Resources
-- `GEMINI.md`: 包含项目基础声明标准。
+- `AGENTS.md`: 包含项目基础声明标准。

@@ -250,6 +250,7 @@ describe('L3 transactions and concurrency against real PostgreSQL', () => {
             creatorAccountId: base.creator.account_id,
             title: 'Rollback Group',
             category: 'SPACED_REPETITION',
+            subject: 'CHINESE',
           },
           client,
         );
@@ -335,6 +336,7 @@ describe('L3 transactions and concurrency against real PostgreSQL', () => {
         creatorAccountId: 'ACCINT030001',
         title: 'Atomic Failure Group',
         category: 'SPACED_REPETITION',
+        subject: 'CHINESE',
         tasks: [
           {
             title: 'X'.repeat(130),

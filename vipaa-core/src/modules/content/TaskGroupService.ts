@@ -20,11 +20,31 @@ import type {
   TaskStepRow,
 } from '../../types/index.js';
 import { isActivePermanentRootAdmin } from './contentPermissions.utils.js';
+import { isValidSubjectCode, type SubjectCode } from './subjectCatalog.utils.js';
 
 export const MAX_NON_DELETED_GROUPS = 50;
 export const MAX_TASKS_PER_GROUP = 300;
 export const MAX_REFERENCE_TEXT_LENGTH = 2000;
 export const LARGE_CONTENT_DIFF_THRESHOLD = 0.5;
+export const MIN_REVIEW_ROUNDS = 1;
+export const MAX_REVIEW_ROUNDS = 5;
+
+function throwSubjectValidationError(reasonCode: 'REQUIRED' | 'INVALID_ENUM'): never {
+  throw new ApiError('Task group payload validation failed', 400, 'TASK_GROUP_VALIDATION_FAILED', {
+    issues: [{ itemIndex: null, fieldPath: 'subject', reasonCode }],
+  });
+}
+
+export function assertValidSubjectCode(value: unknown): SubjectCode {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throwSubjectValidationError('REQUIRED');
+  }
+  const trimmed = value.trim();
+  if (!isValidSubjectCode(trimmed)) {
+    throwSubjectValidationError('INVALID_ENUM');
+  }
+  return trimmed;
+}
 
 function normalizeDedupeText(text: string): string {
   return text.normalize('NFKC').trim().replace(/\s+/g, ' ');
@@ -116,7 +136,7 @@ export interface CreateTaskGroupInput {
   title: string;
   category: TaskGroupCategory;
   subCategory?: string | null;
-  subject?: string | null;
+  subject: SubjectCode;
   groupType?: string | null;
   visibility?: TaskGroupVisibility;
   minReviewRounds?: number;
@@ -187,6 +207,14 @@ export interface ReorderTasksInput {
 
 export interface ReorderTasksResult {
   reorderedCount: number;
+}
+
+export interface UpdateTaskGroupMetaInput {
+  creatorAccountId: string;
+  taskGroupId: string;
+  title?: string;
+  subject?: SubjectCode;
+  minReviewRounds?: number;
 }
 
 export interface TaskWithSteps extends TaskRow {
@@ -261,6 +289,7 @@ export class TaskGroupService {
   }
 
   async createTaskGroup(input: CreateTaskGroupInput): Promise<CreateTaskGroupResult> {
+    const subject = assertValidSubjectCode(input.subject);
     const tasks = input.tasks ?? [];
     if (tasks.length > MAX_TASKS_PER_GROUP) {
       throw new ApiError(
@@ -315,7 +344,7 @@ export class TaskGroupService {
           title: input.title,
           category: input.category,
           subCategory: input.subCategory ?? null,
-          subject: input.subject ?? null,
+          subject,
           groupType: input.groupType ?? null,
           visibility: resolvedVisibility,
           minReviewRounds: input.minReviewRounds ?? 5,
@@ -897,6 +926,105 @@ export class TaskGroupService {
       await this.taskMapper.reorderBatch(group.id, items, client);
 
       return { reorderedCount: items.length };
+    });
+  }
+
+  async updateTaskGroupMeta(input: UpdateTaskGroupMetaInput): Promise<TaskGroupRow> {
+    return this.db.executeTx<TaskGroupRow>(async (client: DbClient) => {
+      const group = await this.assertGroupOwnershipForUpdate(
+        input.taskGroupId,
+        input.creatorAccountId,
+        client,
+      );
+
+      const nextTitle = input.title === undefined ? undefined : input.title.trim();
+      if (nextTitle !== undefined && nextTitle.length === 0) {
+        throw new ApiError(
+          'Task group payload validation failed',
+          400,
+          'TASK_GROUP_VALIDATION_FAILED',
+          {
+            issues: [{ itemIndex: null, fieldPath: 'title', reasonCode: 'REQUIRED' }],
+          },
+        );
+      }
+
+      if (input.minReviewRounds !== undefined) {
+        if (
+          !Number.isInteger(input.minReviewRounds) ||
+          input.minReviewRounds < MIN_REVIEW_ROUNDS ||
+          input.minReviewRounds > MAX_REVIEW_ROUNDS
+        ) {
+          throw new ApiError(
+            'Task group payload validation failed',
+            400,
+            'TASK_GROUP_VALIDATION_FAILED',
+            {
+              issues: [
+                { itemIndex: null, fieldPath: 'min_review_rounds', reasonCode: 'OUT_OF_RANGE' },
+              ],
+            },
+          );
+        }
+      }
+
+      let nextSubject: SubjectCode | undefined;
+      if (input.subject !== undefined) {
+        nextSubject = assertValidSubjectCode(input.subject);
+        if (group.status !== 'DRAFT') {
+          throw new ApiError(
+            'Subject is locked after publish',
+            409,
+            'SUBJECT_LOCKED_AFTER_PUBLISH',
+          );
+        }
+      }
+
+      if (
+        nextTitle === undefined &&
+        nextSubject === undefined &&
+        input.minReviewRounds === undefined
+      ) {
+        return group;
+      }
+
+      const updated = await this.taskGroupMapper.updateMeta(
+        group.id,
+        {
+          ...(nextTitle !== undefined ? { title: nextTitle } : {}),
+          ...(nextSubject !== undefined ? { subject: nextSubject } : {}),
+          ...(input.minReviewRounds !== undefined
+            ? { minReviewRounds: input.minReviewRounds }
+            : {}),
+        },
+        client,
+      );
+      if (!updated) {
+        throw new ApiError('Task group not found', 404, 'TASK_GROUP_NOT_FOUND');
+      }
+
+      await this.complianceAuditLogMapper.insert(
+        {
+          accountId: input.creatorAccountId,
+          actorId: input.creatorAccountId,
+          eventType: 'TASK_GROUP_META_UPDATED',
+          payload: {
+            taskGroupId: group.id,
+            ...(nextTitle !== undefined
+              ? { previousTitle: group.title, title: nextTitle }
+              : {}),
+            ...(nextSubject !== undefined
+              ? { previousSubject: group.subject, subject: nextSubject }
+              : {}),
+            ...(input.minReviewRounds !== undefined
+              ? { minReviewRounds: input.minReviewRounds }
+              : {}),
+          },
+        },
+        client,
+      );
+
+      return updated;
     });
   }
 

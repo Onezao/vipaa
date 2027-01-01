@@ -6,8 +6,9 @@ Vipaa 是面向学生的辅助记忆、背诵、默写与练习平台，融合 *
 
 ```text
 vipaa/
-├── GEMINI.md               # 项目核心红线、路由与工作流总控
-├── CLAUDE.md               # 指向 @GEMINI.md
+├── AGENTS.md               # 项目核心红线、路由与工作流总控
+├── GEMINI.md               # 指向 @AGENTS.md
+├── CLAUDE.md               # 指向 @AGENTS.md
 ├── DESIGN.md               # 视觉设计令牌、Tailwind 铁律、PWA 与 i18n 规范
 ├── package.json            # Monorepo 根配置（@topeetop/vipaa-*）
 ├── tsconfig.base.json      # TypeScript 严格模式基础配置

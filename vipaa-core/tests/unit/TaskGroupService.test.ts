@@ -147,6 +147,7 @@ describe('TaskGroupService', () => {
       listOfficialStarterGroupsForManagement: jest.fn().mockResolvedValue([]),
       countNonDeletedByCreator: jest.fn().mockResolvedValue(0),
       create: jest.fn(),
+      updateMeta: jest.fn(),
       updateStatus: jest.fn(),
       incrementActiveTaskCount: jest.fn(),
       deleteByIdAndCreator: jest.fn(),
@@ -479,6 +480,7 @@ describe('TaskGroupService', () => {
         creatorAccountId: 'cre123456789',
         title: 'Overflow',
         category: 'SPACED_REPETITION',
+        subject: 'CHINESE',
         tasks: tooManyTasks,
       }),
       400,
@@ -490,6 +492,7 @@ describe('TaskGroupService', () => {
         creatorAccountId: 'cre123456789',
         title: 'Too Long',
         category: 'SPACED_REPETITION',
+        subject: 'CHINESE',
         tasks: [{ title: 'T', payload: { reference_text: 'a'.repeat(MAX_REFERENCE_TEXT_LENGTH + 1) } }],
       }),
       400,
@@ -501,6 +504,7 @@ describe('TaskGroupService', () => {
         creatorAccountId: 'cre123456789',
         title: 'Empty Publish',
         category: 'SPACED_REPETITION',
+        subject: 'CHINESE',
         publishImmediately: true,
         tasks: [],
       }),
@@ -514,6 +518,7 @@ describe('TaskGroupService', () => {
         creatorAccountId: 'cre123456789',
         title: 'Cap Hit',
         category: 'SPACED_REPETITION',
+        subject: 'CHINESE',
       }),
       409,
       'TASK_GROUP_LIMIT_EXCEEDED',
@@ -535,6 +540,7 @@ describe('TaskGroupService', () => {
       creatorAccountId: 'cre123456789',
       title: 'Whitelisted Public',
       category: 'SPACED_REPETITION',
+      subject: 'CHINESE',
       visibility: 'PUBLIC',
       publishImmediately: true,
       tasks: [
@@ -551,6 +557,122 @@ describe('TaskGroupService', () => {
       expect.objectContaining({ eventType: 'TASK_GROUP_PUBLISHED' }),
       expect.anything(),
     );
+  });
+
+  it('enforces the controlled subject catalog on createTaskGroup', async () => {
+    const { service } = setup();
+
+    const missing = await expectApiError(
+      service.createTaskGroup({
+        creatorAccountId: 'cre123456789',
+        title: 'No Subject',
+        category: 'SPACED_REPETITION',
+        subject: undefined as never,
+      }),
+      400,
+      'TASK_GROUP_VALIDATION_FAILED',
+    );
+    expect(missing.details).toEqual({
+      issues: [{ itemIndex: null, fieldPath: 'subject', reasonCode: 'REQUIRED' }],
+    });
+
+    const invalid = await expectApiError(
+      service.createTaskGroup({
+        creatorAccountId: 'cre123456789',
+        title: 'Legacy Subject',
+        category: 'SPACED_REPETITION',
+        subject: 'literature' as never,
+      }),
+      400,
+      'TASK_GROUP_VALIDATION_FAILED',
+    );
+    expect(invalid.details).toEqual({
+      issues: [{ itemIndex: null, fieldPath: 'subject', reasonCode: 'INVALID_ENUM' }],
+    });
+  });
+
+  it('allows DRAFT-only subject updates and keeps title/min_review_rounds editable after publish', async () => {
+    const { service, taskGroupMapper, complianceAuditLogMapper } = setup();
+
+    const draft = makeGroup({ status: 'DRAFT', subject: 'CHINESE' });
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(draft);
+    taskGroupMapper.updateMeta.mockResolvedValueOnce(
+      makeGroup({ status: 'DRAFT', subject: 'MATH' }),
+    );
+
+    const updated = await service.updateTaskGroupMeta({
+      creatorAccountId: 'cre123456789',
+      taskGroupId: draft.id,
+      subject: 'MATH',
+    });
+    expect(updated.subject).toBe('MATH');
+    expect(taskGroupMapper.updateMeta).toHaveBeenCalledWith(
+      draft.id,
+      { subject: 'MATH' },
+      expect.anything(),
+    );
+    expect(complianceAuditLogMapper.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: 'TASK_GROUP_META_UPDATED' }),
+      expect.anything(),
+    );
+
+    const published = makeGroup({ status: 'PUBLISHED', subject: 'CHINESE' });
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(published);
+    await expectApiError(
+      service.updateTaskGroupMeta({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: published.id,
+        subject: 'MATH',
+      }),
+      409,
+      'SUBJECT_LOCKED_AFTER_PUBLISH',
+    );
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(published);
+    taskGroupMapper.updateMeta.mockResolvedValueOnce(
+      makeGroup({ status: 'PUBLISHED', title: 'Renamed', min_review_rounds: 3 }),
+    );
+    const renamed = await service.updateTaskGroupMeta({
+      creatorAccountId: 'cre123456789',
+      taskGroupId: published.id,
+      title: 'Renamed',
+      minReviewRounds: 3,
+    });
+    expect(renamed.title).toBe('Renamed');
+    expect(taskGroupMapper.updateMeta).toHaveBeenCalledWith(
+      published.id,
+      { title: 'Renamed', minReviewRounds: 3 },
+      expect.anything(),
+    );
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(published);
+    await expectApiError(
+      service.updateTaskGroupMeta({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: published.id,
+        minReviewRounds: 9,
+      }),
+      400,
+      'TASK_GROUP_VALIDATION_FAILED',
+    );
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(published);
+    await expectApiError(
+      service.updateTaskGroupMeta({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: published.id,
+        title: '   ',
+      }),
+      400,
+      'TASK_GROUP_VALIDATION_FAILED',
+    );
+
+    taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(published);
+    const unchanged = await service.updateTaskGroupMeta({
+      creatorAccountId: 'cre123456789',
+      taskGroupId: published.id,
+    });
+    expect(unchanged).toBe(published);
   });
 
   it('covers publish, takedown, republish, and delete state transitions and ownership checks', async () => {

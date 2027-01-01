@@ -53,6 +53,12 @@ function makeBaseDeps(overrides: Partial<BackendDeps> = {}): BackendDeps {
         tasks: [],
       }),
       listManagedGroups: jest.fn().mockResolvedValue([]),
+      updateTaskGroupMeta: jest.fn().mockResolvedValue({
+        id: 'grp123456789',
+        title: 'Unit 1',
+        subject: 'MATH',
+        min_review_rounds: 3,
+      }),
     },
     subscriptionCodeService: {
       generateCode: jest.fn().mockResolvedValue({
@@ -89,6 +95,7 @@ describe('content.routes (/api/vipaa/v1/creator/task-groups/*)', () => {
       payload: {
         title: 'Unit 1',
         category: 'SPACED_REPETITION',
+        subject: 'CHINESE',
         min_review_rounds: 3,
         tasks: [
           {
@@ -104,6 +111,7 @@ describe('content.routes (/api/vipaa/v1/creator/task-groups/*)', () => {
       creatorAccountId: 'acc123456789',
       title: 'Unit 1',
       category: 'SPACED_REPETITION',
+      subject: 'CHINESE',
       minReviewRounds: 3,
       tasks: [
         {
@@ -190,6 +198,76 @@ describe('content.routes (/api/vipaa/v1/creator/task-groups/*)', () => {
     });
 
     await app.close();
+  });
+
+  describe('subject catalog and group meta updates', () => {
+    it('rejects create requests without subject or with a subject outside the catalog', async () => {
+      const deps = makeBaseDeps();
+      const app = await buildApp(deps);
+
+      const missing = await app.inject({
+        method: 'POST',
+        url: '/api/vipaa/v1/creator/task-groups',
+        headers: AUTH_HEADERS,
+        payload: { title: 'Unit 1', category: 'SPACED_REPETITION' },
+      });
+      expect(missing.statusCode).toBe(400);
+      expect(deps.taskGroupService?.createTaskGroup).not.toHaveBeenCalled();
+
+      const invalid = await app.inject({
+        method: 'POST',
+        url: '/api/vipaa/v1/creator/task-groups',
+        headers: AUTH_HEADERS,
+        payload: { title: 'Unit 1', category: 'SPACED_REPETITION', subject: 'literature' },
+      });
+      expect(invalid.statusCode).toBe(400);
+      expect(deps.taskGroupService?.createTaskGroup).not.toHaveBeenCalled();
+      await app.close();
+    });
+
+    it('updates group meta via PATCH and maps fields to the service', async () => {
+      const deps = makeBaseDeps();
+      const app = await buildApp(deps);
+
+      const res = await app.inject({
+        method: 'PATCH',
+        url: '/api/vipaa/v1/creator/task-groups/grp123456789',
+        headers: AUTH_HEADERS,
+        payload: { subject: 'MATH', min_review_rounds: 3 },
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(deps.taskGroupService?.updateTaskGroupMeta).toHaveBeenCalledWith({
+        creatorAccountId: 'acc123456789',
+        taskGroupId: 'grp123456789',
+        subject: 'MATH',
+        minReviewRounds: 3,
+      });
+      await app.close();
+    });
+
+    it('rejects PATCH with an out-of-catalog subject or an empty body', async () => {
+      const deps = makeBaseDeps();
+      const app = await buildApp(deps);
+
+      const invalid = await app.inject({
+        method: 'PATCH',
+        url: '/api/vipaa/v1/creator/task-groups/grp123456789',
+        headers: AUTH_HEADERS,
+        payload: { subject: 'literature' },
+      });
+      expect(invalid.statusCode).toBe(400);
+
+      const empty = await app.inject({
+        method: 'PATCH',
+        url: '/api/vipaa/v1/creator/task-groups/grp123456789',
+        headers: AUTH_HEADERS,
+        payload: {},
+      });
+      expect(empty.statusCode).toBe(400);
+      expect(deps.taskGroupService?.updateTaskGroupMeta).not.toHaveBeenCalled();
+      await app.close();
+    });
   });
 
   describe('GET /api/vipaa/v1/creator/task-groups', () => {

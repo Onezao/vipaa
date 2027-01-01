@@ -6,12 +6,19 @@ import { useI18n } from 'vue-i18n';
 import AppSheet from '@/components/ui/AppSheet.vue';
 import AppFilterPills, { type FilterPillOption } from '@/components/ui/AppFilterPills.vue';
 import { useLibraryStore, type LibraryShelfItem } from '@/stores/library.store';
+import {
+  COMMON_SUBJECT_CODES,
+  MORE_SUBJECT_CODES,
+  isValidSubjectCode,
+  normalizeSubjectCode,
+} from '@/utils/subject';
 
 const router = useRouter();
 const { t } = useI18n();
 const libraryStore = useLibraryStore();
 
 const activeSubject = ref('all');
+const moreSubjectsOpen = ref(false);
 const redeemOpen = ref(false);
 const subscriptionCode = ref('');
 const errorMessage = ref('');
@@ -19,28 +26,41 @@ const successMessage = ref('');
 
 const subjectOptions = computed<FilterPillOption[]>(() => [
   { value: 'all', label: t('library.filterAll') },
-  { value: 'chinese', label: t('library.filterChinese') },
-  { value: 'english', label: t('library.filterEnglish') },
-  { value: 'other', label: t('library.filterOther') },
+  ...COMMON_SUBJECT_CODES.map((code) => ({ value: code, label: t(`subjects.${code}`) })),
 ]);
+
+const moreSubjectOptions = computed<FilterPillOption[]>(() =>
+  MORE_SUBJECT_CODES.map((code) => ({ value: code, label: t(`subjects.${code}`) }))
+);
+
+const activeMoreSubject = computed(() =>
+  (MORE_SUBJECT_CODES as readonly string[]).includes(activeSubject.value) &&
+  isValidSubjectCode(activeSubject.value)
+    ? activeSubject.value
+    : ''
+);
+
+const moreSubjectsLabel = computed(() =>
+  activeMoreSubject.value
+    ? t(`subjects.${activeMoreSubject.value}`)
+    : t('library.moreSubjects')
+);
+
+function selectMoreSubject(value: string): void {
+  activeSubject.value = value;
+  moreSubjectsOpen.value = false;
+}
+
+function resetSubjectToAll(): void {
+  activeSubject.value = 'all';
+  moreSubjectsOpen.value = false;
+}
 
 function matchesSubject(item: LibraryShelfItem): boolean {
   if (activeSubject.value === 'all') {
     return true;
   }
-  const normalized = (item.subject ?? '').toLowerCase();
-  if (activeSubject.value === 'chinese') {
-    return normalized.includes('chinese') || normalized.includes('语文');
-  }
-  if (activeSubject.value === 'english') {
-    return normalized.includes('english') || normalized.includes('英语');
-  }
-  return (
-    !normalized.includes('chinese') &&
-    !normalized.includes('语文') &&
-    !normalized.includes('english') &&
-    !normalized.includes('英语')
-  );
+  return normalizeSubjectCode(item.subject) === activeSubject.value;
 }
 
 const filteredSubscriptions = computed(() =>
@@ -111,7 +131,21 @@ onMounted(() => {
   <div class="space-y-4">
     <!-- Top filter & compact redeem action -->
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <AppFilterPills v-model="activeSubject" :options="subjectOptions" />
+      <div class="flex flex-wrap items-center gap-2">
+        <AppFilterPills v-model="activeSubject" :options="subjectOptions" />
+        <button
+          type="button"
+          class="inline-flex h-8 items-center rounded-full border px-3 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 active:scale-[0.98]"
+          :class="
+            activeMoreSubject
+              ? 'border-slate-900 bg-slate-900 font-semibold text-white'
+              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+          "
+          @click="moreSubjectsOpen = true"
+        >
+          {{ moreSubjectsLabel }}
+        </button>
+      </div>
       <button
         type="button"
         class="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 active:scale-[0.98]"
@@ -154,13 +188,23 @@ onMounted(() => {
       class="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-center shadow-sm"
     >
       <p class="text-xs leading-relaxed text-slate-600">{{ t('library.emptyHint') }}</p>
-      <button
-        type="button"
-        class="mt-4 inline-flex h-9 items-center justify-center rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white transition hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 active:scale-[0.98]"
-        @click="redeemOpen = true"
-      >
-        {{ t('library.enterCode') }}
-      </button>
+      <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
+        <button
+          v-if="activeSubject !== 'all'"
+          type="button"
+          class="inline-flex h-9 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 active:scale-[0.98]"
+          @click="resetSubjectToAll"
+        >
+          {{ t('library.resetFilters') }}
+        </button>
+        <button
+          type="button"
+          class="inline-flex h-9 items-center justify-center rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white transition hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 active:scale-[0.98]"
+          @click="redeemOpen = true"
+        >
+          {{ t('library.enterCode') }}
+        </button>
+      </div>
     </section>
 
     <ul v-else class="space-y-2.5">
@@ -285,6 +329,28 @@ onMounted(() => {
         </li>
       </ul>
     </details>
+
+    <!-- More subjects sheet -->
+    <AppSheet
+      :open="moreSubjectsOpen"
+      :title="t('library.moreSubjects')"
+      @close="moreSubjectsOpen = false"
+    >
+      <div class="space-y-3">
+        <AppFilterPills
+          :model-value="activeMoreSubject"
+          :options="moreSubjectOptions"
+          @update:model-value="selectMoreSubject"
+        />
+        <button
+          type="button"
+          class="inline-flex h-9 w-full items-center justify-center rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 active:scale-[0.98]"
+          @click="resetSubjectToAll"
+        >
+          {{ t('library.resetToAll') }}
+        </button>
+      </div>
+    </AppSheet>
 
     <!-- Subscription code sheet -->
     <AppSheet :open="redeemOpen" :title="t('library.enterCode')" @close="redeemOpen = false">

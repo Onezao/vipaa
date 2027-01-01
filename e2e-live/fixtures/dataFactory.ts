@@ -203,7 +203,7 @@ export async function createTaskGroup(
     category: input.category ?? 'SPACED_REPETITION',
     visibility: input.visibility ?? 'PUBLIC',
     ...(input.sub_category !== undefined ? { sub_category: input.sub_category } : {}),
-    ...(input.subject !== undefined ? { subject: input.subject } : {}),
+    subject: input.subject ?? 'CHINESE',
     ...(input.group_type !== undefined ? { group_type: input.group_type } : {}),
     ...(input.min_review_rounds !== undefined
       ? { min_review_rounds: input.min_review_rounds }

@@ -107,6 +107,7 @@ export interface BackendDeps {
     | 'reorderTasks'
     | 'listGroupTasks'
     | 'listManagedGroups'
+    | 'updateTaskGroupMeta'
   >;
   subscriptionCodeService?: Pick<
     SubscriptionCodeService,

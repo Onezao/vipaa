@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import AppFilterPills, { type FilterPillOption } from '@/components/ui/AppFilterPills.vue';
 import AppSheet from '@/components/ui/AppSheet.vue';
+import { SUBJECT_CODES, isValidSubjectCode } from '@/utils/subject';
 import {
   useCreatorStore,
   type TaskGroupCategory,
@@ -42,6 +43,10 @@ const statusOptions = computed<FilterPillOption[]>(() => [
   { value: 'takedown', label: t('create.filterTakedown') },
 ]);
 
+const subjectOptions = computed<FilterPillOption[]>(() =>
+  SUBJECT_CODES.map((code) => ({ value: code, label: t(`subjects.${code}`) }))
+);
+
 const filteredGroups = computed(() => {
   if (activeStatus.value === 'all') {
     return creatorStore.groups;
@@ -77,11 +82,15 @@ async function handleCreateSubmit(): Promise<void> {
     return;
   }
   errorMessage.value = '';
+  if (!isValidSubjectCode(groupSubject.value)) {
+    errorMessage.value = t('create.subjectRequired');
+    return;
+  }
   try {
     const result = await creatorStore.createGroup({
       title,
       category: groupCategory.value,
-      subject: groupSubject.value.trim() || null,
+      subject: groupSubject.value,
       visibility: groupVisibility.value,
     });
     if (result.tasks.length > 0) {
@@ -297,15 +306,10 @@ async function handleCreateSubmit(): Promise<void> {
         </div>
 
         <div class="space-y-1.5">
-          <label class="block text-xs font-semibold text-slate-700">
+          <span class="block text-xs font-semibold text-slate-700">
             {{ t('create.groupSubjectLabel') }}
-          </label>
-          <input
-            v-model="groupSubject"
-            type="text"
-            :placeholder="t('create.groupSubjectPlaceholder')"
-            class="h-10 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
-          />
+          </span>
+          <AppFilterPills v-model="groupSubject" :options="subjectOptions" size="sm" />
         </div>
 
         <div class="space-y-1.5">

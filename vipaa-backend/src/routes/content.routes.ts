@@ -2,6 +2,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { SUBJECT_CODES } from '@topeetop/vipaa-core';
 import type {
   AuthPreHandler,
   BackendDeps,
@@ -24,6 +25,7 @@ const groupCodeParamsSchema = z.object({
 
 const categorySchema = z.enum(['SPACED_REPETITION', 'ONE_TIME']);
 const visibilitySchema = z.enum(['PRIVATE', 'PUBLIC']);
+const subjectSchema = z.enum(SUBJECT_CODES);
 const capabilityKeySchema = z.enum([
   'voice_recite',
   'vision_dictation',
@@ -42,13 +44,27 @@ const createTaskGroupBodySchema = z.object({
   title: z.string().min(1).max(120),
   category: categorySchema,
   sub_category: z.string().max(64).nullable().optional(),
-  subject: z.string().max(64).nullable().optional(),
+  subject: subjectSchema,
   group_type: z.string().max(64).nullable().optional(),
   visibility: visibilitySchema.optional(),
   min_review_rounds: z.number().int().min(1).max(5).optional(),
   publish_immediately: z.boolean().optional(),
   tasks: z.array(taskInputItemSchema).max(300).optional(),
 });
+
+const updateTaskGroupMetaBodySchema = z
+  .object({
+    title: z.string().min(1).max(120).optional(),
+    subject: subjectSchema.optional(),
+    min_review_rounds: z.number().int().min(1).max(5).optional(),
+  })
+  .refine(
+    (value) =>
+      value.title !== undefined ||
+      value.subject !== undefined ||
+      value.min_review_rounds !== undefined,
+    { message: 'At least one of title, subject or min_review_rounds is required' },
+  );
 
 const batchAppendBodySchema = z.object({
   tasks: z.array(taskInputItemSchema).min(1).max(300),
@@ -98,6 +114,16 @@ export function registerContentRoutes(
     async (request, reply) => {
       const body = createTaskGroupBodySchema.parse(request.body);
       return controller.createTaskGroup(request, reply, body);
+    },
+  );
+
+  app.patch(
+    '/api/vipaa/v1/creator/task-groups/:groupId',
+    { preHandler: authGuard },
+    async (request, reply) => {
+      const params = groupIdParamsSchema.parse(request.params);
+      const body = updateTaskGroupMetaBodySchema.parse(request.body);
+      return controller.updateTaskGroupMeta(request, reply, params, body);
     },
   );
 

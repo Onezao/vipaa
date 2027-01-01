@@ -8,6 +8,7 @@ import { ApiClientError } from '@/api/client';
 import { resolveErrorMessage } from '@/i18n';
 import { useLibraryStore } from '@/stores/library.store';
 import { useStudyStore } from '@/stores/study.store';
+import { normalizeSubjectCode } from '@/utils/subject';
 
 const route = useRoute();
 const router = useRouter();
@@ -36,6 +37,14 @@ const statusLabel = computed(() => {
   if (status === 'PUBLISHED') return t('library.statusPublished');
   if (status === 'TAKEDOWN') return t('library.statusTakedown');
   return t('library.statusDraft');
+});
+
+const subjectLabel = computed(() => {
+  const subject = item.value?.subject;
+  if (!subject) {
+    return '';
+  }
+  return t(`subjects.${normalizeSubjectCode(subject)}`);
 });
 
 async function ensureLoaded(): Promise<void> {
@@ -175,7 +184,7 @@ onMounted(() => {
 
         <div v-if="item.subject" class="flex items-center justify-between border-t border-slate-100 pt-3 text-xs">
           <span class="text-slate-500">{{ t('library.subjectLabel') }}</span>
-          <span class="font-medium text-slate-800">{{ item.subject }}</span>
+          <span class="font-medium text-slate-800">{{ subjectLabel }}</span>
         </div>
       </section>
 

@@ -8,12 +8,21 @@ export {
   type TaskGroupValidationIssue,
 } from './taskGroupParser.utils.js';
 export {
+  SUBJECT_CODES,
+  DEFAULT_SUBJECT_CODE,
+  isValidSubjectCode,
+  normalizeSubjectCode,
+  type SubjectCode,
+} from './subjectCatalog.utils.js';
+export {
   TaskGroupService,
+  assertValidSubjectCode,
   computeContentDedupeHash,
   computeEditDistanceRatio,
   computeTtsTextHash,
   type ListGroupTasksResult,
   type TaskWithSteps,
+  type UpdateTaskGroupMetaInput,
 } from './TaskGroupService.js';
 export {
   SubscriptionCodeService,

@@ -8,8 +8,8 @@
 | **覆盖模块 / PRD** | [m1_content_and_distribution.md](../prd/m1_content_and_distribution.md) |
 | **依赖底座 TDD** | [tdd_00_platform_and_schema.md](./tdd_00_platform_and_schema.md)（Schema 与共享组件） · [tdd_01_frontend_pwa_shell.md](./tdd_01_frontend_pwa_shell.md)（前端外壳与 L1 脏表单保护） |
 | **关联架构规范** | [TDD_STANDARDS.md](../TDD_STANDARDS.md) · [BUSINESS_RULES.md](../BUSINESS_RULES.md) · [CODING_STANDARDS.md](../CODING_STANDARDS.md) |
-| **文档状态** | 已通过 Red-Team 复审 · 封板待实施 (Approved) |
-| **创建与更新日期** | 2026-12-27（初稿并经 Red-Team 复审修订：TTS 增加 `tts_text_hash` CAS 防乱序覆盖与 `SKIP LOCKED` 补齐防重、物理删组收紧至历史订阅数为 0 防孤儿、兑换码补频控、300 题 Multi-Row 批插 + 写接口 `Idempotency-Key`、补 `reorder` 与 `yaml` v2 选型） |
+| **文档状态** | 已通过 Red-Team 复审 · 封板待实施 (Approved) · 2027-01-01 增补科目受控清单（待复审） |
+| **创建与更新日期** | 2026-12-27（初稿并经 Red-Team 复审修订：TTS 增加 `tts_text_hash` CAS 防乱序覆盖与 `SKIP LOCKED` 补齐防重、物理删组收紧至历史订阅数为 0 防孤儿、兑换码补频控、300 题 Multi-Row 批插 + 写接口 `Idempotency-Key`、补 `reorder` 与 `yaml` v2 选型）；2027-01-01 增补：科目受控清单 11 项必填 + `DRAFT`-only 可改 + 服务端强校验、新增组元信息 `PATCH` 端点、任务库「3 胶囊 + 更多科目抽屉」筛选、`migration_v005` 存量归一化与 `CHECK` 约束（详见 §5.6） |
 
 ---
 
@@ -30,6 +30,7 @@ M1 是 Vipaa 纯 UGC 架构的内容供给与分发中枢：同一注册账号�
 | **限额订阅码高并发超卖** | 限额 1 人的一次性码被微信群多人同时点击兑换，被超额兑出 3 份 | 短事务内用单条原子条件更新语句推进 `used_count` 与 `EXHAUSTED` 状态，先检重复订阅再扣次数 |
 | **唯一订阅者退订后被创作者物理删组** | 退订者收进「已移出」期望随时恢复，若退订将计数减为 0 触发物理删组则产生死链 | 明确 `task_groups.subscriber_count` 为**累计曾订阅去重人数**（仅首次订阅 `+1`，退订/恢复不减不重加），物理删组仅允许 `DRAFT` 或累计 `subscriber_count = 0` |
 | **草稿期反复修改空耗 TTS 费用** | 创作者调草稿每存一次全量生成 100 题示范音，打爆百炼配额与成本 | 草稿仅预览沙盒单题按需点播；发布/追加/改朗读正文时异步批生成，受 `50 题/日` 配额约束，超限置 `DEFERRED_TOMORROW` 次日补齐，绝不阻断发布与学习 |
+| **科目自由文本导致筛选漏项与脏值** | 同一科目出现 `语文` / `chinese` / `literature` 等同义异值，任务库筛选只能靠子串匹配导致漏项，二期大厅检索与统计口径不可信 | 科目改为**受控清单**（10 学科 + `OTHER` 共 11 项 code）必填，新建/修改由服务端强校验（`vipaa-core` 单一真源）；存量取值经幂等迁移归一化，前端对清单外值兜底归 `OTHER`，不阻断学习（详见 §5.6） |
 
 ---
 
@@ -40,11 +41,14 @@ M1 是 Vipaa 纯 UGC 架构的内容供给与分发中枢：同一注册账号�
 - **8 位订阅码受控分发**：生成（单组最多 `20` 个 `ACTIVE` 码，排除 `0/O/1/I`）、作废、高并发防超卖兑换、仅向创作者返回匿名计数（严禁泄露任何学习者明细）。
 - **冷启动体验与「任务库」书架**：内置 1–2 套 10+ 岁官方体验组一键加入并直达第 1 题沉浸页；任务库筛选、实时有效题数掌握进度、`+N 新题` 未读角标与消退、最多置顶 `2` 组、移出至折叠「已移出」区与一键恢复学习。
 - **TTS 示范朗读异步流水线**：通过 `@topeetop/task-relay-client` 投递至 `vipaa-worker`，落实 `50 题/日` 创作者配额、次日补齐、失败单题 `≤ 3 次/小时` 手动重试与私有桶短期 GET 签名播放。
+- **科目受控清单与筛选**：新建/导入科目必填且取值限于 11 项受控 code（服务端强校验）；科目仅 `DRAFT` 态可改、`PUBLISHED` 永久锁定（新增组元信息 `PATCH` 端点承载）；任务库科目筛选为「常驻 `全部 / 语文 / 英语` 三胶囊 + 「更多科目」抽屉单选」，清单外取值统一归入 `OTHER`。
 
 ### 3.2 本期范围外 (`Out of Scope — Phase 1`)
 - 二期公开订阅大厅检索、内容举报与平台管理员违规下架后台页面。
 - 二期外部 OpenAPI Key 推送接口（`/openapi/v1/*`）。
 - 二期多步骤模板编辑器（一期固定单步骤 `step_template_key = 'SINGLE_STEP'`，`task_steps` 写 1 条 `step_order = 1`）。
+- 科目「其他」展开自定义自由文本输入、科目与小类/类型的联动约束、任务库科目多选筛选（均对齐 M1 PRD §7）。
+- 科目清单的运营侧动态配置入口（本期清单为编译期常量，扩充随版本发布）。
 
 ---
 
@@ -54,9 +58,9 @@ M1 是 Vipaa 纯 UGC 架构的内容供给与分发中枢：同一注册账号�
 
 | 领域服务 (`vipaa-core`) | 职责边界 | 涉及 `tdd_00` 表（经对应 Mapper） |
 | :--- | :--- | :--- |
-| **`TaskGroupService`** | 任务组创建、JSON/YAML 解析校验、发布锁字段、热更新、批量追加去重、逻辑删题、删组/下架/重上架 | `task_groups`、`tasks`、`task_steps`、`compliance_audit_logs` |
+| **`TaskGroupService`** | 任务组创建、JSON/YAML 解析校验、发布锁字段、热更新、批量追加去重、逻辑删题、删组/下架/重上架、科目受控清单校验与 `DRAFT`-only 守卫 | `task_groups`、`tasks`、`task_steps`、`compliance_audit_logs` |
 | **`SubscriptionCodeService`** | 8 位订阅码防碰撞生成、手动作废、原子防超卖兑换（联动订阅创建/恢复） | `subscription_codes`、`subscriptions`、`task_groups`、`compliance_audit_logs` |
-| **`SubscriptionLibraryService`** | 官方体验组一键加入、任务库书架聚合（实时分母 + `+N 新题`）、置顶 `≤ 2` 组校验、移出与折叠恢复 | `subscriptions`、`task_groups`、`tasks`、`task_progress` |
+| **`SubscriptionLibraryService`** | 官方体验组一键加入、任务库书架聚合（实时分母 + `+N 新题`）、置顶 `≤ 2` 组校验、移出与折叠恢复、书架条目输出 `subject` code（清单外值由前端兜底归 `OTHER`） | `subscriptions`、`task_groups`、`tasks`、`task_progress` |
 | **`TtsGenerationService`** | 示范音按需点播、发布/追加/改文入队、`50 题/日` 配额与全站成本联动、单题 `3 次/h` 重试及次日补齐 | `task_steps`、`daily_ai_quotas`、`daily_global_ai_costs`、`system_configs` |
 
 ### 4.2 订阅码防超卖兑换与恢复进度时序
@@ -109,12 +113,15 @@ flowchart LR
 
 ## 5. 核心机制与契约设计 (Detailed Design & API Contracts)
 
-### 5.1 REST API 端点总览（统一 `/api/v1` Bearer JWT 鉴权）
+### 5.1 REST API 端点总览（统一 Bearer JWT 鉴权）
+
+> **路由前缀以 [CODING_STANDARDS.md §4.1](../CODING_STANDARDS.md) 为准：实际实现统一为 `/api/vipaa/v1/...`**；下表沿用 `/api/v1` 简写形式。
 
 | 模块 | 方法与路径 | 核心能力与守卫 |
 | :--- | :--- | :--- |
 | **创作管理** | `GET /api/v1/creator/task-groups` | 当前账号任务组列表 `{ groups }`（永久主管理员额外包含全部官方入门组；普通创作者仅返回本人创建组） |
-| | `POST /api/v1/creator/task-groups` | 表单建草稿或 JSON/YAML 批量导入（`mode: 'DRAFT' \| 'PUBLISH'`；支持 `Idempotency-Key` 防弱网双击；单事务 Multi-Row 批插；校验未删总组数 `≤50`（含 `DRAFT/PUBLISHED/TAKEDOWN`）、`≤300` 题、`≤2000` 字） |
+| | `POST /api/v1/creator/task-groups` | 表单建草稿或 JSON/YAML 批量导入（`mode: 'DRAFT' \| 'PUBLISH'`；支持 `Idempotency-Key` 防弱网双击；单事务 Multi-Row 批插；校验未删总组数 `≤50`（含 `DRAFT/PUBLISHED/TAKEDOWN`）、`≤300` 题、`≤2000` 字；`subject` **必填**且必须为受控清单 11 项 code 之一，否则 `400 TASK_GROUP_VALIDATION_FAILED` + `field_path: 'subject'`） |
+| | `PATCH /api/v1/creator/task-groups/:groupId` | 组级元信息局部更新（字段守卫矩阵：`subject` **仅 `DRAFT` 可改**，`PUBLISHED`/`TAKEDOWN` 返 `409 SUBJECT_LOCKED_AFTER_PUBLISH`；`title`、`min_review_rounds` 允许 `PUBLISHED` 热更新且 100% 保留订阅者进度；`category`/`sub_category`/`group_type`/`visibility` 一律拒改；非创建者 `403`） |
 | | `POST /api/v1/creator/task-groups/:groupId/publish` | 草稿正式发布（校验有效题 `≥1`、锁大类/小类/类型、普通用户强制 `PRIVATE`、触发 TTS 入队、写审计） |
 | | `POST /api/v1/creator/task-groups/:groupId/takedown` | 创作者主动下架（停用全部 `ACTIVE` 码，保留已订阅者进度与历史） |
 | | `POST /api/v1/creator/task-groups/:groupId/republish` | 仅 `takedown_reason = 'CREATOR'` 允许重新上架 |
@@ -145,6 +152,7 @@ flowchart LR
 - **批插性能与弱网防重**：批量导入与批量追加（最高 300 题）在 Mapper 层必须采用 **单事务 Multi-Row 批量 `INSERT`**（严禁 300 次循环单条 SQL 往返），确保写入 `< 300ms`；建组、单题新增与生成订阅码支持请求头 `Idempotency-Key`（配合前端防连点与弱网重传去重）；普通创作者 `50` 组上限严格统计**该账号全部未物理删除的组（`DRAFT + PUBLISHED + TAKEDOWN`）**。
 - **题序稳定排序**：所有按题序返回题单的查询（题目管理、任务库详情、M2 新学池）强制采用稳定二级排序 **`ORDER BY sort_order ASC, id ASC`**；调整顺序走专用批量接口 `PUT .../tasks/reorder` 单事务重算连续序号。
 - **结构化报错契约**：任意校验失败均返回 `400 TASK_GROUP_VALIDATION_FAILED`，`details.issues[]` 逐条附 `item_index`、`field_path`（如 `tasks[4].payload.reference_text`）与英文 `reason_code`（如 `TEXT_TOO_LONG`、`BLANKS_EMPTY`），前端映射双语精准定位提示。
+- **科目枚举校验**：`subject` 在解析层按受控清单同源校验——缺失/空串记 `reason_code: 'REQUIRED'`，取值不在清单记 `reason_code: 'INVALID_ENUM'`（均为 `field_path: 'subject'`、`item_index: null`），与其他 issues 一并汇总返回，不单独短路（详见 §5.6）。
 - **批量追加去重口径**：
   - `content_dedupe_hash` = `SHA-256(normalize(title) + '\0' + normalize(primary_step_text))`（`normalize` 统一 NFKC、去除首尾空白并折叠连续空白字符；填空题以规范化后的题干 + 答案数组 JSON 序列化计算）；
   - 批量追加时先对本批次输入做**批内自去重**，再查 `vipaa.tasks` 部分索引 `(task_group_id, content_dedupe_hash) WHERE status = 'ACTIVE'` 过滤已有有效题，最终校验 `active_task_count + new_count <= 300`；
@@ -177,6 +185,32 @@ flowchart LR
 
 > **已落地接线备注（2026-12-28）**：`vipaa-worker` 已按百炼官方 `qwen-audio-tts-client-events` WebSocket 双工事件协议（`run-task` → `task-started` → 分段 `continue-task` → `finish-task` → `task-finished`）实现 `DashScopeTtsSynthesizer`（默认模型 `qwen-audio-3.1-tts-flash`、默认音色 `longanhuan_v3.1`，支持 `DASHSCOPE_TTS_WS_URL` 与 `DASHSCOPE_WORKSPACE_ID`），并在 `workerRuntime.composition.ts` 中通过 `VipaaRuntime` 辅助方法挂载 `ttsGenerationHandler`（Worker 零 `*Mapper` 依赖）。
 
+### 5.6 科目受控清单、存量兼容与筛选契约
+
+1. **受控清单与单一真源（`vipaa-core`）**：
+   - `vipaa-core` 导出有序常量 `SUBJECT_CODES`（顺序即前端展示顺序）：`CHINESE`、`ENGLISH`、`MATH`、`HISTORY`、`GEOGRAPHY`、`CHEMISTRY`、`PHYSICS`、`MORALITY_AND_LAW`、`BIOLOGY`、`POLITICS`、`OTHER`，配套纯函数 `isValidSubjectCode(value)`；
+   - **落库值即英文 code**（`vipaa.task_groups.subject`），中英文展示文案仅存在于前端 i18n（`subjects.<CODE>`）——满足 [CODING_STANDARDS.md §4.3](../CODING_STANDARDS.md)「`vipaa-core` 与后端零硬编码中文」红线；
+   - **两道防线**：backend 路由 `subject` 用 `z.enum(SUBJECT_CODES)` 校验，`TaskGroupService` 入口与 JSON/YAML 解析器同源二次兜底，任何绕过前端的提交同样被拒；
+   - 前端不依赖 `vipaa-core`，本地维护同序常量 + i18n label；**漂移守卫**：backend 单测断言 `z.enum` 与 `SUBJECT_CODES` 完全一致，E2E 断言新建表单 11 个胶囊、任务库抽屉 9 项；清单扩充必须前后端同版本发布。
+2. **必填、锁定与错误契约**：
+   - 创建（表单与 JSON/YAML 导入）`subject` **必填**：缺失/空串 → `400 TASK_GROUP_VALIDATION_FAILED` + `issues[{ item_index: null, field_path: 'subject', reason_code: 'REQUIRED' }]`；清单外取值 → `reason_code: 'INVALID_ENUM'`（与其他 issues 汇总返回）；
+   - 组元信息更新（§5.1 `PATCH`）中 `subject` **仅 `DRAFT` 可改**，`PUBLISHED` / `TAKEDOWN` 一律返 `409 SUBJECT_LOCKED_AFTER_PUBLISH`；
+   - 清单演进**只增不改**（不得删除或改名既有 code），与 M1 PRD §4.1 一致。
+3. **存量兼容与迁移（实施阶段落盘 `db-schema/migration_v005_subject_codes.sql`）**：
+   - 幂等三步：① **快照**：将 `(id, subject)` 原值写入 `vipaa.compliance_audit_logs`（`event_type = 'SUBJECT_CODE_NORMALIZED'`、`account_id = creator_account_id`、`payload = { task_group_id, previous_subject }`），保证可追溯与可回滚；② **归一化**：中文别名映射（语文→`CHINESE`、英语→`ENGLISH`、数学→`MATH`、历史→`HISTORY`、地理→`GEOGRAPHY`、化学→`CHEMISTRY`、物理→`PHYSICS`、道法/道德与法治→`MORALITY_AND_LAW`、生物→`BIOLOGY`、政治→`POLITICS`、其他→`OTHER`），`NULL`/空串与其余脏值（`literature`、`chinese`、`Piano` 等）→ `OTHER`；③ **约束**：`subject` 置 `NOT NULL DEFAULT 'OTHER'` 并加 `CHECK (subject IN (<11 codes>))`，用 `DO $$ … IF NOT EXISTS (SELECT 1 FROM pg_constraint …) $$` 保证二次执行幂等；
+   - 同步将 `migration_v003_starter_seed.sql` 种子改为写入 code（防止冷启动重放把中文写回），并同步 `e2e-live/fixtures` 与 `vipaa-core/tests` 种子值；
+   - **只改展示维度字段**：不触碰 `tasks` / `task_progress` / `attempt_records` / `subscriptions`，学习进度、打卡历史与订阅关系 100% 不受影响（对齐 M1 PRD 向后兼容条款）；
+   - **回滚**：依 `compliance_audit_logs.previous_subject` 精确还原原值，先 `DROP CONSTRAINT` / 解除 `NOT NULL` 再回写；迁移前另做库级快照；
+   - **门禁**：经 `database-ops` 执行后跑 `npm run db:check-migrations`（严格幂等）与 `npm run db:check-schema-drift`。
+4. **前端交互与筛选契约**：
+   - 新建表单：科目区域为 11 项可换行胶囊（复用 `components/ui/AppFilterPills`），默认未选中，未选提交本地拦截 + 服务端兜底；
+   - 任务库筛选：常驻 `全部 / 语文 / 英语` 三胶囊 + 「更多科目」入口打开底部抽屉（`components/ui/AppSheet`）**单选** 9 项（数学、历史、地理、化学、物理、道法、生物、政治、其他），底部提供「重置为全部」；选中非三项常见科目时筛选区回显当前科目；
+   - 匹配口径：**客户端筛选**，按 `subject` code 精确匹配；`OTHER` 桶 = `subject === 'OTHER'`，并对不在清单内的值（未迁移环境兜底）同样归入 `OTHER`；
+   - 双语：i18n key `subjects.<CODE>`（`zh-CN` / `en-US`），未命中 key 时回退显示 code。
+5. **备选方案（未采用）**：
+   - **中文枚举值落库**：零迁移，但 `vipaa-core`/后端须硬编码中文字符串，违反 `CODING_STANDARDS.md §4.3` 零中文红线；
+   - **新增 `GET /api/vipaa/v1/meta/subjects` 下发清单**：可消除前后端清单漂移，但增加端点与缓存复杂度，本期按 KISS 不采用。
+
 ---
 
 ## 6. 风险、监控与回滚方案 (Risks, Observability & Rollback)
@@ -189,9 +223,13 @@ flowchart LR
 | 创作者短时间连续热更新同一题导致旧 TTS 晚到覆盖新音频，或单题 2,000 字超百炼单次长度上限 | 高 | 中 | Worker 回写强制校验 `tts_text_hash` CAS 条件（不匹配即丢弃过期产物）；单题超百炼单次上限时 Worker 按句末标点自动分段合成拼接。 |
 | 过期订阅码未清理导致创作者无法生成新码（卡 20 个上限） | 中 | 低 | 生成前与列表查询时先将 `status = 'ACTIVE' AND expires_at <= NOW()` 惰性置为 `EXPIRED`，确保额度实时释放。 |
 | 已发布组热更新正文后 `content_dedupe_hash` 未同步导致去重失效 | 中 | 低 | 强制在同一短事务内更新 `task_steps.payload` 与 `tasks.content_dedupe_hash`，纳入 `TaskGroupService` 必测单测用例。 |
+| 前后端科目清单双份维护导致漂移（扩充只改一端） | 中 | 中 | `vipaa-core` 单一真源 + backend 单测断言 `z.enum` 与 `SUBJECT_CODES` 一致 + E2E 断言胶囊 11 项 / 抽屉 9 项；清单扩充纳入同版本发布检查单。 |
+| `migration_v005` 归一化误伤（合法中文别名被错映射为 `OTHER`）或 `CHECK`/`NOT NULL` 添加失败阻塞发布 | 高 | 低 | 迁移前快照 `(id, subject)` 至 `compliance_audit_logs`；先在本地/预发库跑 `db:check-migrations` 与 `db:check-schema-drift`；约束添加失败即中止发布并执行回滚脚本。 |
+| 新增 `PATCH` 组元信息端点引入越权或绕过字段锁定 | 高 | 低 | Service 层强制 `creator_account_id` 归属校验（官方入门组沿用永久主管理员放行规则）；字段守卫矩阵单测覆盖 `subject`/`category`/`sub_category`/`group_type`/`visibility`。 |
+| 未执行迁移的环境上线新前端，导致合法科目被判为「其他」 | 中 | 低 | 发布顺序强制「先迁移后发前端」；前端对不在清单内的值兜底归 `OTHER`，不报错、不阻断学习。 |
 
-- **监控指标（`@topeetop/telemetry-core`）**：任务组发布成功率、JSON/YAML 校验错误分布、批量追加去重命中率、订阅码兑换成功率与并发冲突数、TTS 生成耗时与失败率、`DEFERRED_TOMORROW` 积压数、官方体验组 30 秒首练转化率。
-- **回滚策略**：新增的 M1 路由与 TTS Worker 消费者均向后兼容 `tdd_00` Schema；若 TTS 上游异常可通过 `vipaa.system_configs` 开关暂停自动 TTS 入队（置 `DEFERRED_TOMORROW`），不影响内容发布、订阅与背诵主流程。
+- **监控指标（`@topeetop/telemetry-core`）**：任务组发布成功率、JSON/YAML 校验错误分布、批量追加去重命中率、订阅码兑换成功率与并发冲突数、TTS 生成耗时与失败率、`DEFERRED_TOMORROW` 积压数、官方体验组 30 秒首练转化率、科目取值分布（`OTHER` 占比突增告警）与 `SUBJECT_LOCKED_AFTER_PUBLISH` / `INVALID_ENUM` 计数。
+- **回滚策略**：新增的 M1 路由与 TTS Worker 消费者均向后兼容 `tdd_00` Schema；若 TTS 上游异常可通过 `vipaa.system_configs` 开关暂停自动 TTS 入队（置 `DEFERRED_TOMORROW`），不影响内容发布、订阅与背诵主流程。科目受控清单与 `PATCH` 组元信息端点均为纯增量（无破坏性 Schema 变更）；异常时回退应用版本，必要时依 `compliance_audit_logs.previous_subject` 还原科目原值并 `DROP CONSTRAINT`。
 
 ---
 
@@ -203,21 +241,25 @@ flowchart LR
   - 批量追加批内自去重 + 活性表去重测试；热更新 `>50%` 改动拦截与确认放行、哈希同步与 `task_progress` 零改动验证；
   - 逻辑删单题最后 1 题拦截、物理删组严格限定 `subscriptions` 历史总行数为 0（含创作者本人）验证、批量 `reorder` 与 `(sort_order ASC, id ASC)` 稳定排序验证；
   - 订阅码 8 位字符集（不含 `0/O/1/I`）、20 码上限惰性回收过期码、重复订阅不扣次数、兑换限流、移出后一键恢复保留进度；
-  - TTS `50 题/日` 配额超限置 `DEFERRED_TOMORROW`、文本与多音字未变跳过重生成、Worker 过期 `tts_text_hash` CAS 丢弃旧音频、单题每小时 `3` 次重试限流。
+  - TTS `50 题/日` 配额超限置 `DEFERRED_TOMORROW`、文本与多音字未变跳过重生成、Worker 过期 `tts_text_hash` CAS 丢弃旧音频、单题每小时 `3` 次重试限流；
+  - 科目受控清单：11 个合法 code 通过，缺失/空串/清单外取值分别命中 `REQUIRED` / `INVALID_ENUM` 且 `field_path = 'subject'`；`DRAFT` 改科目成功、`PUBLISHED`/`TAKEDOWN` 改科目返 `409 SUBJECT_LOCKED_AFTER_PUBLISH`；迁移映射纯函数（中文别名 → code、脏值 → `OTHER`）单测。
 - **集成与并发测试（`vipaa-backend` + `vipaa-worker`）**：
   - 10 并发同时兑换 `max_uses = 1` 单人码：严格仅 1 次成功、9 次 `409 SUBSCRIPTION_CODE_EXHAUSTED`；
-  - IDOR 越权矩阵：非创建者改题/删题/看订阅码/作废码、非订阅者请求私密组题单或 TTS 签名 URL 全部返回 `403`。
+  - IDOR 越权矩阵：非创建者改题/删题/看订阅码/作废码、非订阅者请求私密组题单或 TTS 签名 URL 全部返回 `403`；
+  - 科目枚举守卫：`content.routes.ts` 的 `z.enum` 与 `vipaa-core` `SUBJECT_CODES` 完全一致（防漂移）；`PATCH /creator/task-groups/:groupId` 越权矩阵（非创建者 `403`、已发布改科目 `409`、改 `title`/`min_review_rounds` 保留订阅者进度）。
+- **前端与 E2E（`vipaa-frontend` + `e2e-live`）**：新建表单 11 个科目胶囊与未选拦截、任务库常驻 3 胶囊 + 「更多科目」抽屉单选与重置、选中科目落库 code 与书架筛选命中；`OTHER` 桶覆盖清单外取值。
 
 ### 7.2 分阶段实施计划
 1. **Phase 1（`vipaa-core` 领域服务 · 3d）**：实现 `TaskGroupService`（含 JSON/YAML 安全解析与去重）、`SubscriptionCodeService`、`SubscriptionLibraryService`、`TtsGenerationService` 及全套 DI 单测。
 2. **Phase 2（`vipaa-backend` 路由与 `vipaa-worker` TTS · 2d）**：接入全部 `/api/v1` REST 路由、Zod 契约与权限守卫；在 `vipaa-worker` 实现 TTS 异步消费与每日 `00:10` `DEFERRED_TOMORROW` 补齐定时任务；落盘 1–2 套官方体验组幂等种子脚本。
 3. **Phase 3（前端「创作」与「任务库」页面联调 · 3d）**：基于 `tdd_01` 外壳与 `components/ui/` 实现创作列表、双模式新建/批量追加、单题编辑抽屉（接入 PWA L1 脏表单锁）、预览沙盒、8 位码管理、冷启动推荐卡与任务库书架（含「已移出」折叠区）；通过 `audit:ui` 与全流程回归。
+4. **Phase 4（科目受控清单与任务库筛选 · 2d）**：`vipaa-core` 导出 `SUBJECT_CODES` + 校验与 `DRAFT`-only 守卫；落盘 `db-schema/migration_v005_subject_codes.sql`（快照 + 归一化 + `NOT NULL`/`CHECK`）并修正 v003 种子；backend `z.enum` 校验与 `PATCH` 组元信息端点；前端新建胶囊、任务库「3 胶囊 + 更多科目抽屉」与 i18n；补齐单测/E2E 并跑 `db:check-migrations`、`audit:conventions`、`audit:ui`。
 
 ---
 
 ## 8. 安全设计强制检查清单 (Security Checklist — 对齐 `TDD_STANDARDS.md §3`)
 
-- [x] **1. 防越权 (IDOR)**：创作侧所有写/查接口严格校验 `task_groups.creator_account_id === current_account_id`；学习侧题单与 TTS 播放接口严格校验存在有效订阅或为创建者本人；私密组严禁公开无鉴权访问；创作者侧严格匿名统计，零暴露他人学习明细。
+- [x] **1. 防越权 (IDOR)**：创作侧所有写/查接口严格校验 `task_groups.creator_account_id === current_account_id`；学习侧题单与 TTS 播放接口严格校验存在有效订阅或为创建者本人；私密组严禁公开无鉴权访问；创作者侧严格匿名统计，零暴露他人学习明细；新增 `PATCH /creator/task-groups/:groupId` 同样在 Service 层强制归属校验与字段锁定守卫，科目枚举校验不依赖前端（绕过前端同样被拒）。
 - [x] **2. OpenAPI 安全**：一期仅开放用户态 `/api/v1/*` JWT 接口，不开放 `/openapi/v1/*`（二期再独立引入哈希 Key、限流与审计）。
 - [x] **3. AI 成本熔断**：草稿态禁止自动全量生成 TTS；普通创作者严格实施 `50 题/日` TTS 配额与单题 `3 次/小时` 手动重试限制，并与 `daily_global_ai_costs` 全站日成本熔断（默认 `¥50/日`）联动，超限顺延次日不阻断业务；预览沙盒零付费 ASR/VLM 调用。
 - [x] **4. 媒体隐私**：所有示范朗读 TTS 音频存入私有对象存储桶，仅向已授权创作者或有效订阅者按需签发 180 秒短期 GET URL，杜绝私密课程内容公开枚举。

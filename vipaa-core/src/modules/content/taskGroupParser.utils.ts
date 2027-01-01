@@ -3,6 +3,7 @@
 import { ApiError } from '@topeetop/shared-core';
 import { parseDocument } from 'yaml';
 import type { CapabilityKey, TaskGroupCategory } from '../../types/index.js';
+import { isValidSubjectCode, type SubjectCode } from './subjectCatalog.utils.js';
 
 export const MAX_TASK_GROUP_PAYLOAD_BYTES = 512 * 1024;
 const MAX_TASKS_PER_PARSE = 300;
@@ -34,7 +35,7 @@ export interface ParsedTaskGroupPayload {
   title: string;
   category: TaskGroupCategory;
   sub_category: string;
-  subject: string;
+  subject: SubjectCode;
   group_type: string;
   min_review_rounds?: number;
   tasks: ParsedTaskItem[];
@@ -218,7 +219,19 @@ export function parseTaskGroupPayload(
 
   const title = readRequiredString(parsed, 'title', issues);
   const subCategory = readRequiredString(parsed, 'sub_category', issues);
-  const subject = readRequiredString(parsed, 'subject', issues);
+  const rawSubject = readRequiredString(parsed, 'subject', issues);
+  let subject: SubjectCode | null = null;
+  if (rawSubject !== null) {
+    if (isValidSubjectCode(rawSubject)) {
+      subject = rawSubject;
+    } else {
+      issues.push({
+        item_index: null,
+        field_path: 'subject',
+        reason_code: 'INVALID_ENUM',
+      });
+    }
+  }
   const groupType = readRequiredString(parsed, 'group_type', issues);
 
   const rawCategory = parsed.category;
@@ -292,7 +305,7 @@ export function parseTaskGroupPayload(
     title: title as string,
     category: category as TaskGroupCategory,
     sub_category: subCategory as string,
-    subject: subject as string,
+    subject: subject as SubjectCode,
     group_type: groupType as string,
     tasks,
   };

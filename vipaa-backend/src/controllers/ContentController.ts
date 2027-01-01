@@ -2,7 +2,7 @@
 
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { ApiError } from '@topeetop/shared-core';
-import type { CapabilityKey } from '@topeetop/vipaa-core';
+import type { CapabilityKey, SubjectCode } from '@topeetop/vipaa-core';
 import type { BackendDeps } from '../composition/backend.composition.js';
 import { requireAccountId } from '../middlewares/auth.middleware.js';
 
@@ -21,12 +21,18 @@ export interface CreateTaskGroupInput {
   title: string;
   category: TaskCategory;
   sub_category?: string | null;
-  subject?: string | null;
+  subject: SubjectCode;
   group_type?: string | null;
   visibility?: TaskVisibility;
   min_review_rounds?: number;
   publish_immediately?: boolean;
   tasks?: TaskInputItem[];
+}
+
+export interface UpdateTaskGroupMetaInput {
+  title?: string;
+  subject?: SubjectCode;
+  min_review_rounds?: number;
 }
 
 export interface BatchAppendTasksInput {
@@ -131,7 +137,7 @@ export class ContentController {
       ...(body.sub_category !== undefined
         ? { subCategory: body.sub_category }
         : {}),
-      ...(body.subject !== undefined ? { subject: body.subject } : {}),
+      subject: body.subject,
       ...(body.group_type !== undefined ? { groupType: body.group_type } : {}),
       ...(body.visibility !== undefined ? { visibility: body.visibility } : {}),
       ...(body.min_review_rounds !== undefined
@@ -146,6 +152,35 @@ export class ContentController {
     });
 
     return reply.status(201).send(result);
+  }
+
+  async updateTaskGroupMeta(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    params: GroupIdParamsInput,
+    body: UpdateTaskGroupMetaInput,
+  ): Promise<FastifyReply> {
+    const accountId = requireAccountId(request.authAccountId);
+
+    if (!this.deps.taskGroupService) {
+      throw new ApiError(
+        'Task group service unavailable',
+        503,
+        'SERVICE_UNAVAILABLE',
+      );
+    }
+
+    const result = await this.deps.taskGroupService.updateTaskGroupMeta({
+      creatorAccountId: accountId,
+      taskGroupId: params.groupId,
+      ...(body.title !== undefined ? { title: body.title } : {}),
+      ...(body.subject !== undefined ? { subject: body.subject } : {}),
+      ...(body.min_review_rounds !== undefined
+        ? { minReviewRounds: body.min_review_rounds }
+        : {}),
+    });
+
+    return reply.status(200).send(result);
   }
 
   async listGroupTasks(

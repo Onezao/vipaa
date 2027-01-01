@@ -34,7 +34,7 @@ describe('taskGroupParser', () => {
       title: 'Grade 3 Poetry',
       category: 'SPACED_REPETITION',
       sub_category: 'recitation',
-      subject: 'chinese',
+      subject: 'CHINESE',
       group_type: 'course',
       min_review_rounds: 3,
       tasks: [
@@ -60,7 +60,7 @@ describe('taskGroupParser', () => {
       title: 'Grade 3 Poetry',
       category: 'SPACED_REPETITION',
       sub_category: 'recitation',
-      subject: 'chinese',
+      subject: 'CHINESE',
       group_type: 'course',
       min_review_rounds: 3,
       tasks: [
@@ -87,7 +87,7 @@ describe('taskGroupParser', () => {
 title: Vocabulary Sprint
 category: ONE_TIME
 sub_category: vocabulary
-subject: english
+subject: ENGLISH
 group_type: worksheet
 tasks:
   - title: Unit 1 Blanks
@@ -101,7 +101,7 @@ tasks:
       title: 'Vocabulary Sprint',
       category: 'ONE_TIME',
       sub_category: 'vocabulary',
-      subject: 'english',
+      subject: 'ENGLISH',
       group_type: 'worksheet',
       tasks: [
         {
@@ -151,7 +151,7 @@ tasks:
 title: !custom Hacked
 category: ONE_TIME
 sub_category: vocab
-subject: english
+subject: ENGLISH
 group_type: list
 tasks:
   - title: Task 1
@@ -172,7 +172,7 @@ tasks:
       title: 'Test Group',
       category: 'SPACED_REPETITION',
       sub_category: 'recitation',
-      subject: 'chinese',
+      subject: 'CHINESE',
       group_type: 'course',
       tasks: [
         {
@@ -220,7 +220,7 @@ tasks:
       title: 'Too Many Tasks',
       category: 'SPACED_REPETITION',
       sub_category: 'recitation',
-      subject: 'chinese',
+      subject: 'CHINESE',
       group_type: 'course',
       tasks,
     });
@@ -234,6 +234,38 @@ tasks:
         field_path: 'tasks',
         reason_code: 'TASK_COUNT_EXCEEDED',
       },
+    ]);
+  });
+
+  it('requires subject and rejects values outside the controlled catalog', () => {
+    const base = {
+      title: 'Subject Check',
+      category: 'SPACED_REPETITION',
+      sub_category: 'recitation',
+      group_type: 'course',
+      tasks: [
+        {
+          title: 'Poem 1',
+          capability_key: 'voice_recite',
+          payload: { reference_text: 'ok' },
+        },
+      ],
+    };
+
+    const missing = catchApiError(() => parseTaskGroupPayload(JSON.stringify(base), 'json'));
+    expect(missing.statusCode).toBe(400);
+    expect(missing.errorCode).toBe('TASK_GROUP_VALIDATION_FAILED');
+    expect(getIssues(missing)).toEqual([
+      { item_index: null, field_path: 'subject', reason_code: 'REQUIRED' },
+    ]);
+
+    const invalid = catchApiError(() =>
+      parseTaskGroupPayload(JSON.stringify({ ...base, subject: 'literature' }), 'json'),
+    );
+    expect(invalid.statusCode).toBe(400);
+    expect(invalid.errorCode).toBe('TASK_GROUP_VALIDATION_FAILED');
+    expect(getIssues(invalid)).toEqual([
+      { item_index: null, field_path: 'subject', reason_code: 'INVALID_ENUM' },
     ]);
   });
 

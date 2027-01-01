@@ -16,6 +16,6 @@
 | **TDD 文档** | `docs/TDD_STANDARDS.md` §1（三层 7 份归档规范）、§2（技术选型与能力注册表）、§3（安全清单）、§4（关联文档）；对应模块 PRD §4 + §6；`docs/CODING_STANDARDS.md` 章节 | `technical-design-doc-creator`；禁止私自替换选型；已落盘 TDD：`docs/tdd/tdd_00_platform_and_schema.md`、`docs/tdd/tdd_01_frontend_pwa_shell.md`、`docs/tdd/tdd_m1_content_and_distribution.md`、`docs/tdd/tdd_m2_review_queue_and_study.md`、`docs/tdd/tdd_m4_stats_and_records.md`、`docs/tdd/recite_asr_api_tech_spec.md`、`docs/tdd/vision_grading_api_tech_spec.md`；文末附本地架构自检表 |
 | **用户手册** | `docs/USER_GUIDE_STANDARDS.md` §1–§4；`docs/GLOSSARY.md` §1–§4；对应模块 PRD §4 + §6 | `write-guide`（`writing-documentation-with-diataxis`）；生成 `.html` 时同步 `frontend-design` |
 | **目录 / 命名 / 测试规范** | `docs/ENGINEERING_PLAYBOOK.md` §1–§6（通用 Monorepo 目录、分层边界、全栈命名、四层测试、静态门禁）；`docs/CODING_STANDARDS.md` §1、§2、§9（Vipaa 落地约束与命令） | 新项目复用可直接复制 `docs/ENGINEERING_PLAYBOOK.md`；提交前按需执行 `npm run audit:conventions` 与 `npm run docs:check` |
-| **任何任务（执行策略）** | `GEMINI.md` §3「Token 成本与上下文治理」 | 按风险档位选择内联 / SDD；子代理 brief/report、台账与会话阈值见 `docs/SDD_GOVERNANCE.md` |
+| **任何任务（执行策略）** | `AGENTS.md` §3「Token 成本与上下文治理」 | 按风险档位选择内联 / SDD；子代理 brief/report、台账与会话阈值见 `docs/SDD_GOVERNANCE.md` |
 
 **维护**：章节号以标题文字为准；修改被引用文档的章节标题或编号后，必须同步更新本表，并在收尾前运行 `npm run docs:check`；未通过不得声称完成。禁止在本表复制规范正文。

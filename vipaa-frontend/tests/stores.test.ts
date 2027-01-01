@@ -73,7 +73,7 @@ const sampleShelfItem = (overrides: Partial<LibraryShelfItem> = {}): LibraryShel
   title: 'Poems',
   category: 'SPACED_REPETITION',
   subCategory: null,
-  subject: 'Chinese',
+  subject: 'CHINESE',
   groupType: null,
   status: 'PUBLISHED',
   takedownReason: null,
@@ -93,7 +93,7 @@ const sampleStarterGroup = (overrides: Partial<StarterGroupItem> = {}): StarterG
   title: 'Starter Set',
   category: 'SPACED_REPETITION',
   sub_category: null,
-  subject: 'Chinese',
+  subject: 'CHINESE',
   group_type: null,
   visibility: 'PUBLIC',
   min_review_rounds: 3,
@@ -276,6 +276,7 @@ describe('Pinia API Stores', () => {
       const created = await store.createGroup({
         title: 'Unit 1',
         category: 'SPACED_REPETITION',
+        subject: 'CHINESE',
       });
       expect(created.taskGroup).toEqual(createdGroup);
       expect(created.tasks).toEqual([createdTask]);
