@@ -84,6 +84,14 @@ export function registerContentRoutes(
 ): void {
   const controller = new ContentController(deps);
 
+  app.get(
+    '/api/vipaa/v1/creator/task-groups',
+    { preHandler: authGuard },
+    async (request, reply) => {
+      return controller.listTaskGroups(request, reply);
+    },
+  );
+
   app.post(
     '/api/vipaa/v1/creator/task-groups',
     { preHandler: authGuard },

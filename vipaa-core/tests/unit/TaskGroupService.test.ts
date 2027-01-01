@@ -138,11 +138,13 @@ async function expectApiError(
 }
 
 describe('TaskGroupService', () => {
-  function setup() {
+  function setup(options: { omitUserProfileMapper?: boolean } = {}) {
     const { db, mockClient } = createMockDb();
     const taskGroupMapper = {
       findById: jest.fn(),
       findByIdForUpdate: jest.fn(),
+      listByCreator: jest.fn().mockResolvedValue([]),
+      listOfficialStarterGroupsForManagement: jest.fn().mockResolvedValue([]),
       countNonDeletedByCreator: jest.fn().mockResolvedValue(0),
       create: jest.fn(),
       updateStatus: jest.fn(),
@@ -193,7 +195,7 @@ describe('TaskGroupService', () => {
       subscriptionMapper,
       subscriptionCodeMapper,
       complianceAuditLogMapper,
-      userProfileMapper,
+      ...(options.omitUserProfileMapper ? {} : { userProfileMapper }),
     });
 
     return {
@@ -972,6 +974,352 @@ describe('TaskGroupService', () => {
         'TASK_GROUP_FORBIDDEN',
       );
       expect(taskMapper.listActiveByGroup).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('listManagedGroups', () => {
+    const ADMIN_ID = 'adm123456789';
+
+    it('returns only own groups for a normal creator', async () => {
+      const { service, taskGroupMapper, userProfileMapper } = setup();
+      const ownGroup = makeGroup({ id: 'grp_own_001', creator_account_id: 'cre123456789' });
+      taskGroupMapper.listByCreator.mockResolvedValueOnce([ownGroup]);
+      userProfileMapper.findByAccountId.mockResolvedValueOnce(
+        makeProfile({ is_permanent_root_admin: false }),
+      );
+
+      const result = await service.listManagedGroups('cre123456789');
+
+      expect(result).toEqual([ownGroup]);
+      expect(taskGroupMapper.listByCreator).toHaveBeenCalledWith('cre123456789');
+      expect(taskGroupMapper.listOfficialStarterGroupsForManagement).not.toHaveBeenCalled();
+    });
+
+    it('returns only own groups when userProfileMapper is absent', async () => {
+      const { service, taskGroupMapper, userProfileMapper } = setup({
+        omitUserProfileMapper: true,
+      });
+      const ownGroup = makeGroup({ id: 'grp_own_001', creator_account_id: 'cre123456789' });
+      taskGroupMapper.listByCreator.mockResolvedValueOnce([ownGroup]);
+
+      const result = await service.listManagedGroups('cre123456789');
+
+      expect(result).toEqual([ownGroup]);
+      expect(taskGroupMapper.listOfficialStarterGroupsForManagement).not.toHaveBeenCalled();
+      expect(userProfileMapper.findByAccountId).not.toHaveBeenCalled();
+    });
+
+    it('returns only own groups for a banned root admin', async () => {
+      const { service, taskGroupMapper, userProfileMapper } = setup();
+      const ownGroup = makeGroup({ id: 'grp_own_001', creator_account_id: ADMIN_ID });
+      taskGroupMapper.listByCreator.mockResolvedValueOnce([ownGroup]);
+      userProfileMapper.findByAccountId.mockResolvedValueOnce(
+        makeProfile({
+          account_id: ADMIN_ID,
+          is_permanent_root_admin: true,
+          account_status: 'BANNED',
+        }),
+      );
+
+      const result = await service.listManagedGroups(ADMIN_ID);
+
+      expect(result).toEqual([ownGroup]);
+      expect(taskGroupMapper.listOfficialStarterGroupsForManagement).not.toHaveBeenCalled();
+    });
+
+    it('returns own groups first then deduped official starter groups of all statuses for root admin', async () => {
+      const { service, taskGroupMapper, userProfileMapper } = setup();
+      const ownOnly = makeGroup({ id: 'grp_own_001', creator_account_id: ADMIN_ID });
+      const ownShared = makeGroup({
+        id: 'grp_share_01',
+        creator_account_id: ADMIN_ID,
+        is_official_starter: true,
+      });
+      const starterDraft = makeGroup({
+        id: 'grp_start_01',
+        creator_account_id: 'SYSSTARTER01',
+        is_official_starter: true,
+        status: 'DRAFT',
+      });
+      const starterDuplicate = makeGroup({
+        id: 'grp_share_01',
+        creator_account_id: 'SYSSTARTER01',
+        is_official_starter: true,
+      });
+      const starterTakedown = makeGroup({
+        id: 'grp_start_02',
+        creator_account_id: 'SYSSTARTER01',
+        is_official_starter: true,
+        status: 'TAKEDOWN',
+      });
+      taskGroupMapper.listByCreator.mockResolvedValueOnce([ownOnly, ownShared]);
+      userProfileMapper.findByAccountId.mockResolvedValueOnce(
+        makeProfile({
+          account_id: ADMIN_ID,
+          is_permanent_root_admin: true,
+          account_status: 'ACTIVE',
+        }),
+      );
+      taskGroupMapper.listOfficialStarterGroupsForManagement.mockResolvedValueOnce([
+        starterDraft,
+        starterDuplicate,
+        starterTakedown,
+      ]);
+
+      const result = await service.listManagedGroups(ADMIN_ID);
+
+      expect(result.map((group) => group.id)).toEqual([
+        'grp_own_001',
+        'grp_share_01',
+        'grp_start_01',
+        'grp_start_02',
+      ]);
+      expect(result[1]).toBe(ownShared);
+      expect(userProfileMapper.findByAccountId.mock.calls[0][0]).toBe(ADMIN_ID);
+    });
+  });
+
+  describe('permanent root admin access to official starter groups', () => {
+    const ADMIN_ID = 'adm123456789';
+    const STARTER_CREATOR = 'SYSSTARTER01';
+    const STARTER_GROUP_ID = 'grpstart0001';
+
+    function mockRootAdmin(
+      userProfileMapper: jest.Mocked<UserProfileMapper>,
+      overrides: Partial<UserProfileRow> = {},
+    ): void {
+      userProfileMapper.findByAccountId.mockResolvedValue(
+        makeProfile({
+          account_id: ADMIN_ID,
+          is_permanent_root_admin: true,
+          account_status: 'ACTIVE',
+          ...overrides,
+        }),
+      );
+    }
+
+    function makeStarterGroup(overrides: Partial<TaskGroupRow> = {}): TaskGroupRow {
+      return makeGroup({
+        id: STARTER_GROUP_ID,
+        creator_account_id: STARTER_CREATOR,
+        is_official_starter: true,
+        ...overrides,
+      });
+    }
+
+    it('allows root admin to listGroupTasks on official starter group', async () => {
+      const { service, taskGroupMapper, taskMapper, userProfileMapper } = setup();
+      const group = makeStarterGroup();
+      taskGroupMapper.findById.mockResolvedValueOnce(group);
+      taskMapper.listActiveByGroup.mockResolvedValueOnce([]);
+      mockRootAdmin(userProfileMapper);
+
+      const result = await service.listGroupTasks(ADMIN_ID, STARTER_GROUP_ID);
+
+      expect(result).toEqual({ taskGroup: group, tasks: [] });
+      expect(userProfileMapper.findByAccountId.mock.calls[0][0]).toBe(ADMIN_ID);
+    });
+
+    it('allows root admin to batchAppendTasks on official starter group', async () => {
+      const { service, taskGroupMapper, taskMapper, userProfileMapper } = setup();
+      mockRootAdmin(userProfileMapper);
+      taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(
+        makeStarterGroup({ status: 'PUBLISHED', active_task_count: 1 }),
+      );
+      taskMapper.findActiveDedupeHashesByGroup.mockResolvedValueOnce([]);
+      taskMapper.listActiveByGroup.mockResolvedValueOnce([makeTask({ sort_order: 0 })]);
+      taskMapper.createBatch.mockImplementationOnce(async (inputs) =>
+        inputs.map((item) => makeTask({ id: item.id ?? 'tsk_new_0001', title: item.title })),
+      );
+
+      const result = await service.batchAppendTasks({
+        creatorAccountId: ADMIN_ID,
+        taskGroupId: STARTER_GROUP_ID,
+        tasks: [{ title: 'Starter Task', payload: { reference_text: 'Brand new starter text' } }],
+      });
+
+      expect(result.newCount).toBe(1);
+      expect(result.dryRun).toBe(false);
+      expect(userProfileMapper.findByAccountId.mock.calls[0][0]).toBe(ADMIN_ID);
+    });
+
+    it('allows root admin to hotUpdateTask on official starter group', async () => {
+      const {
+        service,
+        taskGroupMapper,
+        taskMapper,
+        taskStepMapper,
+        complianceAuditLogMapper,
+        userProfileMapper,
+      } = setup();
+      mockRootAdmin(userProfileMapper);
+      const group = makeStarterGroup({ status: 'PUBLISHED' });
+      const task = makeTask();
+      const step = makeStep();
+      taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(group);
+      taskMapper.findByIdAndGroup.mockResolvedValueOnce(task);
+      taskStepMapper.findById.mockResolvedValueOnce(step);
+      taskStepMapper.updatePayloadAndTtsHash.mockResolvedValueOnce(step);
+      taskMapper.updateContentAndHash.mockResolvedValueOnce(task);
+
+      const result = await service.hotUpdateTask({
+        creatorAccountId: ADMIN_ID,
+        taskGroupId: STARTER_GROUP_ID,
+        taskId: task.id,
+        stepId: step.id,
+        title: task.title,
+        payload: { reference_text: 'Moonlight before my bed' },
+      });
+
+      expect(result.task.id).toBe(task.id);
+      expect(complianceAuditLogMapper.insert).toHaveBeenCalledWith(
+        expect.objectContaining({ eventType: 'TASK_HOT_UPDATED' }),
+        expect.anything(),
+      );
+    });
+
+    it('allows root admin to removeTask on official starter group', async () => {
+      const { service, taskGroupMapper, taskMapper, userProfileMapper } = setup();
+      mockRootAdmin(userProfileMapper);
+      taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(
+        makeStarterGroup({ status: 'PUBLISHED', active_task_count: 2 }),
+      );
+      taskMapper.findByIdAndGroup.mockResolvedValueOnce(makeTask({ id: 'tsk_soft_001' }));
+      taskMapper.softRemove.mockResolvedValueOnce(
+        makeTask({ id: 'tsk_soft_001', status: 'REMOVED' }),
+      );
+
+      const result = await service.removeTask({
+        creatorAccountId: ADMIN_ID,
+        taskGroupId: STARTER_GROUP_ID,
+        taskId: 'tsk_soft_001',
+      });
+
+      expect(result).toEqual({ taskId: 'tsk_soft_001', removedMode: 'SOFT' });
+    });
+
+    it('allows root admin to reorderTasks on official starter group', async () => {
+      const { service, taskGroupMapper, taskMapper, userProfileMapper } = setup();
+      mockRootAdmin(userProfileMapper);
+      taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(
+        makeStarterGroup({ status: 'PUBLISHED' }),
+      );
+      taskMapper.listActiveByGroup.mockResolvedValueOnce([
+        makeTask({ id: 'tsk_a' }),
+        makeTask({ id: 'tsk_b' }),
+      ]);
+
+      const result = await service.reorderTasks({
+        creatorAccountId: ADMIN_ID,
+        taskGroupId: STARTER_GROUP_ID,
+        taskIds: ['tsk_b', 'tsk_a'],
+      });
+
+      expect(result).toEqual({ reorderedCount: 2 });
+    });
+
+    it('rejects non-admin users on official starter groups with 403 TASK_GROUP_FORBIDDEN', async () => {
+      const { service, taskGroupMapper, taskMapper, userProfileMapper } = setup();
+      userProfileMapper.findByAccountId.mockResolvedValue(
+        makeProfile({ account_id: 'usr123456789', is_permanent_root_admin: false }),
+      );
+      taskGroupMapper.findById.mockResolvedValueOnce(makeStarterGroup());
+
+      await expectApiError(
+        service.listGroupTasks('usr123456789', STARTER_GROUP_ID),
+        403,
+        'TASK_GROUP_FORBIDDEN',
+      );
+
+      taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(makeStarterGroup());
+      await expectApiError(
+        service.batchAppendTasks({
+          creatorAccountId: 'usr123456789',
+          taskGroupId: STARTER_GROUP_ID,
+          tasks: [{ title: 'A', payload: { text: 'a' } }],
+        }),
+        403,
+        'TASK_GROUP_FORBIDDEN',
+      );
+      expect(taskMapper.createBatch).not.toHaveBeenCalled();
+      expect(userProfileMapper.findByAccountId).toHaveBeenCalledTimes(2);
+
+      taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(makeStarterGroup());
+      await expectApiError(
+        service.deleteTaskGroup({
+          creatorAccountId: 'usr123456789',
+          taskGroupId: STARTER_GROUP_ID,
+        }),
+        403,
+        'TASK_GROUP_FORBIDDEN',
+      );
+      expect(taskGroupMapper.deleteByIdAndCreator).not.toHaveBeenCalled();
+    });
+
+    it('denies root admin with non-ACTIVE account status', async () => {
+      const { service, taskGroupMapper, userProfileMapper } = setup();
+      mockRootAdmin(userProfileMapper, { account_status: 'BANNED' });
+      taskGroupMapper.findById.mockResolvedValueOnce(makeStarterGroup());
+
+      await expectApiError(
+        service.listGroupTasks(ADMIN_ID, STARTER_GROUP_ID),
+        403,
+        'TASK_GROUP_FORBIDDEN',
+      );
+
+      taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(makeStarterGroup());
+      await expectApiError(
+        service.publishTaskGroup({ creatorAccountId: ADMIN_ID, taskGroupId: STARTER_GROUP_ID }),
+        403,
+        'TASK_GROUP_FORBIDDEN',
+      );
+    });
+
+    it('denies root admin access to another creator non-starter group', async () => {
+      const { service, taskGroupMapper, userProfileMapper } = setup();
+      mockRootAdmin(userProfileMapper);
+      taskGroupMapper.findById.mockResolvedValueOnce(
+        makeGroup({ creator_account_id: 'other_user_1', is_official_starter: false }),
+      );
+
+      await expectApiError(
+        service.listGroupTasks(ADMIN_ID, 'grp123456789'),
+        403,
+        'TASK_GROUP_FORBIDDEN',
+      );
+
+      taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(
+        makeGroup({ creator_account_id: 'other_user_1', is_official_starter: false }),
+      );
+      await expectApiError(
+        service.publishTaskGroup({ creatorAccountId: ADMIN_ID, taskGroupId: 'grp123456789' }),
+        403,
+        'TASK_GROUP_FORBIDDEN',
+      );
+      expect(userProfileMapper.findByAccountId).not.toHaveBeenCalled();
+    });
+
+    it('allows root admin to delete an official starter group and deletes by group creator', async () => {
+      const { service, taskGroupMapper, subscriptionMapper, userProfileMapper, mockClient } =
+        setup();
+      mockRootAdmin(userProfileMapper);
+      taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(
+        makeStarterGroup({ status: 'DRAFT' }),
+      );
+      subscriptionMapper.existsAnyForGroup.mockResolvedValueOnce(false);
+      taskGroupMapper.deleteByIdAndCreator.mockResolvedValueOnce(true);
+
+      const result = await service.deleteTaskGroup({
+        creatorAccountId: ADMIN_ID,
+        taskGroupId: STARTER_GROUP_ID,
+      });
+
+      expect(result).toEqual({ deleted: true, taskGroupId: STARTER_GROUP_ID });
+      expect(taskGroupMapper.deleteByIdAndCreator).toHaveBeenCalledWith(
+        STARTER_GROUP_ID,
+        STARTER_CREATOR,
+        mockClient,
+      );
     });
   });
 });

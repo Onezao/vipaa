@@ -106,6 +106,7 @@ export interface BackendDeps {
     | 'removeTask'
     | 'reorderTasks'
     | 'listGroupTasks'
+    | 'listManagedGroups'
   >;
   subscriptionCodeService?: Pick<
     SubscriptionCodeService,

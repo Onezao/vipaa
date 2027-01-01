@@ -19,6 +19,7 @@ import type {
   TaskRow,
   TaskStepRow,
 } from '../../types/index.js';
+import { isActivePermanentRootAdmin } from './contentPermissions.utils.js';
 
 export const MAX_NON_DELETED_GROUPS = 50;
 export const MAX_TASKS_PER_GROUP = 300;
@@ -230,7 +231,12 @@ export class TaskGroupService {
       throw new ApiError('Task group not found', 404, 'TASK_GROUP_NOT_FOUND');
     }
     if (group.creator_account_id !== creatorAccountId) {
-      throw new ApiError('Forbidden task group access', 403, 'TASK_GROUP_FORBIDDEN');
+      const isAllowedAdmin =
+        group.is_official_starter === true &&
+        (await isActivePermanentRootAdmin(this.userProfileMapper, creatorAccountId, client));
+      if (!isAllowedAdmin) {
+        throw new ApiError('Forbidden task group access', 403, 'TASK_GROUP_FORBIDDEN');
+      }
     }
     return group;
   }
@@ -560,7 +566,7 @@ export class TaskGroupService {
 
         const deleted = await this.taskGroupMapper.deleteByIdAndCreator(
           group.id,
-          input.creatorAccountId,
+          group.creator_account_id,
           client,
         );
         if (!deleted) {
@@ -894,6 +900,28 @@ export class TaskGroupService {
     });
   }
 
+  async listManagedGroups(accountId: string): Promise<TaskGroupRow[]> {
+    const own = await this.taskGroupMapper.listByCreator(accountId);
+    const isPermanentRootAdmin = await isActivePermanentRootAdmin(
+      this.userProfileMapper,
+      accountId,
+    );
+    if (!isPermanentRootAdmin) {
+      return own;
+    }
+
+    const starters = await this.taskGroupMapper.listOfficialStarterGroupsForManagement();
+    const merged = [...own];
+    const seenIds = new Set(own.map((group) => group.id));
+    for (const group of starters) {
+      if (!seenIds.has(group.id)) {
+        seenIds.add(group.id);
+        merged.push(group);
+      }
+    }
+    return merged;
+  }
+
   async listGroupTasks(
     creatorAccountId: string,
     groupId: string,
@@ -903,11 +931,16 @@ export class TaskGroupService {
       throw new ApiError('Task group not found', 404, 'TASK_GROUP_NOT_FOUND');
     }
     if (taskGroup.creator_account_id !== creatorAccountId) {
-      throw new ApiError(
-        'Forbidden task group access',
-        403,
-        'TASK_GROUP_FORBIDDEN',
-      );
+      const isAllowedAdmin =
+        taskGroup.is_official_starter === true &&
+        (await isActivePermanentRootAdmin(this.userProfileMapper, creatorAccountId));
+      if (!isAllowedAdmin) {
+        throw new ApiError(
+          'Forbidden task group access',
+          403,
+          'TASK_GROUP_FORBIDDEN',
+        );
+      }
     }
 
     const tasks = await this.taskMapper.listActiveByGroup(groupId);

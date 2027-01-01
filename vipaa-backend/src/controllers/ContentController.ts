@@ -89,6 +89,26 @@ function mapTaskInputItem(item: TaskInputItem) {
 export class ContentController {
   constructor(private readonly deps: BackendDeps) {}
 
+  async listTaskGroups(
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ): Promise<FastifyReply> {
+    const accountId = requireAccountId(request.authAccountId);
+
+    if (!this.deps.taskGroupService) {
+      throw new ApiError(
+        'Task group service unavailable',
+        503,
+        'SERVICE_UNAVAILABLE',
+      );
+    }
+
+    const groups =
+      await this.deps.taskGroupService.listManagedGroups(accountId);
+
+    return reply.status(200).send({ groups });
+  }
+
   async createTaskGroup(
     request: FastifyRequest,
     reply: FastifyReply,

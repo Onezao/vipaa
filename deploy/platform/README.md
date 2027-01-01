@@ -51,7 +51,7 @@
 - `DASHSCOPE_ASR_MODEL=qwen-audio-3.1-understanding`（`vipaa-backend`；听音核对音频理解模型）
 - `VOICE_RECITE_TRANSCRIBE_MODE=UNDERSTANDING`（默认；回退纯 ASR 时设 `PLAIN_ASR` 并重启后端）
 - `DASHSCOPE_PLAIN_ASR_MODEL=fun-asr-flash-2026-06-15`（`vipaa-backend`，仅 `PLAIN_ASR` 回退生效）
-- `DASHSCOPE_UNDERSTANDING_INPUT_PRICE_PER_M_TOKENS=` / `DASHSCOPE_UNDERSTANDING_OUTPUT_PRICE_PER_M_TOKENS=`（`vipaa-backend`，上线前按百炼控制台 token 单价填写）
+- `DASHSCOPE_UNDERSTANDING_INPUT_PRICE_PER_M_TOKENS=6` / `DASHSCOPE_UNDERSTANDING_OUTPUT_PRICE_PER_M_TOKENS=2.7`（`vipaa-backend`，单位：元 / 百万 tokens；2027-01-01 百炼控制台核对）
 - `DASHSCOPE_VLM_MODEL=qwen3.8-flash`（`vipaa-backend`）
 - `DASHSCOPE_TTS_WS_URL=wss://dashscope.aliyuncs.com/api-ws/v1/inference`（`vipaa-worker`）
 - `DASHSCOPE_TTS_MODEL=qwen-audio-3.1-tts-flash`（`vipaa-worker`）

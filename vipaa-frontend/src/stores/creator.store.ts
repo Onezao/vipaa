@@ -99,6 +99,10 @@ export interface CreatorTaskWithSteps extends CreatorTaskItem {
   steps?: CreatorTaskStepRow[];
 }
 
+export interface FetchTaskGroupsResult {
+  groups: CreatorGroupSummary[];
+}
+
 export interface FetchGroupTasksResult {
   taskGroup: CreatorGroupSummary;
   tasks: CreatorTaskWithSteps[];
@@ -222,6 +226,24 @@ export const useCreatorStore = defineStore('creator', () => {
       );
       groups.value = groups.value.filter((group) => group.id !== groupId);
       return result;
+    } catch (caughtError) {
+      error.value = extractErrorMessage(caughtError);
+      throw caughtError;
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  async function fetchGroups(): Promise<CreatorGroupSummary[]> {
+    loading.value = true;
+    error.value = null;
+    try {
+      const api = getVipaaApiClient();
+      const result = await api.get<FetchTaskGroupsResult>(
+        '/api/vipaa/v1/creator/task-groups'
+      );
+      groups.value = result.groups ?? [];
+      return groups.value;
     } catch (caughtError) {
       error.value = extractErrorMessage(caughtError);
       throw caughtError;
@@ -431,6 +453,7 @@ export const useCreatorStore = defineStore('creator', () => {
     takedownGroup,
     republishGroup,
     deleteGroup,
+    fetchGroups,
     fetchGroupTasks,
     batchAppendTasks,
     updateTask,

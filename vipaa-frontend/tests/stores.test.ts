@@ -372,6 +372,54 @@ describe('Pinia API Stores', () => {
       expect(store.error).toBeNull();
     });
 
+    it('fetches creator groups from the list endpoint and replaces state', async () => {
+      const ownGroup = sampleCreatorGroup({ id: 'g1', title: 'Mine' });
+      const starterGroup = sampleCreatorGroup({
+        id: 'g2',
+        title: 'Official Starter',
+        is_official_starter: true,
+        status: 'PUBLISHED',
+      });
+
+      const { client, calls } = createMockApiClient(async () => ({
+        groups: [ownGroup, starterGroup],
+      }));
+      setVipaaApiClient(client);
+
+      const store = useCreatorStore();
+      store.groups = [sampleCreatorGroup({ id: 'stale' })];
+
+      const groups = await store.fetchGroups();
+
+      expect(groups).toEqual([ownGroup, starterGroup]);
+      expect(store.groups).toEqual([ownGroup, starterGroup]);
+      expect(store.loading).toBe(false);
+      expect(store.error).toBeNull();
+      expect(calls).toEqual([
+        {
+          method: 'GET',
+          path: '/api/vipaa/v1/creator/task-groups',
+          options: undefined,
+        },
+      ]);
+    });
+
+    it('captures error and resets loading when fetching creator groups fails', async () => {
+      const { client } = createMockApiClient(async () => {
+        throw new Error('GROUP_FETCH_FAILED');
+      });
+      setVipaaApiClient(client);
+
+      const store = useCreatorStore();
+      const existing = sampleCreatorGroup({ id: 'keep' });
+      store.groups = [existing];
+
+      await expect(store.fetchGroups()).rejects.toThrow('GROUP_FETCH_FAILED');
+      expect(store.error).toBe('GROUP_FETCH_FAILED');
+      expect(store.loading).toBe(false);
+      expect(store.groups).toEqual([existing]);
+    });
+
     it('captures error message on creator action failure', async () => {
       const { client } = createMockApiClient(async () => {
         throw new Error('FORBIDDEN');

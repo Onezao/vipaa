@@ -113,7 +113,7 @@ flowchart LR
 
 | 模块 | 方法与路径 | 核心能力与守卫 |
 | :--- | :--- | :--- |
-| **创作管理** | `GET /api/v1/creator/task-groups` | 当前创作者任务组列表（支持 `status` 筛选 + 返回今日 TTS 已用/上限与已建组数/上限） |
+| **创作管理** | `GET /api/v1/creator/task-groups` | 当前账号任务组列表 `{ groups }`（永久主管理员额外包含全部官方入门组；普通创作者仅返回本人创建组） |
 | | `POST /api/v1/creator/task-groups` | 表单建草稿或 JSON/YAML 批量导入（`mode: 'DRAFT' \| 'PUBLISH'`；支持 `Idempotency-Key` 防弱网双击；单事务 Multi-Row 批插；校验未删总组数 `≤50`（含 `DRAFT/PUBLISHED/TAKEDOWN`）、`≤300` 题、`≤2000` 字） |
 | | `POST /api/v1/creator/task-groups/:groupId/publish` | 草稿正式发布（校验有效题 `≥1`、锁大类/小类/类型、普通用户强制 `PRIVATE`、触发 TTS 入队、写审计） |
 | | `POST /api/v1/creator/task-groups/:groupId/takedown` | 创作者主动下架（停用全部 `ACTIVE` 码，保留已订阅者进度与历史） |
@@ -168,6 +168,7 @@ flowchart LR
 - 单组并发有效码校验 `COUNT(*) WHERE task_group_id = :id AND status = 'ACTIVE' AND (expires_at IS NULL OR expires_at > NOW()) < 20`（过期码在查询与生成前惰性翻转为 `EXPIRED`，避免过期码长期占满 20 个名额）；
 - **兑换防暴破限流**：`POST /api/v1/subscriptions/redeem` 强制实施按账号 **每分钟 ≤ 10 次 / 每小时 ≤ 30 次** 速率限制（超限返 `429 RATE_LIMIT_EXCEEDED`），且任意失败响应严禁泄露任务组标题、创建者或是否存在等探测信息；
 - 创作者侧所有查询接口（任务组详情、订阅码列表）**严禁 JOIN `user_profiles` / `task_progress` / `attempt_records` 返回其他学习者的任何身份或成绩字段**，物理兑现纯 UGC 匿名统计红线。
+- **永久主管理员管理官方入门组**：`vipaa.user_profiles.is_permanent_root_admin = true` 账号（`db-schema/migration_v004_starter_admin.sql` 按 `tauth.users.email = superadmin@topee.top` 幂等锚定；`tauth.users` 不存在时安全跳过）的 `GET /creator/task-groups` 额外返回全部 `is_official_starter = true` 组；`TaskGroupService` 与 `SubscriptionCodeService` 对 `is_official_starter = true` 组的归属校验放行永久主管理员，其余账号越权仍返回 `403 TASK_GROUP_FORBIDDEN`。
 
 ### 5.5 示范朗读 TTS 版本 CAS、分段合成与失败兜底
 - **版本哈希与 CAS 防乱序覆盖**：`vipaa.task_steps.tts_text_hash`（`CHAR(16)`）按规范化的「朗读正文 + 多音字覆写表（`polyphone_overrides`）」取 SHA-256 前 16 位；若热更新仅改标题/题序导致 `tts_text_hash` 未变则直接复用既有音频、不扣 TTS 配额；私有桶对象路径 `tts/{task_group_id}/{task_id}/{step_id}_{tts_text_hash}.mp3`；`vipaa-worker` 合成回写时强制带 **CAS 条件 `WHERE id = :stepId AND tts_text_hash = :expectedHash`**（若创作者中途再次改文导致哈希已变，静默丢弃过期音频并清理该临时对象，绝不发生旧音频覆盖新音频）；

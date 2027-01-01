@@ -3,12 +3,14 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { ApiClientError } from '@/api/client';
 import AppDialog from '@/components/ui/AppDialog.vue';
 import AppSheet from '@/components/ui/AppSheet.vue';
 import {
   useCreatorStore,
   type CapabilityKey,
   type CreatorTaskItem,
+  type HotUpdateTaskPayload,
 } from '@/stores/creator.store';
 
 const route = useRoute();
@@ -27,6 +29,7 @@ const tasks = computed(() =>
 const sheetOpen = ref(false);
 const editingTask = ref<CreatorTaskItem | null>(null);
 const deleteTarget = ref<CreatorTaskItem | null>(null);
+const largeDiffOpen = ref(false);
 const feedbackError = ref('');
 
 const formTitle = ref('');
@@ -89,6 +92,66 @@ onMounted(async () => {
   }
 });
 
+function applyTaskUpdate(
+  taskId: string,
+  title: string,
+  nextPayload: Record<string, unknown>
+): void {
+  const updatedIndex = creatorStore.activeGroupTasks.findIndex(
+    (item) => item.id === taskId
+  );
+  if (updatedIndex === -1) {
+    return;
+  }
+  const current = creatorStore.activeGroupTasks[updatedIndex];
+  creatorStore.activeGroupTasks[updatedIndex] = {
+    ...current,
+    title,
+    estimated_duration_sec: formDurationSec.value,
+    payload: nextPayload,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+async function submitTaskEdit(confirmLargeDiff: boolean): Promise<boolean> {
+  const editing = editingTask.value;
+  if (!editing || !groupId.value) {
+    return false;
+  }
+  const title = formTitle.value.trim();
+  if (!title) {
+    return false;
+  }
+  const realStepId = editing.step_id;
+  if (!realStepId) {
+    feedbackError.value = t('create.stepUnavailableHint');
+    return false;
+  }
+  const nextPayload: Record<string, unknown> = {
+    ...(editing.payload ?? {}),
+    reference_text: formContent.value.trim(),
+  };
+  const payload: HotUpdateTaskPayload = {
+    step_id: realStepId,
+    title,
+    estimated_duration_sec: formDurationSec.value,
+    payload: nextPayload,
+  };
+  if (confirmLargeDiff) {
+    payload.confirm_large_diff = true;
+  }
+  await creatorStore.updateTask(groupId.value, editing.id, payload);
+  applyTaskUpdate(editing.id, title, nextPayload);
+  return true;
+}
+
+function handleSheetClose(): void {
+  if (largeDiffOpen.value) {
+    return;
+  }
+  sheetOpen.value = false;
+}
+
 async function handleSaveTask(): Promise<void> {
   const title = formTitle.value.trim();
   if (!title || !groupId.value) {
@@ -97,33 +160,24 @@ async function handleSaveTask(): Promise<void> {
   feedbackError.value = '';
   try {
     if (editingTask.value) {
-      const realStepId = editingTask.value.step_id;
-      if (!realStepId) {
+      if (!editingTask.value.step_id) {
         feedbackError.value = t('create.stepUnavailableHint');
         return;
       }
-      const nextPayload: Record<string, unknown> = {
-        ...(editingTask.value.payload ?? {}),
-        reference_text: formContent.value.trim(),
-      };
-      await creatorStore.updateTask(groupId.value, editingTask.value.id, {
-        step_id: realStepId,
-        title,
-        estimated_duration_sec: formDurationSec.value,
-        payload: nextPayload,
-      });
-      const updatedIndex = creatorStore.activeGroupTasks.findIndex(
-        (item) => item.id === editingTask.value?.id
-      );
-      if (updatedIndex !== -1) {
-        const current = creatorStore.activeGroupTasks[updatedIndex];
-        creatorStore.activeGroupTasks[updatedIndex] = {
-          ...current,
-          title,
-          estimated_duration_sec: formDurationSec.value,
-          payload: nextPayload,
-          updated_at: new Date().toISOString(),
-        };
+      try {
+        const saved = await submitTaskEdit(false);
+        if (saved) {
+          sheetOpen.value = false;
+        }
+      } catch (err) {
+        if (
+          err instanceof ApiClientError &&
+          err.code === 'LARGE_CONTENT_DIFF_CONFIRM_REQUIRED'
+        ) {
+          largeDiffOpen.value = true;
+          return;
+        }
+        throw err;
       }
     } else {
       const createdPayload: Record<string, unknown> = {
@@ -138,9 +192,34 @@ async function handleSaveTask(): Promise<void> {
         },
       ]);
       await creatorStore.fetchGroupTasks(groupId.value);
+      sheetOpen.value = false;
     }
-    sheetOpen.value = false;
   } catch (err) {
+    feedbackError.value = err instanceof Error ? err.message : t('create.loadFailed');
+  }
+}
+
+function cancelLargeDiff(): void {
+  largeDiffOpen.value = false;
+}
+
+async function confirmLargeDiffSave(): Promise<void> {
+  if (creatorStore.loading) {
+    return;
+  }
+  feedbackError.value = '';
+  if (!groupId.value || !editingTask.value) {
+    largeDiffOpen.value = false;
+    return;
+  }
+  try {
+    const saved = await submitTaskEdit(true);
+    largeDiffOpen.value = false;
+    if (saved) {
+      sheetOpen.value = false;
+    }
+  } catch (err) {
+    largeDiffOpen.value = false;
     feedbackError.value = err instanceof Error ? err.message : t('create.loadFailed');
   }
 }
@@ -221,7 +300,7 @@ async function confirmDelete(): Promise<void> {
     </section>
 
     <p
-      v-if="feedbackError"
+      v-if="feedbackError && !sheetOpen"
       class="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700"
       role="alert"
     >
@@ -304,7 +383,7 @@ async function confirmDelete(): Promise<void> {
     <AppSheet
       :open="sheetOpen"
       :title="editingTask ? t('create.editTask') : t('create.addTask')"
-      @close="sheetOpen = false"
+      @close="handleSheetClose"
     >
       <form class="space-y-4" @submit.prevent="handleSaveTask">
         <div class="space-y-1.5">
@@ -374,6 +453,14 @@ async function confirmDelete(): Promise<void> {
           {{ t('create.stepUnavailableHint') }}
         </p>
 
+        <p
+          v-if="feedbackError"
+          class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
+          role="alert"
+        >
+          {{ feedbackError }}
+        </p>
+
         <button
           type="submit"
           :disabled="creatorStore.loading || editingMissingStepId"
@@ -405,6 +492,32 @@ async function confirmDelete(): Promise<void> {
           @click="confirmDelete"
         >
           {{ t('create.deleteTaskConfirm') }}
+        </button>
+      </template>
+    </AppDialog>
+
+    <!-- Large content change confirmation dialog -->
+    <AppDialog
+      :open="largeDiffOpen"
+      :title="t('create.largeDiffTitle')"
+      @close="cancelLargeDiff"
+    >
+      <p class="text-sm leading-relaxed text-slate-600">{{ t('create.largeDiffDesc') }}</p>
+      <template #footer>
+        <button
+          type="button"
+          class="inline-flex h-9 items-center rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          @click="cancelLargeDiff"
+        >
+          {{ t('me.cancelAction') }}
+        </button>
+        <button
+          type="button"
+          :disabled="creatorStore.loading"
+          class="inline-flex h-9 items-center rounded-xl bg-indigo-600 px-3.5 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50"
+          @click="confirmLargeDiffSave"
+        >
+          {{ t('create.largeDiffConfirm') }}
         </button>
       </template>
     </AppDialog>

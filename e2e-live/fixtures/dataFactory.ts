@@ -23,7 +23,12 @@ export interface TaskGroupRow {
   creator_account_id?: string;
   active_task_count?: number;
   subscriber_count?: number;
+  is_official_starter?: boolean;
   [key: string]: unknown;
+}
+
+export interface CreatorGroupListResult {
+  groups: TaskGroupRow[];
 }
 
 export interface TaskStepRow {
@@ -216,6 +221,15 @@ export async function createTaskGroup(
   return expectStatus('createTaskGroup', response, 201);
 }
 
+export async function fetchCreatorGroups(
+  api: ApiCaller,
+): Promise<CreatorGroupListResult> {
+  const response = await api.get<CreatorGroupListResult>(
+    '/api/vipaa/v1/creator/task-groups',
+  );
+  return expectStatus('fetchCreatorGroups', response, 200);
+}
+
 export async function fetchGroupTasks(
   api: ApiCaller,
   groupId: string,
@@ -326,6 +340,25 @@ export async function setSystemConfig(key: string, value: unknown): Promise<unkn
 
     return previousValue;
   });
+}
+
+/**
+ * Promote an existing account profile to permanent root admin (test-only).
+ * Callers must ensure the `vipaa.user_profiles` row exists first (for example by
+ * calling `GET /api/vipaa/v1/me/profile`); throws if no row was updated.
+ */
+export async function setPermanentRootAdmin(accountId: string): Promise<void> {
+  const updated = await executeSql(
+    `UPDATE vipaa.user_profiles
+     SET is_permanent_root_admin = TRUE
+     WHERE account_id = $1`,
+    [accountId],
+  );
+  if (updated !== 1) {
+    throw new Error(
+      `setPermanentRootAdmin: expected to update 1 vipaa.user_profiles row for account ${accountId}, updated ${updated}`,
+    );
+  }
 }
 
 export async function makeReviewDue(

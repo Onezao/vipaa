@@ -1,6 +1,6 @@
 <!-- /** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */ -->
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import AppFilterPills, { type FilterPillOption } from '@/components/ui/AppFilterPills.vue';
@@ -23,6 +23,17 @@ const groupCategory = ref<TaskGroupCategory>('SPACED_REPETITION');
 const groupSubject = ref('');
 const groupVisibility = ref<TaskGroupVisibility>('PRIVATE');
 const errorMessage = ref('');
+const loadError = ref('');
+
+onMounted(async () => {
+  loadError.value = '';
+  try {
+    await creatorStore.fetchGroups();
+    loadError.value = '';
+  } catch (err) {
+    loadError.value = err instanceof Error && err.message ? err.message : t('create.loadFailed');
+  }
+});
 
 const statusOptions = computed<FilterPillOption[]>(() => [
   { value: 'all', label: t('create.filterAll') },
@@ -89,6 +100,14 @@ async function handleCreateSubmit(): Promise<void> {
 
 <template>
   <div class="space-y-4">
+    <p
+      v-if="loadError"
+      class="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700"
+      role="alert"
+    >
+      {{ loadError }}
+    </p>
+
     <!-- Row 1: quota hint + compact action buttons -->
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="min-w-0">
@@ -183,6 +202,12 @@ async function handleCreateSubmit(): Promise<void> {
       >
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
+            <span
+              v-if="group.is_official_starter"
+              class="mb-1 inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700"
+            >
+              {{ t('create.officialStarterBadge') }}
+            </span>
             <h2 class="truncate text-sm font-semibold text-slate-900">{{ group.title }}</h2>
             <p class="mt-1 text-xs text-slate-500 tabular-nums">
               {{ t('create.taskCount', { count: group.active_task_count }) }} ·

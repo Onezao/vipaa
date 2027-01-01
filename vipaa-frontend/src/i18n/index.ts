@@ -157,6 +157,11 @@ const messages = {
       backToCreate: '返回创作中心',
       groupNotFound: '未找到该任务组。',
       loadFailed: '加载失败，请稍后重试。',
+      officialStarterBadge: '官方入门',
+      largeDiffTitle: '原文改动较大',
+      largeDiffDesc:
+        '改动较大，若为更换新篇目建议删除后新增单题以免混淆学习者已有掌握进度；确认后将仅更新文案并保留学习者既有复习进度。',
+      largeDiffConfirm: '仍仅更新文案',
     },
     me: {
       title: '我的',
@@ -585,6 +590,11 @@ const messages = {
       backToCreate: 'Back to Create',
       groupNotFound: 'Task group not found.',
       loadFailed: 'Failed to load data. Please try again.',
+      officialStarterBadge: 'Official Starter',
+      largeDiffTitle: 'Large Content Change',
+      largeDiffDesc:
+        'This is a large change. If you are replacing the piece with a new one, consider deleting this task and adding a new one to avoid confusing learners’ existing progress. Confirming updates the text only and keeps learners’ existing review progress.',
+      largeDiffConfirm: 'Update Text Only',
     },
     me: {
       title: 'Me',

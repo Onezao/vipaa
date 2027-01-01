@@ -64,6 +64,17 @@ export class SubscriptionCodeMapper extends BaseMapper {
     );
   }
 
+  async listByGroup(taskGroupId: string, client?: DbClient): Promise<SubscriptionCodeRow[]> {
+    return this.queryRows<SubscriptionCodeRow>(
+      `SELECT *
+       FROM vipaa.subscription_codes
+       WHERE task_group_id = $1
+       ORDER BY created_at DESC, id DESC`,
+      [taskGroupId],
+      client,
+    );
+  }
+
   async expireOverdueByGroup(taskGroupId: string, client?: DbClient): Promise<number> {
     return this.execute(
       `UPDATE vipaa.subscription_codes

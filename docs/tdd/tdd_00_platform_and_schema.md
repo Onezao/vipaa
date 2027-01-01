@@ -128,7 +128,7 @@ erDiagram
 
 ### 5.3 迁移策略
 - `db-schema/migration_v001.sql` 已初始化 `CREATE SCHEMA IF NOT EXISTS vipaa;`。
-- 上述 15 张表与索引按 `CREATE TABLE IF NOT EXISTS` / `CREATE INDEX IF NOT EXISTS` 幂等落盘于 `db-schema/migration_v002.sql`（含 `system_configs` 默认初值幂等 `INSERT ... ON CONFLICT DO NOTHING`）；官方 1–2 套 10+ 岁冷启动体验任务组种子脚本独立幂等执行（`migration_v003_starter_seed.sql` 或幂等种子命令）。
+- 上述 15 张表与索引按 `CREATE TABLE IF NOT EXISTS` / `CREATE INDEX IF NOT EXISTS` 幂等落盘于 `db-schema/migration_v002.sql`（含 `system_configs` 默认初值幂等 `INSERT ... ON CONFLICT DO NOTHING`）；官方 1–2 套 10+ 岁冷启动体验任务组种子脚本独立幂等执行（`migration_v003_starter_seed.sql` 或幂等种子命令）；`migration_v004_starter_admin.sql` 幂等将 `superadmin@topee.top` 对应账号的 `vipaa.user_profiles.is_permanent_root_admin` 置为 `TRUE`（`tauth.users` 尚不存在时安全跳过），作为官方入门推荐组的管理权限锚点。
 
 ---
 

@@ -362,6 +362,7 @@ export function createVipaaRuntime(config: VipaaRuntimeConfig): VipaaRuntime {
     subscriptionCodeMapper,
     subscriptionMapper,
     complianceAuditLogMapper,
+    userProfileMapper,
   });
   const subscriptionLibraryService = new SubscriptionLibraryService({
     db,

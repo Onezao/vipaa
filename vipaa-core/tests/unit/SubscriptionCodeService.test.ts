@@ -6,6 +6,7 @@ import type { ComplianceAuditLogMapper } from '../../src/db/ComplianceAuditLogMa
 import type { SubscriptionCodeMapper } from '../../src/db/SubscriptionCodeMapper.js';
 import type { SubscriptionMapper } from '../../src/db/SubscriptionMapper.js';
 import type { TaskGroupMapper } from '../../src/db/TaskGroupMapper.js';
+import type { UserProfileMapper } from '../../src/db/UserProfileMapper.js';
 import {
   MAX_ACTIVE_CODES_PER_GROUP,
   SUBSCRIPTION_CODE_ALPHABET,
@@ -16,6 +17,7 @@ import type {
   SubscriptionCodeRow,
   SubscriptionRow,
   TaskGroupRow,
+  UserProfileRow,
 } from '../../src/types/index.js';
 
 const NOW = new Date('2026-12-27T04:00:00.000Z');
@@ -89,6 +91,26 @@ function makeSubscription(overrides: Partial<SubscriptionRow> = {}): Subscriptio
   };
 }
 
+function makeProfile(overrides: Partial<UserProfileRow> = {}): UserProfileRow {
+  return {
+    account_id: 'cre123456789',
+    account_status: 'ACTIVE',
+    nickname: 'Creator',
+    avatar_key: null,
+    bio: null,
+    gender: null,
+    locale: 'zh-CN',
+    daily_new_limit: 5,
+    daily_review_limit: 20,
+    fuzzy_pinyin_enabled: false,
+    is_creator_whitelisted: false,
+    is_permanent_root_admin: false,
+    created_at: NOW,
+    updated_at: NOW,
+    ...overrides,
+  };
+}
+
 async function expectApiError(
   promise: Promise<unknown>,
   statusCode: number,
@@ -121,6 +143,7 @@ describe('SubscriptionCodeService', () => {
       redeemAtomically: jest.fn(),
       revokeByGroupAndId: jest.fn(),
       listByGroupAndCreator: jest.fn().mockResolvedValue([]),
+      listByGroup: jest.fn().mockResolvedValue([]),
     } as unknown as jest.Mocked<SubscriptionCodeMapper>;
     const subscriptionMapper = {
       findByAccountAndGroup: jest.fn(),
@@ -129,6 +152,9 @@ describe('SubscriptionCodeService', () => {
     const complianceAuditLogMapper = {
       insert: jest.fn().mockResolvedValue({}),
     } as unknown as jest.Mocked<ComplianceAuditLogMapper>;
+    const userProfileMapper = {
+      findByAccountId: jest.fn().mockResolvedValue(makeProfile()),
+    } as unknown as jest.Mocked<UserProfileMapper>;
 
     const service = new SubscriptionCodeService({
       db,
@@ -136,6 +162,7 @@ describe('SubscriptionCodeService', () => {
       subscriptionCodeMapper,
       subscriptionMapper,
       complianceAuditLogMapper,
+      userProfileMapper,
     });
 
     return {
@@ -144,6 +171,7 @@ describe('SubscriptionCodeService', () => {
       subscriptionCodeMapper,
       subscriptionMapper,
       complianceAuditLogMapper,
+      userProfileMapper,
     };
   }
 
@@ -418,6 +446,11 @@ describe('SubscriptionCodeService', () => {
 
     expect(subscriptionCodeMapper.expireOverdueByGroup).toHaveBeenCalledWith('grp123456789');
     expect(listed).toEqual(rows);
+    expect(subscriptionCodeMapper.listByGroupAndCreator).toHaveBeenCalledWith(
+      'grp123456789',
+      'cre123456789',
+    );
+    expect(subscriptionCodeMapper.listByGroup).not.toHaveBeenCalled();
   });
 
   it('rejects invalid format, missing code, unpublished group, revoked, expired, and exhausted codes on redeem', async () => {
@@ -508,5 +541,160 @@ describe('SubscriptionCodeService', () => {
     expect(restoredResult.isNewSubscription).toBe(false);
     expect(restoredResult.isRestored).toBe(true);
     expect(taskGroupMapper.incrementSubscriberCount).toHaveBeenCalledTimes(1);
+  });
+
+  describe('permanent root admin access to official starter groups', () => {
+    const ADMIN_ID = 'adm123456789';
+    const STARTER_CREATOR = 'SYSSTARTER01';
+    const STARTER_GROUP_ID = 'grpstart0001';
+
+    function makeStarterGroup(overrides: Partial<TaskGroupRow> = {}): TaskGroupRow {
+      return makeGroup({
+        id: STARTER_GROUP_ID,
+        creator_account_id: STARTER_CREATOR,
+        is_official_starter: true,
+        ...overrides,
+      });
+    }
+
+    function mockRootAdmin(
+      userProfileMapper: jest.Mocked<UserProfileMapper>,
+      overrides: Partial<UserProfileRow> = {},
+    ): void {
+      userProfileMapper.findByAccountId.mockResolvedValue(
+        makeProfile({
+          account_id: ADMIN_ID,
+          is_permanent_root_admin: true,
+          account_status: 'ACTIVE',
+          ...overrides,
+        }),
+      );
+    }
+
+    it('allows root admin to listCodes and generateCode for an official starter group', async () => {
+      const { service, taskGroupMapper, subscriptionCodeMapper, userProfileMapper } = setup();
+      mockRootAdmin(userProfileMapper);
+      const starterOwnedRow = makeCode({
+        task_group_id: STARTER_GROUP_ID,
+        creator_account_id: STARTER_CREATOR,
+      });
+      taskGroupMapper.findById.mockResolvedValue(makeStarterGroup());
+      subscriptionCodeMapper.listByGroup.mockResolvedValueOnce([starterOwnedRow]);
+      subscriptionCodeMapper.create.mockResolvedValue(
+        makeCode({ task_group_id: STARTER_GROUP_ID }),
+      );
+
+      const listed = await service.listCodes({
+        creatorAccountId: ADMIN_ID,
+        taskGroupId: STARTER_GROUP_ID,
+      });
+      expect(listed).toEqual([starterOwnedRow]);
+      expect(subscriptionCodeMapper.listByGroup).toHaveBeenCalledWith(STARTER_GROUP_ID);
+      expect(subscriptionCodeMapper.listByGroupAndCreator).not.toHaveBeenCalled();
+
+      const created = await service.generateCode({
+        creatorAccountId: ADMIN_ID,
+        taskGroupId: STARTER_GROUP_ID,
+        codeType: 'SINGLE_USE',
+      });
+      expect(created.task_group_id).toBe(STARTER_GROUP_ID);
+      expect(userProfileMapper.findByAccountId.mock.calls[0][0]).toBe(ADMIN_ID);
+    });
+
+    it('keeps root admin limited to creator-attributed codes on non-starter own groups', async () => {
+      const { service, taskGroupMapper, subscriptionCodeMapper, userProfileMapper } = setup();
+      mockRootAdmin(userProfileMapper);
+      const ownRows = [makeCode({ creator_account_id: ADMIN_ID })];
+      taskGroupMapper.findById.mockResolvedValueOnce(
+        makeGroup({ creator_account_id: ADMIN_ID, is_official_starter: false }),
+      );
+      subscriptionCodeMapper.listByGroupAndCreator.mockResolvedValueOnce(ownRows);
+
+      const listed = await service.listCodes({
+        creatorAccountId: ADMIN_ID,
+        taskGroupId: 'grp123456789',
+      });
+
+      expect(listed).toEqual(ownRows);
+      expect(subscriptionCodeMapper.listByGroupAndCreator).toHaveBeenCalledWith(
+        'grp123456789',
+        ADMIN_ID,
+      );
+      expect(subscriptionCodeMapper.listByGroup).not.toHaveBeenCalled();
+    });
+
+    it('rejects non-admin users on official starter groups with 403 TASK_GROUP_FORBIDDEN', async () => {
+      const { service, taskGroupMapper, subscriptionCodeMapper, userProfileMapper } = setup();
+      userProfileMapper.findByAccountId.mockResolvedValue(
+        makeProfile({ account_id: 'usr123456789', is_permanent_root_admin: false }),
+      );
+      taskGroupMapper.findById.mockResolvedValueOnce(makeStarterGroup());
+
+      await expectApiError(
+        service.listCodes({ creatorAccountId: 'usr123456789', taskGroupId: STARTER_GROUP_ID }),
+        403,
+        'TASK_GROUP_FORBIDDEN',
+      );
+      expect(subscriptionCodeMapper.listByGroup).not.toHaveBeenCalled();
+    });
+
+    it('rejects root admin with non-ACTIVE account status', async () => {
+      const { service, taskGroupMapper, userProfileMapper } = setup();
+      mockRootAdmin(userProfileMapper, { account_status: 'BANNED' });
+      taskGroupMapper.findById.mockResolvedValueOnce(makeStarterGroup());
+
+      await expectApiError(
+        service.listCodes({ creatorAccountId: ADMIN_ID, taskGroupId: STARTER_GROUP_ID }),
+        403,
+        'TASK_GROUP_FORBIDDEN',
+      );
+    });
+
+    it('rejects root admin on another creator non-starter group', async () => {
+      const { service, taskGroupMapper, subscriptionCodeMapper, userProfileMapper } = setup();
+      mockRootAdmin(userProfileMapper);
+      taskGroupMapper.findById.mockResolvedValueOnce(
+        makeGroup({ creator_account_id: 'other_user_1', is_official_starter: false }),
+      );
+
+      await expectApiError(
+        service.generateCode({
+          creatorAccountId: ADMIN_ID,
+          taskGroupId: 'grp123456789',
+          codeType: 'SINGLE_USE',
+        }),
+        403,
+        'TASK_GROUP_FORBIDDEN',
+      );
+      expect(userProfileMapper.findByAccountId).not.toHaveBeenCalled();
+      expect(subscriptionCodeMapper.listByGroup).not.toHaveBeenCalled();
+    });
+
+    it('rejects access when optional userProfileMapper is not provided', async () => {
+      const { db } = createMockDb();
+      const taskGroupMapper = {
+        findById: jest.fn().mockResolvedValue(makeStarterGroup()),
+      } as unknown as jest.Mocked<TaskGroupMapper>;
+      const subscriptionCodeMapper = {
+        expireOverdueByGroup: jest.fn().mockResolvedValue(0),
+      } as unknown as jest.Mocked<SubscriptionCodeMapper>;
+      const subscriptionMapper = {} as unknown as jest.Mocked<SubscriptionMapper>;
+      const complianceAuditLogMapper = {
+        insert: jest.fn().mockResolvedValue({}),
+      } as unknown as jest.Mocked<ComplianceAuditLogMapper>;
+      const service = new SubscriptionCodeService({
+        db,
+        taskGroupMapper,
+        subscriptionCodeMapper,
+        subscriptionMapper,
+        complianceAuditLogMapper,
+      });
+
+      await expectApiError(
+        service.listCodes({ creatorAccountId: ADMIN_ID, taskGroupId: STARTER_GROUP_ID }),
+        403,
+        'TASK_GROUP_FORBIDDEN',
+      );
+    });
   });
 });

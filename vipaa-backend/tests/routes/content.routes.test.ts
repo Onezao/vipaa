@@ -52,6 +52,7 @@ function makeBaseDeps(overrides: Partial<BackendDeps> = {}): BackendDeps {
         taskGroup: { id: 'grp123456789', title: 'Unit 1', status: 'DRAFT' },
         tasks: [],
       }),
+      listManagedGroups: jest.fn().mockResolvedValue([]),
     },
     subscriptionCodeService: {
       generateCode: jest.fn().mockResolvedValue({
@@ -189,6 +190,68 @@ describe('content.routes (/api/vipaa/v1/creator/task-groups/*)', () => {
     });
 
     await app.close();
+  });
+
+  describe('GET /api/vipaa/v1/creator/task-groups', () => {
+    it('returns managed groups for the authenticated account', async () => {
+      const groups = [
+        {
+          id: 'grp123456789',
+          title: 'Unit 1',
+          is_official_starter: false,
+        },
+        {
+          id: 'GRPSTARTCN01',
+          title: 'Official starter',
+          is_official_starter: true,
+        },
+      ];
+      const listManagedGroups = jest.fn().mockResolvedValue(groups);
+      const deps = makeBaseDeps();
+      if (deps.taskGroupService) {
+        deps.taskGroupService.listManagedGroups = listManagedGroups;
+      }
+      const app = await buildApp(deps);
+
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/vipaa/v1/creator/task-groups',
+        headers: AUTH_HEADERS,
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(listManagedGroups).toHaveBeenCalledWith('acc123456789');
+      expect(res.json()).toEqual({ groups });
+      await app.close();
+    });
+
+    it('returns 401 when unauthenticated', async () => {
+      const deps = makeBaseDeps();
+      const app = await buildApp(deps);
+
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/vipaa/v1/creator/task-groups',
+      });
+
+      expect(res.statusCode).toBe(401);
+      await app.close();
+    });
+
+    it('returns 503 SERVICE_UNAVAILABLE when task group service is unavailable', async () => {
+      const deps = makeBaseDeps({ taskGroupService: undefined });
+      const app = await buildApp(deps);
+
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/vipaa/v1/creator/task-groups',
+        headers: AUTH_HEADERS,
+      });
+
+      expect(res.statusCode).toBe(503);
+      expect(res.json().error.code).toBe('SERVICE_UNAVAILABLE');
+      await app.close();
+    });
   });
 
   describe('GET /api/vipaa/v1/creator/task-groups/:groupId/tasks', () => {

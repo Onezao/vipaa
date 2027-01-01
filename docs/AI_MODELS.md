@@ -138,7 +138,7 @@
 
 | 模型 | 计费单位 | 控制台单价 | Vipaa 业务估算 | 并发限制 |
 | :--- | :--- | :--- | :--- | :--- |
-| **`qwen-audio-3.1-understanding`** | Token（输入含音频 token + 提示词 token；输出 token） | 以百炼控制台为准（**上线前须核对并写入 `DASHSCOPE_UNDERSTANDING_*_PRICE_PER_M_TOKENS`**） | 实测单次 13–15 秒背诵约 `460–500 token`；按控制台单价核算 | 以百炼控制台为准 |
+| **`qwen-audio-3.1-understanding`** | Token（输入含音频 token + 提示词 token；输出 token） | 输入 **`6 元 / 百万tokens`**；输出 **`2.7 元 / 百万tokens`**（2027-01-01 百炼控制台核对，写入 `DASHSCOPE_UNDERSTANDING_*_PRICE_PER_M_TOKENS`） | 实测单次 13–16 秒背诵约 `460–500 token`；按控制台单价约 **`0.0029 元 / 次`** | RPM `1200` / TPM `1000000` |
 | **`qwen3.8-flash`** | Token | 输入 **`0.8 元 / 百万tokens`**（缓存命中 **`0.1 元`**）<br>输出 **`2.7 元 / 百万tokens`**<br>Batch File：输入 `0.4` / 输出 `1.35 元` | 单张拍图（≈2K 入 + 700 出）≈ **`0.0036 元 / 张`** | 随账号等级 |
 | **`qwen-audio-3.1-tts-flash`** | Token（模型详情页） | 输入 **`1.5 元 / 百万tokens`**<br>输出 **`12 元 / 百万tokens`** | 1 万字 ≈ 2,000s 音频；按 25–50 tokens/s 约 **`0.6–1.2 元 / 万字`**<br>*（若按模型列表页展示的字符档位则为 `1.4 元/万字符`）* | RPM `180` |
 
@@ -175,8 +175,8 @@
 | `DASHSCOPE_ASR_MODEL` | backend | `qwen-audio-3.1-understanding` | 语音背诵转写模型 ID（音频理解模型） |
 | `VOICE_RECITE_TRANSCRIBE_MODE` | backend | `UNDERSTANDING` | 听音核对模式：`UNDERSTANDING`（音频理解，默认）或 `PLAIN_ASR`（回退纯 ASR，需重启后端） |
 | `DASHSCOPE_PLAIN_ASR_MODEL` | backend | `fun-asr-flash-2026-06-15` | 二级回滚纯 ASR 链路模型 ID（仅 `PLAIN_ASR` 模式生效） |
-| `DASHSCOPE_UNDERSTANDING_INPUT_PRICE_PER_M_TOKENS` | backend | `0`（生产必填真实单价） | 音频理解模型输入单价（元 / 百万 tokens），用于全站成本熔断估算；未配置时成本估算保底 1 分 |
-| `DASHSCOPE_UNDERSTANDING_OUTPUT_PRICE_PER_M_TOKENS` | backend | `0`（生产必填真实单价） | 音频理解模型输出单价（元 / 百万 tokens）；上线前须核对百炼控制台填写 |
+| `DASHSCOPE_UNDERSTANDING_INPUT_PRICE_PER_M_TOKENS` | backend | `6`（百炼控制台 2027-01-01 核对；代码 schema 兜底 0） | 音频理解模型输入单价（元 / 百万 tokens），用于全站成本熔断估算；未配置时成本估算保底 1 分 |
+| `DASHSCOPE_UNDERSTANDING_OUTPUT_PRICE_PER_M_TOKENS` | backend | `2.7`（百炼控制台 2027-01-01 核对；代码 schema 兜底 0） | 音频理解模型输出单价（元 / 百万 tokens） |
 | `DASHSCOPE_VLM_MODEL` | backend | `qwen3.8-flash` | 拍图批改视觉理解模型 ID |
 | `DASHSCOPE_TTS_WS_URL` | worker | `wss://dashscope.aliyuncs.com/api-ws/v1/inference` | TTS WebSocket 接入地址 |
 | `DASHSCOPE_WORKSPACE_ID` | worker | — | 可选；设置后发送 `X-DashScope-WorkSpace` 握手头 |

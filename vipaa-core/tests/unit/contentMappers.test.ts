@@ -260,6 +260,27 @@ describe('content mappers (DI mockDb)', () => {
       expect(executeQuery.mock.calls[1][1]).toEqual(['grp000000001', -1, null]);
     });
 
+    it('lists all official starter groups regardless of status for management', async () => {
+      const { db, executeQuery } = createMockDb([
+        { id: 'grp000000001', is_official_starter: true, status: 'DRAFT' },
+      ]);
+      const { client, query } = createMockClient([
+        { id: 'grp000000001', is_official_starter: true, status: 'DRAFT' },
+      ]);
+      const mapper = new TaskGroupMapper(db);
+
+      const rows = await mapper.listOfficialStarterGroupsForManagement(client);
+
+      expect(rows).toHaveLength(1);
+      expect(executeQuery).not.toHaveBeenCalled();
+      const [sql, params] = query.mock.calls[0];
+      expect(sql).toContain('FROM vipaa.task_groups');
+      expect(sql).toContain('WHERE is_official_starter = TRUE');
+      expect(sql).not.toContain('status =');
+      expect(sql).toContain('ORDER BY created_at ASC, id ASC');
+      expect(params).toEqual([]);
+    });
+
     it('covers find, list, count, create, updateStatus, incrementSubscriberCount, and delete=false', async () => {
       const { db, executeQuery } = createMockDb([{ id: 'grp000000001', total: 3 }]);
       const mapper = new TaskGroupMapper(db);
@@ -654,6 +675,25 @@ describe('content mappers (DI mockDb)', () => {
       expect(sql).toContain('used_count < max_uses');
       expect(sql).toContain('(expires_at IS NULL OR expires_at > NOW())');
       expect(params).toEqual(['cod000000001']);
+    });
+
+    it('lists all codes for a group regardless of creator for admin management', async () => {
+      const { db, executeQuery } = createMockDb();
+      const { client, query } = createMockClient([
+        { id: 'cod000000001', task_group_id: 'grp1', creator_account_id: 'SYSSTARTER01' },
+      ]);
+      const mapper = new SubscriptionCodeMapper(db);
+
+      const rows = await mapper.listByGroup('grp1', client);
+
+      expect(rows).toHaveLength(1);
+      expect(executeQuery).not.toHaveBeenCalled();
+      const [sql, params] = query.mock.calls[0];
+      expect(sql).toContain('FROM vipaa.subscription_codes');
+      expect(sql).toContain('WHERE task_group_id = $1');
+      expect(sql).not.toContain('creator_account_id');
+      expect(sql).toContain('ORDER BY created_at DESC, id DESC');
+      expect(params).toEqual(['grp1']);
     });
 
     it('covers find, list, expire, count, create, and revoke methods', async () => {

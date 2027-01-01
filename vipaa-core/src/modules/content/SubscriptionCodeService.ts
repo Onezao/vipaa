@@ -7,11 +7,13 @@ import type { ComplianceAuditLogMapper } from '../../db/ComplianceAuditLogMapper
 import type { SubscriptionCodeMapper } from '../../db/SubscriptionCodeMapper.js';
 import type { SubscriptionMapper } from '../../db/SubscriptionMapper.js';
 import type { TaskGroupMapper } from '../../db/TaskGroupMapper.js';
+import type { UserProfileMapper } from '../../db/UserProfileMapper.js';
 import type {
   SubscriptionCodeRow,
   SubscriptionCodeType,
   TaskGroupRow,
 } from '../../types/index.js';
+import { isActivePermanentRootAdmin } from './contentPermissions.utils.js';
 
 export const SUBSCRIPTION_CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const SUBSCRIPTION_CODE_LENGTH = 8;
@@ -49,6 +51,7 @@ export interface SubscriptionCodeServiceDeps {
   subscriptionCodeMapper: SubscriptionCodeMapper;
   subscriptionMapper: SubscriptionMapper;
   complianceAuditLogMapper: ComplianceAuditLogMapper;
+  userProfileMapper?: UserProfileMapper;
 }
 
 export interface GenerateCodeInput {
@@ -88,6 +91,7 @@ export class SubscriptionCodeService {
   private readonly subscriptionCodeMapper: SubscriptionCodeMapper;
   private readonly subscriptionMapper: SubscriptionMapper;
   private readonly complianceAuditLogMapper: ComplianceAuditLogMapper;
+  private readonly userProfileMapper?: UserProfileMapper;
 
   constructor(deps: SubscriptionCodeServiceDeps) {
     this.db = deps.db;
@@ -95,6 +99,7 @@ export class SubscriptionCodeService {
     this.subscriptionCodeMapper = deps.subscriptionCodeMapper;
     this.subscriptionMapper = deps.subscriptionMapper;
     this.complianceAuditLogMapper = deps.complianceAuditLogMapper;
+    this.userProfileMapper = deps.userProfileMapper;
   }
 
   private async assertGroupOwnership(
@@ -107,7 +112,12 @@ export class SubscriptionCodeService {
       throw new ApiError('Task group not found', 404, 'TASK_GROUP_NOT_FOUND');
     }
     if (group.creator_account_id !== creatorAccountId) {
-      throw new ApiError('Forbidden task group access', 403, 'TASK_GROUP_FORBIDDEN');
+      const isAllowedAdmin =
+        group.is_official_starter === true &&
+        (await isActivePermanentRootAdmin(this.userProfileMapper, creatorAccountId, client));
+      if (!isAllowedAdmin) {
+        throw new ApiError('Forbidden task group access', 403, 'TASK_GROUP_FORBIDDEN');
+      }
     }
     return group;
   }
@@ -237,8 +247,14 @@ export class SubscriptionCodeService {
   }
 
   async listCodes(input: ListCodesInput): Promise<SubscriptionCodeRow[]> {
-    await this.assertGroupOwnership(input.taskGroupId, input.creatorAccountId);
+    const group = await this.assertGroupOwnership(input.taskGroupId, input.creatorAccountId);
     await this.subscriptionCodeMapper.expireOverdueByGroup(input.taskGroupId);
+    const isRootAdminViewingStarterGroup =
+      group.is_official_starter === true &&
+      (await isActivePermanentRootAdmin(this.userProfileMapper, input.creatorAccountId));
+    if (isRootAdminViewingStarterGroup) {
+      return this.subscriptionCodeMapper.listByGroup(input.taskGroupId);
+    }
     return this.subscriptionCodeMapper.listByGroupAndCreator(
       input.taskGroupId,
       input.creatorAccountId,

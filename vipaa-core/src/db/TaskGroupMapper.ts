@@ -114,6 +114,17 @@ export class TaskGroupMapper extends BaseMapper {
     );
   }
 
+  async listOfficialStarterGroupsForManagement(client?: DbClient): Promise<TaskGroupRow[]> {
+    return this.queryRows<TaskGroupRow>(
+      `SELECT *
+       FROM vipaa.task_groups
+       WHERE is_official_starter = TRUE
+       ORDER BY created_at ASC, id ASC`,
+      [],
+      client,
+    );
+  }
+
   async create(input: CreateTaskGroupInput, client?: DbClient): Promise<TaskGroupRow> {
     const id = input.id ?? generateShortUuid();
     const row = await this.queryOne<TaskGroupRow>(
