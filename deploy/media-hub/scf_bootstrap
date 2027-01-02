@@ -1,0 +1,13 @@
+#!/bin/bash
+# (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential.
+# Tencent Cloud Hong Kong SCF (ap-hongkong) Web Function Bootstrap - Media Hub
+# Web Functions must listen on 0.0.0.0:9000
+
+export NODE_ENV=production
+export PORT=9000
+export HOST=0.0.0.0
+export MOCK_TTS=false
+export PATH=/var/lang/node20/bin:$PATH
+
+cd /var/user
+exec /var/lang/node20/bin/node dist/server.cjs

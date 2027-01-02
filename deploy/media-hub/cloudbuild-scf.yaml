@@ -1,0 +1,210 @@
+# Media Hub SCF Deployment Pipeline (Tencent Cloud Hong Kong SCF + COS Zip Repo)
+# (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential.
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+steps:
+  # 0. Setup .npmrc for Private Google Artifact Registry access
+  - name: "node:20"
+    id: "Setup-Npmrc"
+    entrypoint: "bash"
+    env:
+      - "PROJECT_ID=$PROJECT_ID"
+      - "GAR_PROJECT_ID=$_GAR_PROJECT_ID"
+      - "GAR_REGION=$_GAR_REGION"
+      - "GAR_REPO=$_GAR_REPO"
+    args:
+      - "-c"
+      - |
+        set -e
+        rm -f /workspace/.npmrc media-hub/.npmrc
+        TARGET_PROJECT="$${GAR_PROJECT_ID:-$PROJECT_ID}"
+        echo "@topeetop:registry=https://$${GAR_REGION}-npm.pkg.dev/$${TARGET_PROJECT}/$${GAR_REPO}/" > /workspace/.npmrc
+        echo "//$${GAR_REGION}-npm.pkg.dev/$${TARGET_PROJECT}/$${GAR_REPO}/:always-auth=true" >> /workspace/.npmrc
+        npx -y google-artifactregistry-auth --repo-config=/workspace/.npmrc --credential-config=/workspace/.npmrc
+
+  # 1. Install, Typecheck, Test, and Build Obfuscated CJS Bundle (zero sourcemap)
+  - name: "node:20"
+    id: "Build-Media-Hub"
+    waitFor: ["Setup-Npmrc"]
+    entrypoint: "bash"
+    args:
+      - "-c"
+      - |
+        set -e
+        cp /workspace/.npmrc media-hub/.npmrc
+        npm install --userconfig /workspace/.npmrc
+        cd media-hub
+        npm run typecheck
+        npm test
+        node -e "
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const esbuild = require('esbuild');
+          const JavaScriptObfuscator = require('javascript-obfuscator');
+
+          (async () => {
+            fs.rmSync('dist-prod', { recursive: true, force: true });
+            fs.mkdirSync('dist-prod', { recursive: true });
+            const outfile = path.resolve('dist-prod/server.cjs');
+            await esbuild.build({
+              entryPoints: ['src/server.ts'],
+              outfile,
+              bundle: true,
+              platform: 'node',
+              target: 'node20',
+              format: 'cjs',
+              minify: true,
+              sourcemap: false,
+              legalComments: 'none',
+              external: ['pg-native', 'bufferutil', 'utf-8-validate', 'pino-pretty'],
+            });
+            const raw = fs.readFileSync(outfile, 'utf8');
+            const obf = JavaScriptObfuscator.obfuscate(raw, {
+              compact: true,
+              controlFlowFlattening: false,
+              deadCodeInjection: false,
+              identifierNamesGenerator: 'hexadecimal',
+              renameGlobals: false,
+              selfDefending: false,
+              stringArray: true,
+              stringArrayEncoding: ['base64'],
+              stringArrayThreshold: 0.5,
+              sourceMap: false,
+              target: 'node',
+            }).getObfuscatedCode();
+            fs.writeFileSync(outfile, obf, 'utf8');
+            console.log('[media-hub] built dist-prod/server.cjs (' + (obf.length / 1024).toFixed(1) + ' KB)');
+          })().catch((err) => { console.error(err); process.exit(1); });
+        "
+
+  # 2. Prepare Standalone SCF Deployment Package (Zero-Install / Dereferenced node_modules)
+  - name: "node:20"
+    id: "Prepare-SCF-Package"
+    waitFor: ["Build-Media-Hub"]
+    entrypoint: "bash"
+    args:
+      - "-c"
+      - |
+        set -e
+        mkdir -p scf_deploy/dist
+
+        # Copy obfuscated CJS Fastify server bundle (zero sourcemap)
+        cp media-hub/dist-prod/server.cjs scf_deploy/dist/server.cjs
+
+        # Standalone production install inside media-hub
+        cp /workspace/.npmrc media-hub/.npmrc
+        cd media-hub
+        rm -rf node_modules
+        npm install --omit=dev --prefer-offline --no-audit --no-package-lock --no-workspaces
+        rm -f .npmrc
+
+        cd ..
+        cp deploy/media-hub/scf_bootstrap scf_deploy/
+        cp media-hub/package.json scf_deploy/
+
+        # Dereference symlinks so SCF extracts physical files cleanly
+        cp -RL media-hub/node_modules scf_deploy/
+
+        rm -rf scf_deploy/.npmrc
+        chmod +x scf_deploy/scf_bootstrap
+
+  # 3. Zip Package with Git Tag (or Package Version) + Timestamp
+  - name: "alpine"
+    id: "Zip-Package"
+    waitFor: ["Prepare-SCF-Package"]
+    entrypoint: "sh"
+    env:
+      - "TAG_NAME=$TAG_NAME"
+    args:
+      - "-c"
+      - |
+        set -e
+        apk add --no-cache zip jq
+        VERSION=$(jq -r .version media-hub/package.json)
+        RELEASE_LABEL="v$${VERSION}"
+        if [ -n "$${TAG_NAME}" ]; then
+          RELEASE_LABEL=$(printf '%s' "$${TAG_NAME}" | tr '/ ' '__')
+        fi
+        TIMESTAMP=$(date +%m%d%H%M%S)
+        ZIP_NAME="$${RELEASE_LABEL}_$${TIMESTAMP}.zip"
+        echo "Creating $${ZIP_NAME}..."
+        echo "$${ZIP_NAME}" > /workspace/ZIP_NAME
+        cd scf_deploy && zip -q -r "../$${ZIP_NAME}" .
+
+  # 4. Upload Zip to Tencent Cloud COS
+  - name: "amazon/aws-cli"
+    id: "Upload-To-COS"
+    waitFor: ["Zip-Package"]
+    secretEnv: ["AWS_SECRET_ACCESS_KEY"]
+    entrypoint: "bash"
+    args:
+      - "-c"
+      - |
+        set -e
+        ZIP_NAME=$(cat /workspace/ZIP_NAME)
+        echo "🚀 Uploading $${ZIP_NAME} to COS (Endpoint: $_COS_ENDPOINT)..."
+
+        aws configure set default.s3.addressing_style virtual
+        aws configure set default.s3.multipart_threshold 64MB
+
+        aws s3 cp "./$${ZIP_NAME}" "s3://$_COS_DEPLOY_BUCKET/media-hub-zip-repo/$${ZIP_NAME}" \
+          --endpoint-url "$_COS_ENDPOINT" \
+          --region "$_COS_REGION"
+    env:
+      - "AWS_ACCESS_KEY_ID=$_COS_SECRET_ID"
+
+  # 5. Update Tencent Cloud Hong Kong SCF Web Function Code from COS
+  - name: "python:3.10-slim"
+    id: "Deploy-SCF"
+    waitFor: ["Upload-To-COS"]
+    secretEnv: ["AWS_SECRET_ACCESS_KEY"]
+    entrypoint: "bash"
+    args:
+      - "-c"
+      - |
+        set -e
+        ZIP_NAME=$(cat /workspace/ZIP_NAME)
+        pip install tccli -q
+        tccli configure set secretId "${_COS_SECRET_ID}"
+        tccli configure set secretKey "$$AWS_SECRET_ACCESS_KEY"
+        tccli configure set region "${_SCF_REGION}"
+
+        echo "🚀 Updating SCF '${_SCF_FUNCTION_NAME}' in ${_SCF_REGION} from s3://${_COS_DEPLOY_BUCKET}/media-hub-zip-repo/$${ZIP_NAME}..."
+
+        tccli scf UpdateFunctionCode \
+          --FunctionName "${_SCF_FUNCTION_NAME}" \
+          --CosBucketName "${_COS_DEPLOY_BUCKET}" \
+          --CosObjectName "media-hub-zip-repo/$${ZIP_NAME}" \
+          --CosBucketRegion "${_COS_REGION}"
+
+  # 6. Final Cleanup
+  - name: "bash"
+    id: "Cleanup"
+    waitFor: ["Deploy-SCF"]
+    args:
+      - "-c"
+      - |
+        [ -f /workspace/ZIP_NAME ] && ZIP_NAME=$(cat /workspace/ZIP_NAME)
+        rm -rf scf_deploy media-hub/dist-prod
+        [ -n "$${ZIP_NAME}" ] && rm -f "$${ZIP_NAME}"
+        rm -f /workspace/ZIP_NAME /workspace/.npmrc .npmrc media-hub/.npmrc
+
+substitutions:
+  _GAR_PROJECT_ID: ""
+  _GAR_REGION: "asia-northeast1"
+  _GAR_REPO: "topee-npm-repo"
+  _COS_DEPLOY_BUCKET: "YOUR_SCF_DEPLOY_COS_BUCKET"
+  _COS_REGION: "ap-hongkong"
+  _COS_ENDPOINT: "https://cos.ap-hongkong.myqcloud.com"
+  _COS_SECRET_ID: "YOUR_COS_SECRET_ID"
+  _SCF_FUNCTION_NAME: "media-hub-hk"
+  _SCF_REGION: "ap-hongkong"
+  _SECRET_VERSION: "projects/YOUR_GCP_PROJECT_NUMBER/secrets/YOUR_COS_SECRET_KEY/versions/latest"
+
+availableSecrets:
+  secretManager:
+    - versionName: $_SECRET_VERSION
+      env: "AWS_SECRET_ACCESS_KEY"
+
+timeout: "1800s"

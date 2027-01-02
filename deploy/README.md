@@ -14,6 +14,7 @@
 | **`vipaa-frontend`** | 腾讯云 COS + EdgeOne | [vipaa-frontend/cloudbuild-scf.yaml](./vipaa-frontend/cloudbuild-scf.yaml) |
 | **`vipaa-backend`** | 腾讯云 SCF Web Function (`PORT=9000`) | [vipaa-backend/cloudbuild-scf.yaml](./vipaa-backend/cloudbuild-scf.yaml) |
 | **`vipaa-worker`** | 腾讯云 SCF Web Function（独立函数 URL，`PORT=9000`） | [vipaa-worker/cloudbuild-scf.yaml](./vipaa-worker/cloudbuild-scf.yaml) |
+| **`media-hub`** | 腾讯云香港 SCF Web Function（`ap-hongkong`，`PORT=9000`） | [media-hub/cloudbuild-scf.yaml](./media-hub/cloudbuild-scf.yaml)（跨业务共享音频与多供应商异步 TTS；详见 [media-hub/README.md](../media-hub/README.md)） |
 | **共享平台与定时任务配置** | TaskRelay / Cron / Delivery / OSS | [platform/README.md](./platform/README.md) · [vipaa-worker/cron-jobs.sample.json](./vipaa-worker/cron-jobs.sample.json) |
 | **工程规范审计脚本** | CI / 发布前门禁校验 | [scripts/audit-conventions.sh](./scripts/audit-conventions.sh) |
 
@@ -91,10 +92,24 @@ _COS_SECRET_ID="YOUR_COS_SECRET_ID",\
 _SECRET_VERSION="projects/YOUR_GCP_PROJECT_NUMBER/secrets/YOUR_COS_SECRET_KEY/versions/latest"
 ```
 
+### 第 5 步：部署 `media-hub` 到腾讯云香港 SCF（`ap-hongkong`）
+
+```bash
+gcloud builds submit --config deploy/media-hub/cloudbuild-scf.yaml . \
+  --substitutions=\
+_COS_DEPLOY_BUCKET="YOUR_HK_SCF_DEPLOY_COS_BUCKET",\
+_COS_REGION="ap-hongkong",\
+_COS_ENDPOINT="https://cos.ap-hongkong.myqcloud.com",\
+_COS_SECRET_ID="YOUR_COS_SECRET_ID",\
+_SCF_FUNCTION_NAME="media-hub-hk",\
+_SCF_REGION="ap-hongkong",\
+_SECRET_VERSION="projects/YOUR_GCP_PROJECT_NUMBER/secrets/YOUR_COS_SECRET_KEY/versions/latest"
+```
+
 ---
 
 ## 4. 本地端口与容器仿真
 
-- 本地开发端口：`5174` frontend · `8080` backend · `8082` worker。
+- 本地开发端口：`5174` frontend · `8080` backend · `8082` worker · `8083` media-hub。
 - SCF Web Function 通过 `scf_bootstrap` 统一覆盖为 `PORT=9000`、`HOST=0.0.0.0`。
 - 混淆构建命令：`node scripts/build-prod-obfuscated.mjs`（零 SourceMap，产出 `vipaa-{backend,worker}/dist-prod/*.js`）。
