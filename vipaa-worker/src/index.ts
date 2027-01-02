@@ -5,10 +5,7 @@ import {
   createWorkerApp,
   type WorkerAppDependencies,
 } from './app.js';
-import {
-  buildRuntimeDependencies,
-  type BuildRuntimeDependenciesOptions,
-} from './composition/workerRuntime.composition.js';
+import { buildRuntimeDependencies } from './composition/workerRuntime.composition.js';
 import { loadWorkerEnv } from './config/env.config.js';
 import { WORKER_CRON_JOBS } from './scheduler.js';
 
@@ -18,7 +15,6 @@ export {
   buildRuntimeDependencies,
   WORKER_CRON_JOBS,
   type WorkerAppDependencies,
-  type BuildRuntimeDependenciesOptions,
 };
 
 const isDirectRun = require.main === module;

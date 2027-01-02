@@ -190,6 +190,15 @@ export class ContentController {
   ): Promise<FastifyReply> {
     const accountId = requireAccountId(request.authAccountId);
 
+    if (this.deps.taskAudioService) {
+      const result =
+        await this.deps.taskAudioService.listCreatorGroupTasksWithAudio(
+          accountId,
+          params.groupId,
+        );
+      return reply.status(200).send(result);
+    }
+
     if (!this.deps.taskGroupService) {
       throw new ApiError(
         'Task group service unavailable',

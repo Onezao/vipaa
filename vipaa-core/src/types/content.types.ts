@@ -7,12 +7,9 @@ export type TakedownReason = 'CREATOR' | 'ADMIN_VIOLATION' | 'ACCOUNT_DELETED';
 export type TaskStatus = 'ACTIVE' | 'REMOVED';
 export type StepRole = 'LEARN' | 'PREVIEW' | 'EXAM' | 'REVIEW';
 export type CapabilityKey = 'voice_recite' | 'vision_dictation' | 'vision_blanks';
-export type TtsStatus =
-  | 'DRAFT_ON_DEMAND'
-  | 'PENDING'
-  | 'READY'
-  | 'FAILED'
-  | 'DEFERRED_TOMORROW';
+export type CanonicalTtsStatus = 'NONE' | 'GENERATING' | 'READY' | 'FAILED';
+export type LegacyTtsStatus = 'DRAFT_ON_DEMAND' | 'PENDING' | 'DEFERRED_TOMORROW';
+export type TtsStatus = CanonicalTtsStatus | LegacyTtsStatus;
 export type SubscriptionCodeType = 'SINGLE_USE' | 'LIMITED_SHARED';
 export type SubscriptionCodeStatus = 'ACTIVE' | 'EXHAUSTED' | 'EXPIRED' | 'REVOKED';
 export type SubscriptionStatus = 'SUBSCRIBED' | 'UNSUBSCRIBED';
@@ -60,6 +57,9 @@ export interface TaskStepRow {
   payload: Record<string, unknown>;
   tts_audio_key: string | null;
   tts_text_hash: string | null;
+  tts_audio_asset_id: string | null;
+  tts_pending_job_id: string | null;
+  tts_audio_stale: boolean;
   tts_status: TtsStatus;
   tts_retry_hour: string | null;
   tts_retry_count: number;

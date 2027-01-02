@@ -21,8 +21,10 @@ import {
   type StudyTaskDetail,
   type SubscriptionCodeService,
   type SubscriptionLibraryService,
+  type TaskAudioService,
   type TaskGroupService,
   type TaskProgressService,
+  type TtsJobEnqueuer,
   type UpdateUserProfileInput,
   type UserProfileRow,
   type VipaaRuntime,
@@ -94,6 +96,14 @@ export interface BackendDeps {
     accountId: string,
     input: UpdateUserProfileInput,
   ) => Promise<UserProfileRow | null>;
+  taskAudioService?: Pick<
+    TaskAudioService,
+    | 'listVoicesWithQuota'
+    | 'listGroupTasksTtsStatus'
+    | 'listCreatorGroupTasksWithAudio'
+    | 'requestTaskStepAudio'
+    | 'getTaskStepPlaybackUrl'
+  >;
   taskGroupService?: Pick<
     TaskGroupService,
     | 'createTaskGroup'
@@ -215,8 +225,13 @@ export function createCapabilityHandlersFromEnv(
   ];
 }
 
+export interface CreateBackendRuntimeOptions {
+  ttsJobEnqueuer?: TtsJobEnqueuer;
+}
+
 export function createBackendRuntimeFromEnv(
   env: BackendEnvConfig,
+  options: CreateBackendRuntimeOptions = {},
 ): VipaaRuntime | undefined {
   if (!env.DB_URL) {
     return undefined;
@@ -230,6 +245,7 @@ export function createBackendRuntimeFromEnv(
     s3AccessKeyId: env.S3_ACCESS_KEY_ID,
     s3SecretAccessKey: env.S3_SECRET_ACCESS_KEY,
     capabilityHandlers: createCapabilityHandlersFromEnv(env),
+    ...(options.ttsJobEnqueuer ? { ttsJobEnqueuer: options.ttsJobEnqueuer } : {}),
   });
 }
 
@@ -245,6 +261,7 @@ export function buildBackendDepsFromRuntime(
     getUserProfile: (accountId) => runtime.getUserProfile(accountId),
     updateUserProfile: (accountId, input) =>
       runtime.updateUserProfile(accountId, input),
+    taskAudioService: runtime.taskAudioService,
     taskGroupService: runtime.taskGroupService,
     subscriptionCodeService: runtime.subscriptionCodeService,
     subscriptionLibraryService: runtime.subscriptionLibraryService,

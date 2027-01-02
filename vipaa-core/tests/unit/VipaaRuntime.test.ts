@@ -111,6 +111,9 @@ function createTaskStepRow(overrides: Partial<TaskStepRow> = {}): TaskStepRow {
     },
     tts_audio_key: null,
     tts_text_hash: null,
+    tts_audio_asset_id: null,
+    tts_pending_job_id: null,
+    tts_audio_stale: false,
     tts_status: 'READY',
     tts_retry_hour: null,
     tts_retry_count: 0,
@@ -176,6 +179,25 @@ describe('createVipaaRuntime helpers', () => {
     expect(runtime.capabilityRegistry.has('voice_recite')).toBe(true);
     expect(runtime.capabilityRegistry.get('voice_recite')).toBe(handler);
     expect(runtime.capabilityRegistry.listKeys()).toEqual(['voice_recite']);
+  });
+
+  it('exposes sharedTtsService, taskAudioService, and worker completion/failure helpers', async () => {
+    const runtime = createVipaaRuntime({ dbUrl: 'postgres://mock/vipaa' });
+    expect(runtime.sharedTtsService).toBeDefined();
+    expect(runtime.taskAudioService).toBeDefined();
+    expect(typeof runtime.completeSharedTtsJob).toBe('function');
+    expect(typeof runtime.failSharedTtsJob).toBe('function');
+
+    const txClient = { query: jest.fn().mockResolvedValue({ rows: [] }) };
+    mockExecuteTx.mockImplementationOnce(async (cb: (client: typeof txClient) => Promise<unknown>) =>
+      cb(txClient),
+    );
+    await expect(
+      runtime.failSharedTtsJob({ jobId: 'job_missing1', errorCode: 'TTS_ERROR' }),
+    ).rejects.toMatchObject({
+      statusCode: 404,
+      errorCode: 'TTS_JOB_NOT_FOUND',
+    });
   });
 
   it('cleanupExpiredIdempotency delegates to deleteExpired with default and custom limits', async () => {

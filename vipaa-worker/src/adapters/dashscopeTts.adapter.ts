@@ -218,6 +218,8 @@ export class DashScopeTtsSynthesizer implements TtsSynthesizer {
       throw new ApiError('TTS input text is empty', 400, 'TTS_INVALID_INPUT');
     }
 
+    const model = input.model?.trim() || this.model;
+    const voice = input.voice?.trim() || this.voice;
     const chunkCharCount = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
     const taskId = randomUUID();
     const headers: Record<string, string> = {
@@ -322,9 +324,9 @@ export class DashScopeTtsSynthesizer implements TtsSynthesizer {
                 task_group: 'audio',
                 task: 'tts',
                 function: 'SpeechSynthesizer',
-                model: this.model,
+                model,
                 parameters: {
-                  voice: this.voice,
+                  voice,
                   format: DEFAULT_DASHSCOPE_TTS_FORMAT,
                   sample_rate: this.sampleRate,
                 },

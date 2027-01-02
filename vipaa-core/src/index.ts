@@ -8,6 +8,7 @@ export * from './modules/content/index.js';
 export * from './modules/study/index.js';
 export * from './modules/stats/index.js';
 export * from './modules/grading/index.js';
+export * from './modules/tts/index.js';
 export * from './modules/workflows/index.js';
 
 export const VIPAA_SCHEMA = 'vipaa';

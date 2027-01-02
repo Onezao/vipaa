@@ -2,12 +2,9 @@
 
 const mockCleanupExpiredMedia = jest.fn();
 const mockCleanupExpiredIdempotency = jest.fn();
-const mockClaimDeferredTtsSteps = jest.fn();
 const mockUploadObject = jest.fn();
-const mockDeleteObject = jest.fn();
-const mockCompleteTtsIfHashMatches = jest.fn();
-const mockMarkTtsFailed = jest.fn();
-const mockRecordGlobalTtsCost = jest.fn();
+const mockCompleteSharedTtsJob = jest.fn();
+const mockFailSharedTtsJob = jest.fn();
 const mockClose = jest.fn();
 
 const mockCreateVipaaRuntime = jest.fn(() => ({
@@ -18,12 +15,9 @@ const mockCreateVipaaRuntime = jest.fn(() => ({
     compensatePendingDeletions: jest.fn(),
   },
   cleanupExpiredIdempotency: mockCleanupExpiredIdempotency,
-  claimDeferredTtsSteps: mockClaimDeferredTtsSteps,
   uploadObject: mockUploadObject,
-  deleteObject: mockDeleteObject,
-  completeTtsIfHashMatches: mockCompleteTtsIfHashMatches,
-  markTtsFailed: mockMarkTtsFailed,
-  recordGlobalTtsCost: mockRecordGlobalTtsCost,
+  completeSharedTtsJob: mockCompleteSharedTtsJob,
+  failSharedTtsJob: mockFailSharedTtsJob,
   close: mockClose,
 }));
 
@@ -32,7 +26,6 @@ jest.mock('@topeetop/vipaa-core', () => ({
   createVipaaRuntime: mockCreateVipaaRuntime,
 }));
 
-import type { TaskStepRow } from '@topeetop/vipaa-core';
 import { buildRuntimeDependencies } from '../../src/composition/workerRuntime.composition.js';
 import type { WorkerEnvConfig } from '../../src/config/env.config.js';
 
@@ -74,10 +67,9 @@ describe('vipaa-worker buildRuntimeDependencies', () => {
     expect(mockCreateVipaaRuntime).not.toHaveBeenCalled();
   });
 
-  it('wires idempotencyCleanup into mediaCleanupHandler and omits tts handlers when unconfigured', async () => {
+  it('wires idempotencyCleanup into mediaCleanupHandler and omits ttsGenerationHandler when unconfigured', async () => {
     const deps = buildRuntimeDependencies(baseEnv);
 
-    expect(deps.ttsDeferredSweepHandler).toBeUndefined();
     expect(deps.ttsGenerationHandler).toBeUndefined();
 
     const result = await deps.mediaCleanupHandler?.(25);
@@ -87,7 +79,6 @@ describe('vipaa-worker buildRuntimeDependencies', () => {
       media: { scanned: 2, deleted: 1 },
       idempotencyCleaned: 4,
     });
-    expect(mockClaimDeferredTtsSteps).not.toHaveBeenCalled();
 
     await deps.onClose?.();
     expect(mockClose).toHaveBeenCalledTimes(1);
@@ -100,25 +91,5 @@ describe('vipaa-worker buildRuntimeDependencies', () => {
     });
 
     expect(deps.ttsGenerationHandler).toBeDefined();
-  });
-
-  it('wires ttsDeferredSweepHandler only when ttsTaskEnqueuer is provided', async () => {
-    const fakeStep = {
-      id: 'stp123456789',
-      task_id: 'tsk123456789',
-      tts_status: 'PENDING',
-    } as unknown as TaskStepRow;
-    mockClaimDeferredTtsSteps.mockResolvedValue([fakeStep]);
-    const enqueueStep = jest.fn().mockResolvedValue(undefined);
-
-    const deps = buildRuntimeDependencies(baseEnv, {
-      ttsTaskEnqueuer: { enqueueStep },
-    });
-
-    expect(deps.ttsDeferredSweepHandler).toBeDefined();
-    const sweepResult = await deps.ttsDeferredSweepHandler?.(10);
-    expect(mockClaimDeferredTtsSteps).toHaveBeenCalledWith(10);
-    expect(enqueueStep).toHaveBeenCalledWith(fakeStep);
-    expect(sweepResult).toEqual({ claimed: 1, enqueued: 1 });
   });
 });

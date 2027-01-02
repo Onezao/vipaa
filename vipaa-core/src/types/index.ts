@@ -5,3 +5,4 @@ export type * from './content.types.js';
 export type * from './study.types.js';
 export type * from './grading.types.js';
 export type * from './infra.types.js';
+export type * from './tts.types.js';

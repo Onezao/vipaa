@@ -10,12 +10,10 @@ import {
   MEDIA_CLEANUP_ROUTE_PATH,
   type MediaCleanupHandler,
 } from '../jobs/mediaCleanup.job.js';
-import { TTS_DEFERRED_SWEEP_ROUTE_PATH } from '../jobs/ttsDeferredSweep.job.js';
 import {
   TTS_GENERATION_ROUTE_PATH,
   type TtsGenerationHandler,
 } from '../jobs/ttsGeneration.job.js';
-import type { TtsDeferredSweepHandler } from '../jobs/types.js';
 import {
   createInternalAuthHook,
   extractRelayMetadata,
@@ -26,7 +24,6 @@ export interface InternalJobsRouteDependencies {
   mediaCleanupHandler?: MediaCleanupHandler;
   accountDeletionCompensationHandler?: AccountDeletionCompensationHandler;
   ttsGenerationHandler?: TtsGenerationHandler;
-  ttsDeferredSweepHandler?: TtsDeferredSweepHandler;
 }
 
 const jobLimitBodySchema = z
@@ -38,12 +35,14 @@ const jobLimitBodySchema = z
 
 const ttsJobBodySchema = z
   .object({
-    taskGroupId: z.string().min(1).max(32),
-    taskId: z.string().min(1).max(32),
-    stepId: z.string().min(1).max(32),
-    ttsTextHash: z.string().min(1).max(128),
+    jobId: z.string().min(1).max(32),
+    assetId: z.string().min(1).max(32),
+    contentHash: z.string().min(1).max(128),
     text: z.string().min(1).max(20000),
-    voiceLocale: z.string().min(2).max(16),
+    locale: z.string().min(2).max(16),
+    voiceCode: z.string().min(1).max(64),
+    providerVoice: z.string().min(1).max(64),
+    providerModel: z.string().min(1).max(128),
   })
   .strict();
 
@@ -103,15 +102,16 @@ export function registerInternalJobsRoutes(
         {
           job: 'tts-generation',
           status: result.status,
-          stepId: parsed.data.stepId,
+          jobId: parsed.data.jobId,
+          assetId: parsed.data.assetId,
           idempotencyKey: relayMeta.idempotencyKey,
         },
         'Processed TTS task',
       );
 
       if (result.status === 'FAILED') {
-        // Return 502 so task-relay-server schedules exponential backoff retries.
-        return reply.code(502).send({
+        // Return HTTP 200 so task-relay-server does not silently retry after failure is recorded.
+        return reply.code(200).send({
           ok: false,
           job: 'tts-generation',
           result,
@@ -199,40 +199,5 @@ export function registerInternalJobsRoutes(
         });
       },
     );
-
-    // Daily 00:10 Asia/Shanghai sweep triggered via cron-scheduler-server -> task-relay-server.
-    internalApp.post(TTS_DEFERRED_SWEEP_ROUTE_PATH, async (request, reply) => {
-      if (!deps.ttsDeferredSweepHandler) {
-        return sendNotConfigured(
-          reply,
-          'TTS_DEFERRED_SWEEP_NOT_CONFIGURED',
-          'TTS deferred sweep handler is not configured.',
-        );
-      }
-
-      const parsed = jobLimitBodySchema.safeParse(request.body);
-      if (!parsed.success) {
-        return sendValidationError(reply, parsed.error.flatten());
-      }
-
-      const relayMeta = extractRelayMetadata(request);
-      const result = await deps.ttsDeferredSweepHandler(parsed.data?.limit);
-
-      request.log.info(
-        {
-          job: 'tts-deferred-sweep',
-          cronName: relayMeta.cronName,
-          scheduledTime: relayMeta.scheduledTime,
-          idempotencyKey: relayMeta.idempotencyKey,
-        },
-        'Processed deferred TTS sweep job',
-      );
-
-      return reply.code(200).send({
-        ok: true,
-        job: 'tts-deferred-sweep',
-        result,
-      });
-    });
   });
 }

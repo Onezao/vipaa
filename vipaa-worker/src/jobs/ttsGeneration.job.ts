@@ -6,6 +6,8 @@ export const TTS_GENERATION_ROUTE_PATH = '/api/v1/internal/tasks/tts';
 export interface TtsSynthesisInput {
   text: string;
   locale: string;
+  voice?: string;
+  model?: string;
 }
 
 export interface TtsSynthesisOutput {
@@ -19,42 +21,40 @@ export interface TtsSynthesizer {
 }
 
 export interface TtsJobPayload {
-  taskGroupId: string;
-  taskId: string;
-  stepId: string;
-  ttsTextHash: string;
+  jobId: string;
+  assetId: string;
+  contentHash: string;
   text: string;
-  voiceLocale: string;
+  locale: string;
+  voiceCode: string;
+  providerVoice: string;
+  providerModel: string;
 }
 
-export interface CompleteTtsIfHashMatchesInput {
-  stepId: string;
-  ttsTextHash: string;
+export interface CompleteSharedTtsJobInput {
+  jobId: string;
+  assetId: string;
   audioKey: string;
-}
-
-export interface MarkTtsFailedInput {
-  stepId: string;
-  ttsTextHash: string;
-}
-
-export interface RecordGlobalTtsCostInput {
+  audioDurationMs: number | null;
+  estimatedCostFen: number;
   ttsUsedCharsDelta: number;
-  estimatedCostFenDelta: number;
+}
+
+export interface FailSharedTtsJobInput {
+  jobId: string;
+  assetId: string;
+  errorCode: string;
 }
 
 export interface TtsGenerationHandlerDependencies {
   synthesizer: TtsSynthesizer;
   uploadObject(audioKey: string, audioBuffer: Buffer): Promise<void>;
-  deleteObject(audioKey: string): Promise<void>;
-  completeIfHashMatches(input: CompleteTtsIfHashMatchesInput): Promise<boolean>;
-  markFailed(input: MarkTtsFailedInput): Promise<void>;
-  recordGlobalCost(input: RecordGlobalTtsCostInput): Promise<void>;
+  completeSharedTtsJob(input: CompleteSharedTtsJobInput): Promise<unknown>;
+  failSharedTtsJob(input: FailSharedTtsJobInput): Promise<unknown>;
 }
 
 export type TtsGenerationResult =
   | { status: 'READY'; audioKey: string }
-  | { status: 'STALE_DISCARDED'; audioKey: string }
   | { status: 'FAILED'; errorCode: string };
 
 export type TtsGenerationHandler = (
@@ -87,59 +87,48 @@ export function createTtsGenerationHandler(
   const {
     synthesizer,
     uploadObject,
-    deleteObject,
-    completeIfHashMatches,
-    markFailed,
-    recordGlobalCost,
+    completeSharedTtsJob,
+    failSharedTtsJob,
   } = deps;
 
   return async (job: TtsJobPayload): Promise<TtsGenerationResult> => {
-    const audioKey = `tts/${job.taskGroupId}/${job.taskId}/${job.stepId}_${job.ttsTextHash}.mp3`;
-    let synthesisResult: TtsSynthesisOutput | undefined;
+    const audioKey = `tts/shared/${job.contentHash}.mp3`;
 
     try {
-      synthesisResult = await synthesizer.synthesize({
+      const synthesisResult = await synthesizer.synthesize({
         text: job.text,
-        locale: job.voiceLocale,
+        locale: job.locale,
+        voice: job.providerVoice,
+        model: job.providerModel,
       });
 
       await uploadObject(audioKey, synthesisResult.audioBuffer);
 
-      const applied = await completeIfHashMatches({
-        stepId: job.stepId,
-        ttsTextHash: job.ttsTextHash,
+      await completeSharedTtsJob({
+        jobId: job.jobId,
+        assetId: job.assetId,
         audioKey,
+        audioDurationMs: null,
+        estimatedCostFen: synthesisResult.estimatedCostFen,
+        ttsUsedCharsDelta: synthesisResult.charCount,
       });
-
-      if (!applied) {
-        await deleteObject(audioKey);
-        return {
-          status: 'STALE_DISCARDED',
-          audioKey,
-        };
-      }
 
       return {
         status: 'READY',
         audioKey,
       };
     } catch (error: unknown) {
-      await markFailed({
-        stepId: job.stepId,
-        ttsTextHash: job.ttsTextHash,
+      const errorCode = extractErrorCode(error);
+      await failSharedTtsJob({
+        jobId: job.jobId,
+        assetId: job.assetId,
+        errorCode,
       });
 
       return {
         status: 'FAILED',
-        errorCode: extractErrorCode(error),
+        errorCode,
       };
-    } finally {
-      if (synthesisResult) {
-        await recordGlobalCost({
-          ttsUsedCharsDelta: synthesisResult.charCount,
-          estimatedCostFenDelta: synthesisResult.estimatedCostFen,
-        });
-      }
     }
   };
 }

@@ -591,7 +591,10 @@ describe('content mappers (DI mockDb)', () => {
         JSON.stringify({ text: 'hello' }),
         null,
         null,
-        'DRAFT_ON_DEMAND',
+        null,
+        null,
+        false,
+        'NONE',
         null,
         0,
       ]);
@@ -622,7 +625,7 @@ describe('content mappers (DI mockDb)', () => {
         },
       ]);
       expect(executeQuery.mock.calls[3][0]).toContain('INSERT INTO vipaa.task_steps');
-      expect((executeQuery.mock.calls[3][1] as unknown[])).toHaveLength(22);
+      expect((executeQuery.mock.calls[3][1] as unknown[])).toHaveLength(28);
 
       await mapper.updatePayloadAndTtsHash('stp1', {
         payload: { text: 'updated' },

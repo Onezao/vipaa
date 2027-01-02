@@ -192,8 +192,9 @@ Here are my notes:\n[Paste your text here]`
         creatorEmptyDesc: '你可以把日常整理的古诗文、英语短文或默写清单建为任务组：既能一键加入自己的学习计划，也能生成 8 位订阅码分享给同学或朋友。',
         creatorEmptyImportBtn: 'JSON / YAML 粘贴导入',
         lockedMetaTip: '大类 / 小类 / 类型在发布后已永久锁定，不可修改',
-        ttsQuotaLabel: (used, max) => `今日示范音配额：${used} / ${max} 题（北京时间 00:00 重置）`,
-        ttsQuotaFullTip: '今日示范音频生成额度已用完，剩余题目将于次日自动补齐或稍后手动重试，不阻断发布与学习。',
+        ttsQuotaLabel: (rem, max) => `今日剩余 ${rem} / ${max} 次 · 命中已有音频不消耗额度`,
+        ttsQuotaTip: '公用池已有标准音色音频自动免费匹配；未命中请手工逐题点击生成，命中已有音频不消耗今日 50 次额度（北京时间 00:00 重置）。',
+        ttsQuotaFullTip: '今日 50 次音频生成额度已用尽（北京时间 00:00 重置），命中已有音频仍可免费匹配使用。',
         addItemBtn: '新增单题',
         batchAppendBtn: '批量追加（JSON / YAML）',
         batchAppendTitle: '批量追加题目（自动去重）',
@@ -205,17 +206,41 @@ Here are my notes:\n[Paste your text here]`
         noNewItemsErr: '粘贴的题目均已存在，没有可追加的新题',
         editItemTitle: '编辑单题（热更新）',
         newItemTitle: '新增单题',
-        hotUpdateTip: '仅建议修正错别字与多音字注音，热更新将 100% 保留学习者既有复习进度；如需更换全新篇目，请删除原题后新增单题。',
+        hotUpdateTip: '仅建议修正错别字与多音字注音，热更新将 100% 保留学习者既有复习进度；修改原文不会自动重新生成音频，会保留旧音频并提示按需重生成。',
         saveHotUpdate: '保存热更新',
         bigChangeTitle: '检测到原文改动超过 50%',
         bigChangeDesc: '改动较大，若为更换全新篇目建议删除原题后新增单题，以免混淆学习者已有掌握进度。是否仍仅更新文案？',
         stillUpdate: '仍仅更新文案',
-        audioDraft: '草稿按需点播',
-        audioReady: '示范音已就绪',
-        audioPending: '音频准备中',
-        audioTomorrow: '待次日补齐',
+        audioReady: '已就绪',
+        audioGenerating: '音频生成中',
         audioFailed: '生成失败',
-        retryAudio: '重新生成音频',
+        audioGenBtn: '生成音频',
+        audioRegenBtn: '重新生成音频',
+        audioRetryBtn: '重试生成',
+        audioStaleTip: '原文已更新，建议重新生成音频',
+        audioPlayAria: '试听示范音频',
+        audioPauseAria: '暂停试听音频',
+        audioPlayingLabel: '试听中',
+        audioOldAvailable: '当前保留旧版可用音频',
+        voicePickerTitle: '选择朗读音色',
+        voicePickerConfirm: '确认生成',
+        voicePickerMatching: '匹配中…',
+        voiceDefaultTag: '默认',
+        voiceSameConfigTip: '当前配置已有可用音频，切换其他音色可重新生成',
+        voiceEmptyContentTip: '原文为空，请先补充原文内容后再生成音频',
+        voicePoolMatchedToast: '已匹配到可用音频（不消耗今日额度）',
+        voiceGenStartedToast: '已提交音频生成，完成后可点击图标试听',
+        voiceGenDoneToast: '音频已生成，可点击图标试听',
+        voiceZhFemale: '标准女声',
+        voiceZhMale: '标准男声',
+        voiceZhChild: '童声',
+        voiceEnFemale: '标准女声',
+        voiceEnMale: '标准男声',
+        voiceZhFemaleDesc: '清晰自然，适合古诗文与课文朗读',
+        voiceZhMaleDesc: '沉稳温和，适合叙事与经典诵读',
+        voiceZhChildDesc: '轻快明亮，适合启蒙与趣味跟读',
+        voiceEnFemaleDesc: '自然地道，适合英语短文与朗读示范',
+        voiceEnMaleDesc: '清晰稳重，适合英语对话与课文跟读',
         retryAudioLimit: '单题每小时最多手动重试 3 次，请稍后再试',
         editBtn: '编辑',
         deleteBtn: '删除',
@@ -250,9 +275,10 @@ Here are my notes:\n[Paste your text here]`
         itemPolyLabel: '多音字注音覆写（可选）',
         itemPolyPlaceholder: '例如：澹(dàn) 竦(sǒng)',
         sandboxBanner: '预览模式 · 不计入真实学习记录',
-        sandboxDraftAudioBtn: '按需试听本提示范音（草稿点播）',
         sandboxReadyAudioBtn: '播放示范朗读',
-        sandboxAudioFallback: '当前示范音频暂不可用（准备中 / 待次日补齐 / 失败），学习者可直接跳过并立即开始录音背诵。',
+        sandboxPauseAudioBtn: '暂停示范朗读',
+        sandboxNoAudioTip: '本题尚未生成示范音频，可返回「题目管理」手工点击生成；学习者也可直接开始录音背诵。',
+        sandboxAudioFallback: '当前示范音频暂不可用（生成中或失败），学习者可直接跳过并立即开始录音背诵。',
         sandboxMockRecite: '模拟开始录音背诵',
         prevItem: '上一题',
         nextItem: '下一题',
@@ -352,8 +378,9 @@ Here are my notes:\n[Paste your text here]`
         creatorEmptyDesc: 'Turn your poems, English passages, or dictation lists into a task group for personal study or share via an 8-character code.',
         creatorEmptyImportBtn: 'Paste JSON / YAML',
         lockedMetaTip: 'Category, sub-category & type are permanently locked after publishing',
-        ttsQuotaLabel: (used, max) => `Daily audio quota: ${used} / ${max} items (resets 00:00 UTC+8)`,
-        ttsQuotaFullTip: 'Daily audio quota reached. Remaining items will be generated tomorrow or via retry without blocking study.',
+        ttsQuotaLabel: (rem, max) => `${rem} / ${max} remaining today · Matched audio is free`,
+        ttsQuotaTip: 'Standard voices in the shared pool match automatically for free. Unmatched items can be generated manually per item without consuming quota on matches (resets 00:00 UTC+8).',
+        ttsQuotaFullTip: 'Daily limit of 50 generations reached (resets 00:00 UTC+8). Matched shared audio remains free to use.',
         addItemBtn: 'Add item',
         batchAppendBtn: 'Batch append (JSON/YAML)',
         batchAppendTitle: 'Batch Append (Auto-dedupe)',
@@ -365,17 +392,41 @@ Here are my notes:\n[Paste your text here]`
         noNewItemsErr: 'All pasted items already exist in this group',
         editItemTitle: 'Edit Item (Hot-update)',
         newItemTitle: 'Add Item',
-        hotUpdateTip: 'Best for fixing typos or pronunciation. Learner progress is 100% preserved. To replace with a new text, delete and add a new item.',
+        hotUpdateTip: 'Best for fixing typos or pronunciation. Learner progress is 100% preserved. Editing passage text keeps existing audio and prompts you to regenerate manually.',
         saveHotUpdate: 'Save hot-update',
         bigChangeTitle: 'Over 50% of text changed',
         bigChangeDesc: 'Large edit detected. If this is a new passage, delete and add a new item to avoid confusing progress. Still update text only?',
         stillUpdate: 'Update text only',
-        audioDraft: 'On-demand in preview',
         audioReady: 'Audio ready',
-        audioPending: 'Preparing audio',
-        audioTomorrow: 'Queued for tomorrow',
-        audioFailed: 'Audio failed',
-        retryAudio: 'Retry audio',
+        audioGenerating: 'Generating audio',
+        audioFailed: 'Generation failed',
+        audioGenBtn: 'Generate audio',
+        audioRegenBtn: 'Regenerate audio',
+        audioRetryBtn: 'Retry',
+        audioStaleTip: 'Text updated. Consider regenerating audio.',
+        audioPlayAria: 'Play reference audio',
+        audioPauseAria: 'Pause reference audio',
+        audioPlayingLabel: 'Playing',
+        audioOldAvailable: 'Previous audio still playable',
+        voicePickerTitle: 'Choose Voice',
+        voicePickerConfirm: 'Confirm & generate',
+        voicePickerMatching: 'Matching…',
+        voiceDefaultTag: 'Default',
+        voiceSameConfigTip: 'Audio already exists for this config. Switch voice to regenerate.',
+        voiceEmptyContentTip: 'Passage text is empty. Add text before generating audio.',
+        voicePoolMatchedToast: 'Matched existing audio (no daily quota used)',
+        voiceGenStartedToast: 'Audio generation started. Tap icon when ready.',
+        voiceGenDoneToast: 'Audio ready. Tap the icon to preview.',
+        voiceZhFemale: 'Standard Female',
+        voiceZhMale: 'Standard Male',
+        voiceZhChild: 'Child Voice',
+        voiceEnFemale: 'Standard Female',
+        voiceEnMale: 'Standard Male',
+        voiceZhFemaleDesc: 'Clear & natural for classical poems and prose',
+        voiceZhMaleDesc: 'Calm & warm for storytelling and classics',
+        voiceZhChildDesc: 'Bright & lively for younger learners',
+        voiceEnFemaleDesc: 'Natural pacing for English reading practice',
+        voiceEnMaleDesc: 'Clear & steady for dialogues and passages',
         retryAudioLimit: 'Max 3 manual retries/hour reached. Try again later.',
         editBtn: 'Edit',
         deleteBtn: 'Delete',
@@ -410,8 +461,9 @@ Here are my notes:\n[Paste your text here]`
         itemPolyLabel: 'Pronunciation Override (Optional)',
         itemPolyPlaceholder: 'e.g. read(red)',
         sandboxBanner: 'Preview mode · Does not record real progress',
-        sandboxDraftAudioBtn: 'Play on-demand audio (Draft)',
         sandboxReadyAudioBtn: 'Play reference audio',
+        sandboxPauseAudioBtn: 'Pause reference audio',
+        sandboxNoAudioTip: 'No reference audio yet. Return to Items to generate manually, or start reciting right away.',
         sandboxAudioFallback: 'Reference audio unavailable. Learners can skip and start reciting immediately.',
         sandboxMockRecite: 'Simulate recitation recording',
         prevItem: 'Prev',
@@ -468,8 +520,8 @@ Here are my notes:\n[Paste your text here]`
         'en-US': 'Create and maintain up to 50 task groups (max 300 items each). Drafts and 0-subscriber groups can be deleted; groups with subscribers can only be taken down or republished.'
       },
       items: {
-        'zh-CN': '已发布组的大类、小类与类型永久锁定。支持单题热更新（不丢学习者进度，>50% 改动会二次确认）与 JSON/YAML 批量追加（自动跳过重复题）。示范音每日配额 50 题（北京时间重置）。',
-        'en-US': 'Category, sub-category, and type are locked once published. Supports hot-updates (preserving progress), batch append with auto-dedupe, and 50 items/day audio quota (UTC+8).'
+        'zh-CN': '已发布组的大类、小类与类型永久锁定。支持单题热更新（不丢学习者进度，>50% 改动会二次确认）与 JSON/YAML 批量追加（自动跳过重复题）。朗读类任务组公用池标准音色自动免费匹配，未命中请手工逐题点击生成，命中不消耗今日 50 次额度（北京时间 00:00 重置）。',
+        'en-US': 'Category, sub-category, and type are locked once published. Supports hot-updates (preserving progress) and batch append with auto-dedupe. Reading groups auto-match shared standard audio for free; unmatched items can be generated manually (50/day, UTC+8).'
       },
       create: {
         'zh-CN': '支持「表单新建」与「JSON / YAML 粘贴导入」双模式；提供示例模板与一键复制 AI 整理提示词。普通创作者可见性锁定为私密。',
@@ -484,8 +536,8 @@ Here are my notes:\n[Paste your text here]`
         'en-US': 'Filter subscribed groups by subject or status, pin up to 2 priorities, spot +N new items, or restore removed groups anytime from the bottom section.'
       },
       sandbox: {
-        'zh-CN': '以真实学习者视角检查排版与示范音状态。草稿态支持按单题点播试听；本页面所有操作均不计入真实学习记录。',
-        'en-US': 'Preview the learner experience. Drafts support on-demand audio playback; no activity is recorded.'
+        'zh-CN': '以真实学习者视角检查排版与示范音频状态。本页面所有操作均不计入真实学习记录。',
+        'en-US': 'Preview the learner experience and audio playback. No activity is recorded.'
       }
     };
 
@@ -514,6 +566,8 @@ Here are my notes:\n[Paste your text here]`
       ttsDailyUsed: 18,
       ttsDailyLimit: 50,
       audioRetryCount: {},
+      playingItemId: null,
+      playingProgress: 0,
       creatorGroups: [
         {
           id: 'tg-1',
@@ -528,10 +582,11 @@ Here are my notes:\n[Paste your text here]`
           subs: 18,
           updatedAt: '2026-12-21',
           items: [
-            { id: 'it-1', title: '《观沧海》', content: '东临碣石，以观沧海。水何澹澹，山岛竦峙。树木丛生，百草丰茂。', polyphone: '澹(dàn) 竦(sǒng) 峙(zhì)', audio: 'ready' },
-            { id: 'it-2', title: '《次北固山下》', content: '客路青山外，行舟绿水前。潮平两岸阔，风正一帆悬。', polyphone: '', audio: 'pending' },
-            { id: 'it-3', title: '《天净沙·秋思》', content: '枯藤老树昏鸦，小桥流水人家，古道西风瘦马。夕阳西下，断肠人在天涯。', polyphone: '藤(téng)', audio: 'failed' },
-            { id: 'it-4', title: '《峨眉山月歌》', content: '峨眉山月半轮秋，影入平羌江水流。夜发清溪向三峡，思君不见下渝州。', polyphone: '羌(qiāng)', audio: 'tomorrow' }
+            { id: 'it-1', title: '《观沧海》', content: '东临碣石，以观沧海。水何澹澹，山岛竦峙。树木丛生，百草丰茂。', polyphone: '澹(dàn) 竦(sǒng) 峙(zhì)', audio: 'ready', hasAudio: true, voiceId: 'ZH_FEMALE_STANDARD', ttsAudioStale: false },
+            { id: 'it-2', title: '《次北固山下》', content: '客路青山外，行舟绿水前。潮平两岸阔，风正一帆悬。', polyphone: '', audio: 'ready', hasAudio: true, voiceId: 'ZH_FEMALE_STANDARD', ttsAudioStale: true },
+            { id: 'it-3', title: '《天净沙·秋思》', content: '枯藤老树昏鸦，小桥流水人家，古道西风瘦马。夕阳西下，断肠人在天涯。', polyphone: '藤(téng)', audio: 'failed', hasAudio: false, voiceId: '', ttsAudioStale: false },
+            { id: 'it-4', title: '《峨眉山月歌》', content: '峨眉山月半轮秋，影入平羌江水流。夜发清溪向三峡，思君不见下渝州。', polyphone: '羌(qiāng)', audio: 'generating', hasAudio: true, voiceId: 'ZH_FEMALE_STANDARD', ttsAudioStale: false },
+            { id: 'it-5', title: '《望庐山瀑布》', content: '日照香炉生紫烟，遥看瀑布挂前川。飞流直下三千尺，疑是银河落九天。', polyphone: '', audio: 'none', hasAudio: false, voiceId: '', ttsAudioStale: false }
           ]
         },
         {
@@ -547,7 +602,7 @@ Here are my notes:\n[Paste your text here]`
           subs: 0,
           updatedAt: '2026-12-22',
           items: [
-            { id: 'it-41', title: 'Lesson 1 · A Private Conversation', content: 'Last week I went to the theatre. I had a very good seat. The play was very interesting.', polyphone: '', audio: 'ready' }
+            { id: 'it-41', title: 'Lesson 1 · A Private Conversation', content: 'Last week I went to the theatre. I had a very good seat. The play was very interesting.', polyphone: '', audio: 'ready', hasAudio: true, voiceId: 'EN_FEMALE_STANDARD', ttsAudioStale: false }
           ]
         },
         {
@@ -563,7 +618,7 @@ Here are my notes:\n[Paste your text here]`
           subs: 0,
           updatedAt: '2026-12-21',
           items: [
-            { id: 'it-21', title: 'The Road Not Taken (Stanza 1)', content: 'Two roads diverged in a yellow wood, and sorry I could not travel both.', polyphone: '', audio: 'draft' }
+            { id: 'it-21', title: 'The Road Not Taken (Stanza 1)', content: 'Two roads diverged in a yellow wood, and sorry I could not travel both.', polyphone: '', audio: 'none', hasAudio: false, voiceId: '', ttsAudioStale: false }
           ]
         },
         {
@@ -579,7 +634,7 @@ Here are my notes:\n[Paste your text here]`
           subs: 12,
           updatedAt: '2026-11-05',
           items: [
-            { id: 'it-31', title: '百家争鸣核心主张', content: '简述儒、道、法、墨四家核心代表人物与思想主张。', polyphone: '', audio: 'ready' }
+            { id: 'it-31', title: '百家争鸣核心主张', content: '简述儒、道、法、墨四家核心代表人物与思想主张。', polyphone: '', audio: 'none', hasAudio: false, voiceId: '', ttsAudioStale: false }
           ]
         }
       ],
@@ -676,6 +731,102 @@ Here are my notes:\n[Paste your text here]`
     const getLibGroup = (id) => state.libGroups.find(g => g.id === id) || state.libGroups[0];
     const isCreatorFamilyView = (v) => ['creator', 'items', 'create', 'sandbox', 'distribute'].includes(v);
     const isSubView = (v) => ['items', 'create', 'sandbox', 'distribute', 'detail'].includes(v);
+
+    // 仅朗读类任务组（古诗文诵读 / 英语诵读）展示音频图标、配额提示与生成按钮
+    function isReadingGroup(group) {
+      return !!group && (group.subCategory === '古诗文诵读' || group.subCategory === '英语诵读');
+    }
+
+    function getGroupLang(group) {
+      return group?.subCategory === '英语诵读' ? 'en' : 'zh';
+    }
+
+    function getVoiceOptions(group) {
+      if (getGroupLang(group) === 'en') {
+        return [
+          { id: 'EN_FEMALE_STANDARD', labelKey: 'voiceEnFemale', descKey: 'voiceEnFemaleDesc', isDefault: true },
+          { id: 'EN_MALE_STANDARD', labelKey: 'voiceEnMale', descKey: 'voiceEnMaleDesc', isDefault: false }
+        ];
+      }
+      return [
+        { id: 'ZH_FEMALE_STANDARD', labelKey: 'voiceZhFemale', descKey: 'voiceZhFemaleDesc', isDefault: true },
+        { id: 'ZH_MALE_STANDARD', labelKey: 'voiceZhMale', descKey: 'voiceZhMaleDesc', isDefault: false },
+        { id: 'ZH_CHILD_WARM', labelKey: 'voiceZhChild', descKey: 'voiceZhChildDesc', isDefault: false }
+      ];
+    }
+
+    function isSharedPoolHit(item, voiceId) {
+      const title = String(item?.title || '');
+      const classicTitles = ['《望庐山瀑布》', '《静夜思》', '《观沧海》'];
+      if (classicTitles.some(c => title.includes(c))) {
+        return voiceId === 'ZH_FEMALE_STANDARD' || title.includes('《望庐山瀑布》');
+      }
+      return false;
+    }
+
+    let playTimer = null;
+    let audioCtx = null;
+
+    function playGentleTone() {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        if (!audioCtx) audioCtx = new Ctx();
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(523.25, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.001, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.035, audioCtx.currentTime + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.35);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.36);
+      } catch (_) {}
+    }
+
+    function stopAudioPlayback(shouldRender = false) {
+      if (playTimer) {
+        clearInterval(playTimer);
+        playTimer = null;
+      }
+      const hadPlaying = !!state.playingItemId;
+      state.playingItemId = null;
+      state.playingProgress = 0;
+      if (shouldRender && hadPlaying) render();
+    }
+
+    function toggleAudioPlayback(item) {
+      if (!item || !(item.hasAudio || item.audio === 'ready')) return;
+      if (state.playingItemId === item.id) {
+        stopAudioPlayback(true);
+        return;
+      }
+      stopAudioPlayback(false);
+      state.playingItemId = item.id;
+      state.playingProgress = 8;
+      playGentleTone();
+      render();
+      playTimer = setInterval(() => {
+        if (state.playingItemId !== item.id) {
+          clearInterval(playTimer);
+          playTimer = null;
+          return;
+        }
+        state.playingProgress = Math.min(100, state.playingProgress + 16);
+        const bar = document.querySelector(`[data-audio-progress="${item.id}"]`);
+        if (bar) bar.style.width = `${state.playingProgress}%`;
+        if (state.playingProgress >= 100) {
+          stopAudioPlayback(true);
+        }
+      }, 900);
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && state.playingItemId) stopAudioPlayback(true);
+    });
 
     function getActiveWidthClass() {
       if (isEmbed) return 'max-w-full';
@@ -996,14 +1147,29 @@ Here are my notes:\n[Paste your text here]`
       const isPub = g.status === 'published';
       const isDown = g.status === 'takedown';
       const isWide = state.viewport === 'wide';
-      const quotaPct = Math.min(100, Math.round((state.ttsDailyUsed / state.ttsDailyLimit) * 100));
+      const showAudio = isReadingGroup(g);
+      const quotaRem = Math.max(0, state.ttsDailyLimit - state.ttsDailyUsed);
+      const quotaUsedPct = Math.min(100, Math.round((state.ttsDailyUsed / state.ttsDailyLimit) * 100));
 
       const audioBadge = (it) => {
-        if (it.audio === 'draft') return `<span class="rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600">${esc(t('audioDraft'))}</span>`;
-        if (it.audio === 'ready') return `<span class="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">${esc(t('audioReady'))}</span>`;
-        if (it.audio === 'pending') return `<span class="rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-800">${esc(t('audioPending'))}</span>`;
-        if (it.audio === 'tomorrow') return `<span class="rounded-full bg-sky-50 border border-sky-200 px-2 py-0.5 text-[10px] font-semibold text-sky-700">${esc(t('audioTomorrow'))}</span>`;
-        return `<span class="rounded-full bg-rose-50 border border-rose-200 px-2 py-0.5 text-[10px] font-semibold text-rose-700">${esc(t('audioFailed'))}</span>`;
+        if (it.audio === 'ready') return `<span class="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 whitespace-nowrap">${esc(t('audioReady'))}</span>`;
+        if (it.audio === 'generating') return `<span class="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-800 whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse"></span>${esc(t('audioGenerating'))}</span>`;
+        if (it.audio === 'failed') return `<span class="rounded-full bg-rose-50 border border-rose-200 px-2 py-0.5 text-[10px] font-semibold text-rose-700 whitespace-nowrap">${esc(t('audioFailed'))}</span>`;
+        return '';
+      };
+
+      const audioActionBtn = (it) => {
+        if (isDown) return '';
+        if (it.audio === 'generating') {
+          return `<button type="button" disabled class="h-7 rounded-lg border border-slate-200 bg-slate-100 px-2.5 text-xs font-medium text-slate-500 cursor-not-allowed inline-flex items-center gap-1"><i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i><span>${esc(t('audioGenerating'))}</span></button>`;
+        }
+        if (it.audio === 'failed') {
+          return `<button type="button" data-open-voice-picker="${it.id}" class="h-7 rounded-lg border border-rose-200 bg-white px-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 transition inline-flex items-center gap-1"><i data-lucide="rotate-cw" class="w-3 h-3"></i><span>${esc(t('audioRetryBtn'))}</span></button>`;
+        }
+        if (it.audio === 'ready') {
+          return `<button type="button" data-open-voice-picker="${it.id}" class="h-7 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition inline-flex items-center gap-1"><i data-lucide="refresh-cw" class="w-3 h-3"></i><span>${esc(t('audioRegenBtn'))}</span></button>`;
+        }
+        return `<button type="button" data-open-voice-picker="${it.id}" class="h-7 rounded-lg border border-indigo-200 bg-white px-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 transition inline-flex items-center gap-1"><i data-lucide="volume-2" class="w-3 h-3"></i><span>${esc(t('audioGenBtn'))}</span></button>`;
       };
 
       return `
@@ -1035,23 +1201,28 @@ Here are my notes:\n[Paste your text here]`
             </p>
           ` : ''}
 
-          <!-- 创作者今日示范音配额 -->
-          <div class="rounded-xl bg-indigo-50/50 border border-indigo-100 px-3 py-2 space-y-1.5">
-            <div class="flex items-start justify-between gap-2 text-[11px]">
-              <span class="font-medium text-indigo-950 flex items-start gap-1.5 min-w-0 leading-snug"><i data-lucide="volume-2" class="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5"></i><span>${esc(t('ttsQuotaLabel')(state.ttsDailyUsed, state.ttsDailyLimit))}</span></span>
-              <span class="font-semibold text-indigo-700 shrink-0 tabular-nums">${quotaPct}%</span>
+          ${showAudio ? `
+            <!-- 朗读类任务组今日音频合成额度 -->
+            <div class="rounded-xl bg-indigo-50/50 border border-indigo-100 px-3 py-2.5 space-y-1.5">
+              <div class="flex items-start justify-between gap-2 text-[11px]">
+                <span class="font-semibold text-indigo-950 flex items-start gap-1.5 min-w-0 leading-snug"><i data-lucide="volume-2" class="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5"></i><span>${esc(t('ttsQuotaLabel')(quotaRem, state.ttsDailyLimit))}</span></span>
+                <span class="font-semibold ${quotaRem === 0 ? 'text-amber-800' : 'text-indigo-700'} shrink-0 tabular-nums">${quotaUsedPct}%</span>
+              </div>
+              <div class="h-1.5 w-full rounded-full bg-indigo-100 overflow-hidden">
+                <div class="h-1.5 rounded-full ${quotaRem === 0 ? 'bg-amber-500' : 'bg-indigo-600'} transition-all" style="width:${quotaUsedPct}%"></div>
+              </div>
+              <p class="text-[11px] text-slate-600 leading-relaxed">${esc(t('ttsQuotaTip'))}</p>
             </div>
-            <div class="h-1.5 w-full rounded-full bg-indigo-100 overflow-hidden">
-              <div class="h-1.5 rounded-full ${state.ttsDailyUsed >= state.ttsDailyLimit ? 'bg-amber-500' : 'bg-indigo-600'} transition-all" style="width:${quotaPct}%"></div>
-            </div>
-          </div>
+          ` : ''}
         </section>
 
         <div class="${isWide ? 'grid grid-cols-2 gap-3' : 'space-y-2.5'}">
           ${g.items.map((it, idx) => {
-            const fail = it.audio === 'failed';
+            const fail = showAudio && it.audio === 'failed';
             const cls = fail ? 'border border-rose-200 border-l-4 border-l-rose-600 bg-rose-50/80' : 'border border-slate-200/80 bg-white shadow-card';
-            const retries = state.audioRetryCount[it.id] || 0;
+            const canPlay = showAudio && (it.hasAudio || it.audio === 'ready');
+            const isPlaying = canPlay && state.playingItemId === it.id;
+            const showStale = showAudio && !!it.ttsAudioStale && canPlay;
             return `
               <article class="box-border w-full rounded-2xl ${cls} p-3.5 space-y-2 flex flex-col justify-between">
                 <div class="space-y-1.5">
@@ -1059,25 +1230,46 @@ Here are my notes:\n[Paste your text here]`
                     <div class="flex items-center gap-2 min-w-0">
                       <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-slate-100 text-[11px] font-semibold text-slate-700">${idx + 1}</span>
                       <h3 class="text-sm font-semibold text-slate-900 truncate">${esc(it.title)}</h3>
+                      ${canPlay ? `
+                        <button type="button" data-toggle-audio="${it.id}" aria-label="${esc(isPlaying ? t('audioPauseAria') : t('audioPlayAria'))}" aria-pressed="${isPlaying ? 'true' : 'false'}" class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition ${isPlaying ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm' : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'}">
+                          <i data-lucide="${isPlaying ? 'pause' : 'volume-2'}" class="w-3.5 h-3.5 ${isPlaying ? 'animate-pulse' : ''}"></i>
+                        </button>
+                      ` : ''}
                     </div>
-                    ${audioBadge(it)}
+                    ${showAudio ? audioBadge(it) : ''}
                   </div>
-                  <p class="text-xs text-slate-600 line-clamp-2 leading-relaxed">${esc(it.content)}</p>
-                </div>
-                <div class="flex items-center justify-between gap-2 pt-1">
-                  <div>
-                    ${fail && !isDown ? `
-                      <button type="button" data-retry-audio="${it.id}" class="h-7 rounded-lg border border-rose-200 bg-white px-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 transition">${esc(t('retryAudio'))} (${retries}/3)</button>
-                    ` : `
-                      <span class="text-[11px] text-slate-500">${it.polyphone ? esc(t('polyphoneLabel') + it.polyphone) : esc(t('defaultPinyin'))}</span>
-                    `}
-                  </div>
-                  ${!isDown ? `
-                    <div class="flex items-center gap-3">
-                      <button type="button" data-edit-item="${it.id}" class="text-xs font-semibold text-indigo-600 hover:underline">${esc(t('editBtn'))}</button>
-                      <button type="button" data-del-item="${it.id}" class="text-xs font-semibold text-rose-600 hover:underline">${esc(t('deleteBtn'))}</button>
+                  ${showStale ? `
+                    <div class="inline-flex items-center gap-1 rounded-lg bg-amber-50 border border-amber-200 px-2 py-1 text-[11px] font-medium text-amber-800">
+                      <i data-lucide="alert-triangle" class="w-3 h-3 shrink-0"></i>
+                      <span>${esc(t('audioStaleTip'))}</span>
                     </div>
                   ` : ''}
+                  ${isPlaying ? `
+                    <div class="flex items-center gap-2 rounded-lg bg-indigo-50/70 border border-indigo-100 px-2.5 py-1.5">
+                      <span class="text-[10px] font-semibold text-indigo-700 shrink-0">${esc(t('audioPlayingLabel'))}</span>
+                      <div class="h-1 flex-1 rounded-full bg-indigo-100 overflow-hidden">
+                        <div data-audio-progress="${it.id}" class="h-1 rounded-full bg-indigo-600 transition-all duration-300" style="width:${state.playingProgress}%"></div>
+                      </div>
+                    </div>
+                  ` : ''}
+                  <p class="text-xs text-slate-600 line-clamp-2 leading-relaxed">${esc(it.content)}</p>
+                  ${showAudio && (it.audio === 'generating' || it.audio === 'failed') && it.hasAudio ? `
+                    <p class="text-[11px] text-slate-500 flex items-center gap-1"><i data-lucide="info" class="w-3 h-3 shrink-0"></i><span>${esc(t('audioOldAvailable'))}</span></p>
+                  ` : ''}
+                </div>
+                <div class="space-y-1.5 pt-1">
+                  ${it.polyphone ? `<p class="text-[11px] text-slate-500 truncate">${esc(t('polyphoneLabel') + it.polyphone)}</p>` : ''}
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      ${showAudio ? audioActionBtn(it) : `<span class="text-[11px] text-slate-500">${esc(t('defaultPinyin'))}</span>`}
+                    </div>
+                    ${!isDown ? `
+                      <div class="flex items-center gap-3">
+                        <button type="button" data-edit-item="${it.id}" class="text-xs font-semibold text-indigo-600 hover:underline">${esc(t('editBtn'))}</button>
+                        <button type="button" data-del-item="${it.id}" class="text-xs font-semibold text-rose-600 hover:underline">${esc(t('deleteBtn'))}</button>
+                      </div>
+                    ` : ''}
+                  </div>
                 </div>
               </article>
             `;
@@ -1191,9 +1383,10 @@ Here are my notes:\n[Paste your text here]`
       const g = getGroup(state.activeGroupId);
       const total = g.items.length || 1;
       const idx = Math.min(state.sandboxIndex, total - 1);
-      const it = g.items[idx] || { title: '示例篇目', content: '暂无题目内容', audio: 'draft' };
-      const isAudioUsable = it.audio === 'ready';
-      const isDraftAudio = it.audio === 'draft';
+      const it = g.items[idx] || { title: '示例篇目', content: '暂无题目内容', audio: 'none', hasAudio: false };
+      const showAudio = isReadingGroup(g);
+      const isAudioUsable = showAudio && (it.hasAudio || it.audio === 'ready');
+      const isPlaying = isAudioUsable && state.playingItemId === it.id;
 
       return `
         <div class="rounded-xl border border-amber-300 bg-amber-50/70 px-3.5 py-2.5 text-xs font-semibold text-amber-900 flex items-center gap-2">
@@ -1209,22 +1402,22 @@ Here are my notes:\n[Paste your text here]`
           <h2 class="text-lg font-semibold text-slate-900">${esc(it.title)}</h2>
           <p class="text-base leading-[1.85] text-slate-800">${esc(it.content)}</p>
 
-          ${isDraftAudio ? `
-            <button type="button" data-sandbox-play-draft="${it.id}" class="w-full rounded-xl bg-indigo-50 border border-indigo-200 px-3.5 py-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 flex items-center justify-center gap-2 transition">
-              <i data-lucide="volume-2" class="w-4 h-4 shrink-0"></i>
-              <span>${esc(t('sandboxDraftAudioBtn'))}</span>
+          ${showAudio ? (isAudioUsable ? `
+            <button type="button" data-toggle-audio="${it.id}" class="w-full rounded-xl ${isPlaying ? 'bg-indigo-600 text-white border border-indigo-600' : 'bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-100'} px-3.5 py-2.5 text-xs font-semibold flex items-center justify-center gap-2 transition">
+              <i data-lucide="${isPlaying ? 'pause' : 'volume-2'}" class="w-4 h-4 shrink-0"></i>
+              <span>${esc(isPlaying ? t('sandboxPauseAudioBtn') : t('sandboxReadyAudioBtn'))}</span>
             </button>
-          ` : (isAudioUsable ? `
-            <button type="button" data-go-toast="${esc(state.lang === 'en-US' ? 'Playing standard reference audio...' : '正在播放平台标准示范朗读音频...')}" class="w-full rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 flex items-center justify-center gap-2 transition">
-              <i data-lucide="play-circle" class="w-4 h-4 shrink-0"></i>
-              <span>${esc(t('sandboxReadyAudioBtn'))}</span>
-            </button>
+          ` : (it.audio === 'none' ? `
+            <div class="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-600 flex items-start gap-2 leading-relaxed">
+              <i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5 text-slate-500"></i>
+              <span>${esc(t('sandboxNoAudioTip'))}</span>
+            </div>
           ` : `
             <div class="rounded-xl bg-amber-50/70 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900 flex items-start gap-2 leading-relaxed">
               <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 mt-0.5 text-amber-700"></i>
               <span>${esc(t('sandboxAudioFallback'))}</span>
             </div>
-          `)}
+          `)) : ''}
 
           <button type="button" data-go-toast="${esc(state.lang === 'en-US' ? 'Preview mode: recording not saved' : '预览模式不触发真实录音与批改，不写入学习记录')}" class="h-10 w-full rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 transition inline-flex items-center justify-center gap-2">
             <i data-lucide="mic" class="w-4 h-4"></i><span>${esc(t('sandboxMockRecite'))}</span>
@@ -1463,6 +1656,7 @@ Here are my notes:\n[Paste your text here]`
     }
 
     function render() {
+      if (state.playingItemId && !['items', 'sandbox'].includes(state.view)) stopAudioPlayback(false);
       document.documentElement.lang = state.lang;
       const frame = document.getElementById('app-frame');
       if (!isEmbed && frame) {
@@ -1548,28 +1742,35 @@ Here are my notes:\n[Paste your text here]`
         if (isNew && group.items.length >= 300) { showToast(state.lang === 'en-US' ? 'Max 300 items per group' : '单任务组最多包含 300 道有效题'); return; }
 
         const apply = () => {
-          const isPub = group.status === 'published';
-          let nextAudio = 'draft';
-          if (isPub) {
-            if (state.ttsDailyUsed < state.ttsDailyLimit) {
-              state.ttsDailyUsed += 1;
-              nextAudio = 'pending';
-            } else {
-              nextAudio = 'tomorrow';
-            }
-          }
+          const showAudio = isReadingGroup(group);
+          const defaultVoice = getGroupLang(group) === 'en' ? 'EN_FEMALE_STANDARD' : 'ZH_FEMALE_STANDARD';
           if (isNew) {
-            group.items.push({ id: 'it-' + Date.now(), title, content, polyphone, audio: nextAudio });
+            const matched = showAudio && isSharedPoolHit({ title, content }, defaultVoice);
+            group.items.push({
+              id: 'it-' + Date.now(),
+              title,
+              content,
+              polyphone,
+              audio: matched ? 'ready' : 'none',
+              hasAudio: matched,
+              voiceId: matched ? defaultVoice : '',
+              ttsAudioStale: false
+            });
             syncLibNewItems(group.id, 1);
-            showToast(isPub
-              ? (nextAudio === 'tomorrow' ? t('ttsQuotaFullTip') : (state.lang === 'en-US' ? 'Item added; generating reference audio' : '已新增单题，正在异步生成示范音'))
-              : (state.lang === 'en-US' ? 'Draft item added (on-demand audio)' : '已添加草稿单题（不消耗今日示范音配额）'));
+            showToast(matched
+              ? (state.lang === 'en-US' ? 'Item added; matched shared audio for free' : '已新增单题，并自动免费匹配已有音频')
+              : (state.lang === 'en-US' ? 'Item added' : '已新增单题，如需朗读音频请手工点击「生成音频」'));
           } else {
+            const contentChanged = content !== String(existingItem.content || '').trim();
             existingItem.title = title;
             existingItem.content = content;
             existingItem.polyphone = polyphone;
-            if (isPub) existingItem.audio = nextAudio;
-            showToast(state.lang === 'en-US' ? 'Hot-update saved; learner progress 100% preserved' : '热更新已生效，100% 保留学习者既有复习进度');
+            if (showAudio && contentChanged && (existingItem.hasAudio || existingItem.audio === 'ready')) {
+              existingItem.ttsAudioStale = true;
+              showToast(state.lang === 'en-US' ? 'Text updated; existing audio kept. Regenerate when ready.' : '热更新已生效，已保留旧音频并提示按需重新生成');
+            } else {
+              showToast(state.lang === 'en-US' ? 'Hot-update saved; learner progress 100% preserved' : '热更新已生效，100% 保留学习者既有复习进度');
+            }
           }
           closeOverlays();
           render();
@@ -1582,6 +1783,135 @@ Here are my notes:\n[Paste your text here]`
           apply();
         }
       });
+    }
+
+    function openVoicePickerDrawer(group, item) {
+      if (!isReadingGroup(group) || !item) return;
+      const voices = getVoiceOptions(group);
+      const defaultId = voices.find(v => v.isDefault)?.id || voices[0].id;
+      let selectedVoiceId = item.voiceId && voices.some(v => v.id === item.voiceId) ? item.voiceId : defaultId;
+      let submitting = false;
+
+      const renderDrawerBody = () => {
+        const quotaRem = Math.max(0, state.ttsDailyLimit - state.ttsDailyUsed);
+        const isEmptyContent = !String(item.content || '').trim();
+        const isSameConfig = !item.ttsAudioStale && item.audio === 'ready' && item.voiceId === selectedVoiceId;
+        const willHitPool = isSharedPoolHit(item, selectedVoiceId);
+        const isQuotaBlocked = !willHitPool && quotaRem <= 0;
+        const disabled = submitting || isEmptyContent || isSameConfig || isQuotaBlocked;
+
+        return `
+          <div class="rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2 space-y-0.5">
+            <p class="text-xs font-semibold text-slate-900 truncate">${esc(item.title)}</p>
+            <p class="text-[11px] text-slate-500 line-clamp-1">${esc(item.content || '')}</p>
+          </div>
+
+          <div class="space-y-2">
+            ${voices.map(v => {
+              const active = v.id === selectedVoiceId;
+              return `
+                <button type="button" data-pick-voice="${v.id}" class="w-full min-h-[56px] rounded-xl border px-3.5 py-2.5 text-left flex items-center justify-between gap-2 transition ${active ? 'border-indigo-500 bg-indigo-50/70' : 'border-slate-200 bg-white hover:bg-slate-50'}">
+                  <div class="min-w-0 space-y-0.5">
+                    <div class="flex items-center gap-1.5">
+                      <span class="text-sm font-semibold ${active ? 'text-indigo-700' : 'text-slate-900'}">${esc(t(v.labelKey))}</span>
+                      ${v.isDefault ? `<span class="rounded-full bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">${esc(t('voiceDefaultTag'))}</span>` : ''}
+                    </div>
+                    <p class="text-[11px] text-slate-500">${esc(t(v.descKey))}</p>
+                  </div>
+                  <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${active ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white'}">
+                    ${active ? '<i data-lucide="check" class="w-3 h-3"></i>' : ''}
+                  </span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="rounded-xl bg-indigo-50/50 border border-indigo-100 px-3 py-2 text-[11px] text-indigo-950 flex items-start gap-1.5 leading-snug">
+            <i data-lucide="info" class="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5"></i>
+            <span>${esc(t('ttsQuotaLabel')(quotaRem, state.ttsDailyLimit))}</span>
+          </div>
+
+          ${isEmptyContent ? `
+            <p class="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700 flex items-start gap-1.5">
+              <i data-lucide="alert-circle" class="w-3.5 h-3.5 shrink-0 mt-0.5"></i>
+              <span>${esc(t('voiceEmptyContentTip'))}</span>
+            </p>
+          ` : ''}
+          ${!isEmptyContent && isSameConfig ? `
+            <p class="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800 flex items-start gap-1.5">
+              <i data-lucide="alert-triangle" class="w-3.5 h-3.5 shrink-0 mt-0.5"></i>
+              <span>${esc(t('voiceSameConfigTip'))}</span>
+            </p>
+          ` : ''}
+          ${!isEmptyContent && !isSameConfig && isQuotaBlocked ? `
+            <p class="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700 flex items-start gap-1.5">
+              <i data-lucide="alert-circle" class="w-3.5 h-3.5 shrink-0 mt-0.5"></i>
+              <span>${esc(t('ttsQuotaFullTip'))}</span>
+            </p>
+          ` : ''}
+
+          <div class="flex items-center gap-2 pt-1">
+            <button type="button" data-close-overlay="1" class="h-10 flex-1 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition">${esc(t('cancel'))}</button>
+            <button type="button" id="btn-voice-confirm" ${disabled ? 'disabled' : ''} class="h-10 flex-1 rounded-xl bg-indigo-600 text-xs font-semibold text-white hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed transition inline-flex items-center justify-center gap-1.5">
+              ${submitting ? `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>${esc(t('voicePickerMatching'))}</span>` : `<span>${esc(t('voicePickerConfirm'))}</span>`}
+            </button>
+          </div>
+        `;
+      };
+
+      const mount = () => {
+        openDrawer(t('voicePickerTitle'), renderDrawerBody());
+        const root = document.getElementById('drawer-root');
+        root?.querySelectorAll('[data-pick-voice]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            if (submitting) return;
+            selectedVoiceId = btn.dataset.pickVoice;
+            mount();
+          });
+        });
+        document.getElementById('btn-voice-confirm')?.addEventListener('click', () => {
+          if (submitting) return;
+          if (!String(item.content || '').trim()) { showToast(t('voiceEmptyContentTip')); return; }
+          if (!item.ttsAudioStale && item.audio === 'ready' && item.voiceId === selectedVoiceId) {
+            showToast(t('voiceSameConfigTip'));
+            return;
+          }
+          const matched = isSharedPoolHit(item, selectedVoiceId);
+          if (matched) {
+            submitting = true;
+            mount();
+            setTimeout(() => {
+              item.audio = 'ready';
+              item.hasAudio = true;
+              item.voiceId = selectedVoiceId;
+              item.ttsAudioStale = false;
+              closeOverlays();
+              render();
+              showToast(t('voicePoolMatchedToast'));
+            }, 800);
+            return;
+          }
+          if (state.ttsDailyUsed >= state.ttsDailyLimit) {
+            showToast(t('ttsQuotaFullTip'));
+            return;
+          }
+          state.ttsDailyUsed += 1;
+          item.audio = 'generating';
+          closeOverlays();
+          render();
+          showToast(t('voiceGenStartedToast'));
+          setTimeout(() => {
+            item.audio = 'ready';
+            item.hasAudio = true;
+            item.voiceId = selectedVoiceId;
+            item.ttsAudioStale = false;
+            render();
+            showToast(t('voiceGenDoneToast'));
+          }, 1800);
+        });
+      };
+
+      mount();
     }
 
     function syncLibNewItems(sourceGroupId, addedCount) {
@@ -1636,13 +1966,20 @@ Here are my notes:\n[Paste your text here]`
           if (group.items.length + toAdd.length > 300) {
             throw new Error(state.lang === 'en-US' ? 'Exceeds 300-item group limit' : '去重后累计题数超过 300 题上限');
           }
+          const showAudio = isReadingGroup(group);
+          const defaultVoice = getGroupLang(group) === 'en' ? 'EN_FEMALE_STANDARD' : 'ZH_FEMALE_STANDARD';
           toAdd.forEach((x, idx) => {
-            let audioState = 'draft';
-            if (group.status === 'published') {
-              if (state.ttsDailyUsed < state.ttsDailyLimit) { state.ttsDailyUsed += 1; audioState = 'pending'; }
-              else audioState = 'tomorrow';
-            }
-            group.items.push({ id: 'ap-' + Date.now() + '-' + idx, title: x.title, content: x.content, polyphone: x.polyphone || '', audio: audioState });
+            const matched = showAudio && isSharedPoolHit(x, defaultVoice);
+            group.items.push({
+              id: 'ap-' + Date.now() + '-' + idx,
+              title: x.title,
+              content: x.content,
+              polyphone: x.polyphone || '',
+              audio: matched ? 'ready' : 'none',
+              hasAudio: matched,
+              voiceId: matched ? defaultVoice : '',
+              ttsAudioStale: false
+            });
           });
           syncLibNewItems(group.id, toAdd.length);
           closeOverlays();
@@ -1859,14 +2196,18 @@ Here are my notes:\n[Paste your text here]`
         const g = getGroup(target.dataset.publish);
         if (!g.items.length) { showToast(state.lang === 'en-US' ? 'Add at least 1 item before publishing' : '请先添加至少 1 道有效题目后再发布'); return; }
         g.status = 'published';
+        const showAudio = isReadingGroup(g);
+        const defaultVoice = getGroupLang(g) === 'en' ? 'EN_FEMALE_STANDARD' : 'ZH_FEMALE_STANDARD';
         g.items.forEach(it => {
-          if (it.audio === 'draft') {
-            if (state.ttsDailyUsed < state.ttsDailyLimit) { state.ttsDailyUsed += 1; it.audio = 'pending'; }
-            else it.audio = 'tomorrow';
+          if (showAudio && !it.hasAudio && isSharedPoolHit(it, defaultVoice)) {
+            it.audio = 'ready';
+            it.hasAudio = true;
+            it.voiceId = defaultVoice;
+            it.ttsAudioStale = false;
           }
         });
         render();
-        showToast(state.lang === 'en-US' ? 'Published! You can now generate codes or add to your study' : '已发布并触发示范音生成，可分发 8 位码或一键加入我的学习');
+        showToast(state.lang === 'en-US' ? 'Published! You can now generate codes or add to your study' : '已发布，可分发 8 位码或一键加入我的学习（公用池命中自动免费匹配）');
         return;
       }
 
@@ -1944,28 +2285,22 @@ Here are my notes:\n[Paste your text here]`
         return;
       }
 
-      if (target.dataset.retryAudio) {
-        const id = target.dataset.retryAudio;
-        const cnt = state.audioRetryCount[id] || 0;
-        if (cnt >= 3) { showToast(t('retryAudioLimit')); return; }
-        if (state.ttsDailyUsed >= state.ttsDailyLimit) { showToast(t('ttsQuotaFullTip')); return; }
-        state.audioRetryCount[id] = cnt + 1;
-        state.ttsDailyUsed += 1;
-        const it = getGroup(state.activeGroupId).items.find(x => x.id === id);
-        if (it) it.audio = 'pending';
-        render();
-        showToast(state.lang === 'en-US' ? `Retry triggered (${cnt + 1}/3 this hour)` : `已触发重新生成音频（本小时 ${cnt + 1}/3）`);
+      if (target.dataset.toggleAudio) {
+        const g = getGroup(state.activeGroupId);
+        const it = g.items.find(x => x.id === target.dataset.toggleAudio);
+        if (it) toggleAudioPlayback(it);
         return;
       }
 
-      if (target.dataset.sandboxPlayDraft) {
-        const it = getGroup(state.activeGroupId).items.find(x => x.id === target.dataset.sandboxPlayDraft);
-        if (it) it.audio = 'ready';
-        render();
-        showToast(state.lang === 'en-US' ? 'On-demand draft audio generated & playing' : '已为本草稿单题按需生成并试听示范音');
+      if (target.dataset.openVoicePicker) {
+        const g = getGroup(state.activeGroupId);
+        const it = g.items.find(x => x.id === target.dataset.openVoicePicker);
+        if (it) openVoicePickerDrawer(g, it);
         return;
       }
+
       if (target.dataset.sandboxStep) {
+        stopAudioPlayback(false);
         const g = getGroup(state.activeGroupId);
         state.sandboxIndex = Math.max(0, Math.min(g.items.length - 1, state.sandboxIndex + Number(target.dataset.sandboxStep)));
         render();
@@ -1994,13 +2329,21 @@ Here are my notes:\n[Paste your text here]`
             if (x.content.length > 2000) throw new Error(state.lang === 'en-US' ? `items[${i}] exceeds 2,000 chars` : `第 ${i + 1} 题原文超过 2,000 字上限`);
           });
           const isPub = target.dataset.importSubmit === 'published';
+          const importedSubCat = parsed.subCategory || '古诗文诵读';
+          const isReadingImport = importedSubCat === '古诗文诵读' || importedSubCat === '英语诵读';
+          const defaultVoice = importedSubCat === '英语诵读' ? 'EN_FEMALE_STANDARD' : 'ZH_FEMALE_STANDARD';
           const newItems = parsed.items.map((x, i) => {
-            let audio = 'draft';
-            if (isPub) {
-              if (state.ttsDailyUsed < state.ttsDailyLimit) { state.ttsDailyUsed += 1; audio = 'pending'; }
-              else audio = 'tomorrow';
-            }
-            return { id: 'imp-' + Date.now() + '-' + i, title: x.title, content: x.content, polyphone: x.polyphone || '', audio };
+            const matched = isReadingImport && isSharedPoolHit(x, defaultVoice);
+            return {
+              id: 'imp-' + Date.now() + '-' + i,
+              title: x.title,
+              content: x.content,
+              polyphone: x.polyphone || '',
+              audio: matched ? 'ready' : 'none',
+              hasAudio: matched,
+              voiceId: matched ? defaultVoice : '',
+              ttsAudioStale: false
+            };
           });
           state.creatorGroups.unshift({
             id: 'tg-' + Date.now(),
@@ -2020,7 +2363,7 @@ Here are my notes:\n[Paste your text here]`
           state.view = 'creator';
           render();
           showToast(isPub
-            ? (state.lang === 'en-US' ? 'Validated & published!' : '校验通过并已发布（已触发示范音生成）')
+            ? (state.lang === 'en-US' ? 'Validated & published! Standard pool audio matched automatically.' : '校验通过并已发布（公用池标准音色已自动免费匹配，其余可手工生成）')
             : (state.lang === 'en-US' ? 'Validated & saved as draft' : '校验通过并已保存草稿'));
         } catch (err) {
           if (errBox) {

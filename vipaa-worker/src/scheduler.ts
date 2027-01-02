@@ -12,12 +12,6 @@ import {
   MEDIA_CLEANUP_ROUTE_PATH,
   MEDIA_CLEANUP_TIMEZONE,
 } from './jobs/mediaCleanup.job.js';
-import {
-  TTS_DEFERRED_SWEEP_CRON,
-  TTS_DEFERRED_SWEEP_JOB_KEY,
-  TTS_DEFERRED_SWEEP_ROUTE_PATH,
-  TTS_DEFERRED_SWEEP_TIMEZONE,
-} from './jobs/ttsDeferredSweep.job.js';
 import type { ScheduledJobSpec } from './jobs/types.js';
 
 export const WORKER_CRON_JOBS: ReadonlyArray<ScheduledJobSpec> = [
@@ -33,13 +27,6 @@ export const WORKER_CRON_JOBS: ReadonlyArray<ScheduledJobSpec> = [
     cronExpression: ACCOUNT_DELETION_COMPENSATION_CRON,
     timezone: ACCOUNT_DELETION_COMPENSATION_TIMEZONE,
     routePath: ACCOUNT_DELETION_COMPENSATION_ROUTE_PATH,
-    mode: 'sync',
-  },
-  {
-    jobKey: TTS_DEFERRED_SWEEP_JOB_KEY,
-    cronExpression: TTS_DEFERRED_SWEEP_CRON,
-    timezone: TTS_DEFERRED_SWEEP_TIMEZONE,
-    routePath: TTS_DEFERRED_SWEEP_ROUTE_PATH,
     mode: 'sync',
   },
 ];

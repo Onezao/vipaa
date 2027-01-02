@@ -116,10 +116,10 @@ describe('vipaa-worker internal HTTP routes', () => {
     await app.close();
   });
 
-  it('handles TTS task READY (200), FAILED (502 retryable), and invalid payload (400)', async () => {
+  it('handles TTS task READY (200), FAILED (200 to stop retries), and invalid payload (400)', async () => {
     const ttsGenerationHandler = jest
       .fn()
-      .mockResolvedValueOnce({ status: 'READY', audioKey: 'tts/a.mp3' })
+      .mockResolvedValueOnce({ status: 'READY', audioKey: 'tts/shared/hash123.mp3' })
       .mockResolvedValueOnce({ status: 'FAILED', errorCode: 'TTS_TIMEOUT' });
 
     const app = await createWorkerApp({
@@ -128,12 +128,14 @@ describe('vipaa-worker internal HTTP routes', () => {
     });
 
     const validPayload = {
-      taskGroupId: 'grp123456789',
-      taskId: 'tsk123456789',
-      stepId: 'stp123456789',
-      ttsTextHash: 'hash123',
+      jobId: 'job123456789',
+      assetId: 'ast123456789',
+      contentHash: 'hash123',
       text: 'Hello world',
-      voiceLocale: 'en-US',
+      locale: 'en-US',
+      voiceCode: 'EN_FEMALE_STANDARD',
+      providerVoice: 'bella_v3.1',
+      providerModel: 'qwen-audio-3.1-tts-flash',
     };
 
     const okRes = await app.inject({
@@ -151,8 +153,12 @@ describe('vipaa-worker internal HTTP routes', () => {
       headers: { 'x-task-relay-token': relayToken },
       payload: validPayload,
     });
-    expect(failRes.statusCode).toBe(502);
-    expect(failRes.json().ok).toBe(false);
+    expect(failRes.statusCode).toBe(200);
+    expect(failRes.json()).toEqual({
+      ok: false,
+      job: 'tts-generation',
+      result: { status: 'FAILED', errorCode: 'TTS_TIMEOUT' },
+    });
 
     const badRes = await app.inject({
       method: 'POST',
@@ -166,7 +172,7 @@ describe('vipaa-worker internal HTTP routes', () => {
     await app.close();
   });
 
-  it('returns 503 when optional tts-deferred-sweep handler is not configured', async () => {
+  it('no longer exposes retired tts-deferred-sweep route', async () => {
     const app = await createWorkerApp({ internalAuthSecrets: [relayToken] });
     const response = await app.inject({
       method: 'POST',
@@ -174,8 +180,7 @@ describe('vipaa-worker internal HTTP routes', () => {
       headers: { 'x-task-relay-token': relayToken },
       payload: {},
     });
-    expect(response.statusCode).toBe(503);
-    expect(response.json().error.code).toBe('TTS_DEFERRED_SWEEP_NOT_CONFIGURED');
+    expect(response.statusCode).toBe(404);
     await app.close();
   });
 });

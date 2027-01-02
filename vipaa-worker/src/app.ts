@@ -5,7 +5,6 @@ import { VIPAA_SCHEMA } from '@topeetop/vipaa-core';
 import type { AccountDeletionCompensationHandler } from './jobs/accountDeletionCompensation.job.js';
 import type { MediaCleanupHandler } from './jobs/mediaCleanup.job.js';
 import type { TtsGenerationHandler } from './jobs/ttsGeneration.job.js';
-import type { TtsDeferredSweepHandler } from './jobs/types.js';
 import { registerInternalJobsRoutes } from './routes/internalJobs.routes.js';
 
 export interface WorkerAppDependencies {
@@ -13,7 +12,6 @@ export interface WorkerAppDependencies {
   mediaCleanupHandler?: MediaCleanupHandler;
   accountDeletionCompensationHandler?: AccountDeletionCompensationHandler;
   ttsGenerationHandler?: TtsGenerationHandler;
-  ttsDeferredSweepHandler?: TtsDeferredSweepHandler;
   onClose?: () => Promise<void>;
 }
 
@@ -35,7 +33,6 @@ export async function createWorkerApp(
     mediaCleanupHandler: deps.mediaCleanupHandler,
     accountDeletionCompensationHandler: deps.accountDeletionCompensationHandler,
     ttsGenerationHandler: deps.ttsGenerationHandler,
-    ttsDeferredSweepHandler: deps.ttsDeferredSweepHandler,
   });
 
   if (deps.onClose) {

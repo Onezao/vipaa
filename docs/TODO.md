@@ -24,6 +24,9 @@
   - 已实现：`HomeView` 接 `GET /study/today-queue` 与 `GET /stats/overview?days=14`（进度 / 有效时长 / 连续天数 / 14 天热力条 / 待复习与今日新学分区 / 开始下一项 / 加练一组 / 订阅码兑换）；新增后端只读 `GET /api/vipaa/v1/study/tasks/:taskId`（创建者或有效订阅可读，热删任务 404，不返回答案字段）；`/study/:taskId` 会话容器（`StudySessionView.vue`）接管受控化 `StudyView.vue`，完成语音与拍图批改（预签名直传 → 提交批改 → 结果/进度提示/下次复习日期/书写评级 → 人工通过 → 再练 / 下一项 / 移至队尾）与 30s 有效时长心跳补报；任务库详情「开始学习」跳该组今日待办首项；修正 `VisionGradingRunner` 糊图高亮 1-based/0-based 索引错位；`vipaa-core` 升至 `0.1.10`。
   - 已补充 `e2e-live` 3 条 UI 级语音 / 拍图闭环用例（`journeys/j9-study-ui.spec.ts`：语音 100% 达标 + 下一项回首页、50 分 → 人工通过、拍图 100% + 糊图 422 高亮重拍）与新接口 401 / 403 / 404 安全用例（`security/01-authn`、`security/02-idor`）。
   - 未接（PRD 一期缺口，后续补）：离线草稿与恢复条；配额耗尽 / 熔断降级自查与同一题当日连续 2 次 `< 20%` 自查；剩余配额展示（需新增只读配额接口）；任务库篇目清单与单篇自由练习（[m1 §4.4](./prd/m1_content_and_distribution.md) 第 2 条 / [m2 §4.3](./prd/m2_review_queue_and_study.md)）；首页体验卡「一键加入并开练」；记录页「立即重练」；任务卡菜单「移至队尾」；示范音频 TTS 读 URL；录音 5 分钟自动停止与 10MB 提交前阻断（AC-M3-01）；「重新加入复习」；登录态持久化；Firefox `audio/webm` 录音（对象存储白名单未含）。
+- [ ] **基于生成音频时长计算单题预计耗时 & 背诵录音 1.5 倍自动停止**（关联：[m0b](./prd/m0b_shared_tts_audio.md) · [m1 §9.2](./prd/m1_content_and_distribution.md) · [m3 §4.1 / AC-M3-01](./prd/m3_ai_grading_and_override.md)）
+  - 单题的预计耗时（`estimated_duration_sec`）根据已生成/绑定的示范朗读音频秒数计算（无音频或无法解析时长时回退既有估算逻辑）。
+  - 学习者背诵录音时，达到该预计秒数的 **1.5 倍**即自动停止录音并提示可提交（与现有单次 5 分钟硬上限取较小值）。
 - [ ] **生产构建验证与分支合并**
   - 已补齐 Zero-Install Dockerfile（backend/worker/frontend）与 `scripts/build-prod-obfuscated.mjs`，并验证 `esbuild --minify` + `javascript-obfuscator` 双包打包混淆通过（零 SourceMap）。
   - 待用户确认后合并当前特性分支回 `main`（并按需执行 `npm run core:sync`）。

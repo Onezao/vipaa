@@ -5,11 +5,11 @@
 | 字段 | 说明 |
 | :--- | :--- |
 | **层级与定位** | Layer 2 — 核心业务域 TDD（1:1 映射 M1 PRD，复用于 L1 底座） |
-| **覆盖模块 / PRD** | [m1_content_and_distribution.md](../prd/m1_content_and_distribution.md) |
-| **依赖底座 TDD** | [tdd_00_platform_and_schema.md](./tdd_00_platform_and_schema.md)（Schema 与共享组件） · [tdd_01_frontend_pwa_shell.md](./tdd_01_frontend_pwa_shell.md)（前端外壳与 L1 脏表单保护） |
+| **覆盖模块 / PRD** | [m1_content_and_distribution.md](../prd/m1_content_and_distribution.md) · 接入 [m0b_shared_tts_audio.md](../prd/m0b_shared_tts_audio.md) |
+| **依赖底座 TDD** | [tdd_00_platform_and_schema.md](./tdd_00_platform_and_schema.md)（17 表 Schema 与含 `SharedTtsService` 的 6 大共享组件） · [tdd_01_frontend_pwa_shell.md](./tdd_01_frontend_pwa_shell.md)（前端外壳与 L1 脏表单保护） |
 | **关联架构规范** | [TDD_STANDARDS.md](../TDD_STANDARDS.md) · [BUSINESS_RULES.md](../BUSINESS_RULES.md) · [CODING_STANDARDS.md](../CODING_STANDARDS.md) |
-| **文档状态** | 已通过 Red-Team 复审 · 封板待实施 (Approved) · 2027-01-01 增补科目受控清单（待复审） |
-| **创建与更新日期** | 2026-12-27（初稿并经 Red-Team 复审修订：TTS 增加 `tts_text_hash` CAS 防乱序覆盖与 `SKIP LOCKED` 补齐防重、物理删组收紧至历史订阅数为 0 防孤儿、兑换码补频控、300 题 Multi-Row 批插 + 写接口 `Idempotency-Key`、补 `reorder` 与 `yaml` v2 选型）；2027-01-01 增补：科目受控清单 11 项必填 + `DRAFT`-only 可改 + 服务端强校验、新增组元信息 `PATCH` 端点、任务库「3 胶囊 + 更多科目抽屉」筛选、`migration_v005` 存量归一化与 `CHECK` 约束（详见 §5.6） |
+| **文档状态** | 已通过 Red-Team 复审 · 封板待实施 (Approved) · 2027-01-01 增补科目受控清单 · 2027-01-02 增补任务管理页单题选音色生成、音频图标就地互斥试听与 M0B 公用去重池集成（已通过 Red-Team 复审收敛） |
+| **创建与更新日期** | 2026-12-27（初稿并经 Red-Team 复审修订：物理删组收紧至历史订阅数为 0 防孤儿、兑换码补频控、300 题 Multi-Row 批插 + 写接口 `Idempotency-Key`、补 `reorder` 与 `yaml` v2 选型）；2027-01-01 增补：科目受控清单 11 项必填 + `DRAFT`-only 可改 + 服务端强校验、新增组元信息 `PATCH` 端点、任务库「3 胶囊 + 更多科目抽屉」筛选、`migration_v005` 存量归一化与 `CHECK` 约束（详见 §5.6）；2027-01-02 增补 & Red-Team 收敛：示范朗读音频改为导入/发布批量免费匹配 [M0B](./tdd_00_platform_and_schema.md#66-组件六公用语音合成与内容指纹去重底座-sharedttsservice--对齐-m0b-prd) 公用池（`tryAutoMatchReadyAssetsBatch` 零 N+1）+ 未命中手动单题选音色按需触发（废止 `DEFERRED_TOMORROW` 与 `00:10` 定时补齐），新增 `GET /tts/voices`、`GET .../tasks/tts-status` 轻量轮询与统一 `POST .../tts/generate` 契约，补齐投递失败补偿、180s 超时自动释放、删题回调容错与任务管理页互斥试听（详见 §4.3、§5.1、§5.5） |
 
 ---
 
@@ -17,7 +17,7 @@
 
 M1 是 Vipaa 纯 UGC 架构的内容供给与分发中枢：同一注册账号既是学习者，也可直接进入底栏「创作」Tab 生产学习任务组、通过 8 位订阅码定向分享给同学或家人，并持续对已发布任务组追加新题或热更新勘误。学习者则通过官方冷启动体验卡或 8 位订阅码将任务组加入「任务库」书架，支持置顶优先推送、单篇自由练习及无痛移出/恢复学习。
 
-本 TDD 完全建立在 [tdd_00_platform_and_schema.md](./tdd_00_platform_and_schema.md) 已封板的 15 张表与共用组件之上（**不新增额外业务表**），重点解决 JSON/YAML 安全解析与精准报错、批量追加自动去重、热更新保进度与大改防呆、订阅码高并发防超卖、TTS 异步配额顺延，以及退订/物理删除的严格数据一致性边界。
+本 TDD 完全建立在 [tdd_00_platform_and_schema.md](./tdd_00_platform_and_schema.md) 已封板的 17 张表与 6 大共用组件之上（**M1 本身不新增业务表**），重点解决 JSON/YAML 安全解析与精准报错、批量追加自动去重、热更新保进度与大改防呆、订阅码高并发防超卖、接入 M0B 公用 TTS 去重池与任务管理页单题选音色/就地试听，以及退订/物理删除的严格数据一致性边界。
 
 ---
 
@@ -29,7 +29,7 @@ M1 是 Vipaa 纯 UGC 架构的内容供给与分发中枢：同一注册账号�
 | **热更新勘误误改成全新篇目** | 静默替换整首古诗却沿用旧进度，导致学生“名义已掌握、实则未背过” | 单题热更新默认 100% 保留 `task_progress` 与历史记录；后端检测正文编辑距离改动 **`> 50%`** 时强制返回二次确认拦截码 |
 | **限额订阅码高并发超卖** | 限额 1 人的一次性码被微信群多人同时点击兑换，被超额兑出 3 份 | 短事务内用单条原子条件更新语句推进 `used_count` 与 `EXHAUSTED` 状态，先检重复订阅再扣次数 |
 | **唯一订阅者退订后被创作者物理删组** | 退订者收进「已移出」期望随时恢复，若退订将计数减为 0 触发物理删组则产生死链 | 明确 `task_groups.subscriber_count` 为**累计曾订阅去重人数**（仅首次订阅 `+1`，退订/恢复不减不重加），物理删组仅允许 `DRAFT` 或累计 `subscriber_count = 0` |
-| **草稿期反复修改空耗 TTS 费用** | 创作者调草稿每存一次全量生成 100 题示范音，打爆百炼配额与成本 | 草稿仅预览沙盒单题按需点播；发布/追加/改朗读正文时异步批生成，受 `50 题/日` 配额约束，超限置 `DEFERRED_TOMORROW` 次日补齐，绝不阻断发布与学习 |
+| **重复经典篇目空耗 TTS 费用与无声体验** | 批量导入/草稿期自动全量合成打爆配额；同首经典古诗跨创作者重复付费合成；删题误删共享音频 | 接入 L1 `SharedTtsService`（`规范化文本 + 语言 + 预置音色` 指纹去重，一期不含多音字）：导入/新增/发布仅免费静默匹配公用池 `READY` 音频（零外部调用）；未命中由创作者在任务管理页单题选音色手动触发（命中免配额、新合成受 `50 次/日` 与 `3 次/h` 限制）；删题只解绑引用不删共享资产 |
 | **科目自由文本导致筛选漏项与脏值** | 同一科目出现 `语文` / `chinese` / `literature` 等同义异值，任务库筛选只能靠子串匹配导致漏项，二期大厅检索与统计口径不可信 | 科目改为**受控清单**（10 学科 + `OTHER` 共 11 项 code）必填，新建/修改由服务端强校验（`vipaa-core` 单一真源）；存量取值经幂等迁移归一化，前端对清单外值兜底归 `OTHER`，不阻断学习（详见 §5.6） |
 
 ---
@@ -37,10 +37,10 @@ M1 是 Vipaa 纯 UGC 架构的内容供给与分发中枢：同一注册账号�
 ## 3. 范围定义 (Scope)
 
 ### 3.1 本期交付范围 (`In Scope — Phase 1 MVP`)
-- **任务组与单题全生命周期**：表单新建与 JSON/YAML 批量导入（`≤ 50` 组、`≤ 300` 题/组、`≤ 2,000` 字/题）、发布后永久锁定大类/小类/类型、热更新（含 `>50%` 改动确认）、单题与批量追加自动去重、逻辑删单题（保留至少 1 题与快照）、物理删草稿/0 订阅组、下架与创作者主动重上架、预览沙盒（仅草稿按需点播 TTS，不调付费 ASR/VLM、不写打卡记录）。
+- **任务组与单题全生命周期**：表单新建与 JSON/YAML 批量导入（`≤ 50` 组、`≤ 300` 题/组、`≤ 2,000` 字/题）、发布后永久锁定大类/小类/类型、热更新（含 `>50%` 改动确认）、单题与批量追加自动去重、逻辑删单题（保留至少 1 题与快照）、物理删草稿/0 订阅组（仅解绑共享音频引用，严禁删共享资产）、下架与创作者主动重上架、预览沙盒（试听已生成示范音，不自动触发 TTS、不调付费 ASR/VLM、不写打卡记录）。
 - **8 位订阅码受控分发**：生成（单组最多 `20` 个 `ACTIVE` 码，排除 `0/O/1/I`）、作废、高并发防超卖兑换、仅向创作者返回匿名计数（严禁泄露任何学习者明细）。
 - **冷启动体验与「任务库」书架**：内置 1–2 套 10+ 岁官方体验组一键加入并直达第 1 题沉浸页；任务库筛选、实时有效题数掌握进度、`+N 新题` 未读角标与消退、最多置顶 `2` 组、移出至折叠「已移出」区与一键恢复学习。
-- **TTS 示范朗读异步流水线**：通过 `@topeetop/task-relay-client` 投递至 `vipaa-worker`，落实 `50 题/日` 创作者配额、次日补齐、失败单题 `≤ 3 次/小时` 手动重试与私有桶短期 GET 签名播放。
+- **TTS 示范朗读公用去重集成与任务管理页试听（仅 `古诗文诵读` / `英语诵读`）**：新建/导入/追加/发布时静默免费匹配 `M0B` 公用池默认标准音色音频；任务管理页单题卡片展示音频图标（支持就地互斥播放/暂停试听）与四态按钮（`生成音频` / `音频生成中` / `重新生成音频` / `重试生成`），点击弹出平台预置音色选择面板并调用 `SharedTtsService`（命中免配额、未命中经 `@topeetop/task-relay-client` 异步合成，重生成失败保旧音频，改原文不自动合成仅置 `tts_audio_stale` 提示）。
 - **科目受控清单与筛选**：新建/导入科目必填且取值限于 11 项受控 code（服务端强校验）；科目仅 `DRAFT` 态可改、`PUBLISHED` 永久锁定（新增组元信息 `PATCH` 端点承载）；任务库科目筛选为「常驻 `全部 / 语文 / 英语` 三胶囊 + 「更多科目」抽屉单选」，清单外取值统一归入 `OTHER`。
 
 ### 3.2 本期范围外 (`Out of Scope — Phase 1`)
@@ -49,6 +49,7 @@ M1 是 Vipaa 纯 UGC 架构的内容供给与分发中枢：同一注册账号�
 - 二期多步骤模板编辑器（一期固定单步骤 `step_template_key = 'SINGLE_STEP'`，`task_steps` 写 1 条 `step_order = 1`）。
 - 科目「其他」展开自定义自由文本输入、科目与小类/类型的联动约束、任务库科目多选筛选（均对齐 M1 PRD §7）。
 - 科目清单的运营侧动态配置入口（本期清单为编译期常量，扩充随版本发布）。
+- 自定义本地音频上传、声音克隆、全组一键批量生成缺失音频入口，以及 M0B 二期项（多音字介入 TTS、多用户并发合并订阅推送 `MERGED_IN_FLIGHT`、180 天零引用自动冷清理、前端音频纠错质检面板）。
 
 ---
 
@@ -58,10 +59,10 @@ M1 是 Vipaa 纯 UGC 架构的内容供给与分发中枢：同一注册账号�
 
 | 领域服务 (`vipaa-core`) | 职责边界 | 涉及 `tdd_00` 表（经对应 Mapper） |
 | :--- | :--- | :--- |
-| **`TaskGroupService`** | 任务组创建、JSON/YAML 解析校验、发布锁字段、热更新、批量追加去重、逻辑删题、删组/下架/重上架、科目受控清单校验与 `DRAFT`-only 守卫 | `task_groups`、`tasks`、`task_steps`、`compliance_audit_logs` |
+| **`TaskGroupService`** | 任务组创建、JSON/YAML 解析校验、发布锁字段、热更新（改朗读正文置 `tts_audio_stale` 不自动合成）、批量追加去重、逻辑删题、删组/下架/重上架、科目受控清单校验与 `DRAFT`-only 守卫；导入/新增/发布时调用 `SharedTtsService.tryAutoMatchReadyAssetsBatch()` 批量免费静默绑定已有公用音频（零 N+1） | `task_groups`、`tasks`、`task_steps`、`compliance_audit_logs`（+ 只读调用 `SharedTtsService`） |
 | **`SubscriptionCodeService`** | 8 位订阅码防碰撞生成、手动作废、原子防超卖兑换（联动订阅创建/恢复） | `subscription_codes`、`subscriptions`、`task_groups`、`compliance_audit_logs` |
 | **`SubscriptionLibraryService`** | 官方体验组一键加入、任务库书架聚合（实时分母 + `+N 新题`）、置顶 `≤ 2` 组校验、移出与折叠恢复、书架条目输出 `subject` code（清单外值由前端兜底归 `OTHER`） | `subscriptions`、`task_groups`、`tasks`、`task_progress` |
-| **`TtsGenerationService`** | 示范音按需点播、发布/追加/改文入队、`50 题/日` 配额与全站成本联动、单题 `3 次/h` 重试及次日补齐 | `task_steps`、`daily_ai_quotas`、`daily_global_ai_costs`、`system_configs` |
+| **`TaskAudioService`**（薄业务门面 + M1 Hook） | 校验任务组小类（仅 `古诗文诵读` / `英语诵读`）与创作者/订阅者 IDOR 权限；托管任务管理页单题选音色触发、同配置防呆、轻量状态查询（含 180s 惰性超时回收）、180s 短期试听 URL 鉴权签发，并作为 `TtsJobCompletionHook` 注册进 L1 `SharedTtsService`（同事务 CAS 回写步骤绑定、删题 0 行静默容错、失败保留旧 `tts_audio_asset_id`） | `task_groups`、`tasks`、`task_steps`、`subscriptions`（+ 委托 L1 `SharedTtsService` 读写 `tts_audio_assets` / `tts_generation_jobs` / `daily_ai_quotas` / `daily_global_ai_costs`） |
 
 ### 4.2 订阅码防超卖兑换与恢复进度时序
 
@@ -95,18 +96,25 @@ sequenceDiagram
     end
 ```
 
-### 4.3 示范朗读 TTS 异步生成、配额顺延与次日补齐流
+### 4.3 示范朗读 TTS 公用池自动匹配与单题选音色按需生成流
 
 ```mermaid
 flowchart LR
-    TRIG["触发源<br/>① 预览沙盒单题点播 (草稿)<br/>② 发布 / 新增 / 批量追加<br/>③ 热更新修改朗读正文"] --> CHECK{"是否 voice_recite<br/>且朗读正文变化?"}
-    CHECK -- 否 --> SKIP["无需生成/复用既有音频"]
-    CHECK -- 是 --> QUOTA{"检查创作者日配额<br/>(默认 50 题/日)<br/>与全站成本熔断"}
-    QUOTA -- "超限或全站熔断" --> DEFER["写 task_steps:<br/>tts_status = DEFERRED_TOMORROW<br/>(绝不阻断发布与学习)"]
-    QUOTA -- "额度充足" --> ENQ["原子扣减 tts_generated_count<br/>置 PENDING + 写 tts_text_hash → 投递 TaskRelay"]
-    ENQ --> WK["vipaa-worker 消费<br/>调用百炼 TTS (超长按句分段) → 传私有桶<br/>CAS 写回 (WHERE tts_text_hash 匹配) + READY<br/>累加 daily_global_ai_costs"]
-    WK -- "上游失败" --> FAIL["置 FAILED (支持每小时 ≤3 次手动重试)"]
-    CRON["vipaa-worker 每日<br/>北京时间 00:10 定时任务"] -. "FOR UPDATE SKIP LOCKED 抢占 DEFERRED_TOMORROW" .-> QUOTA
+    AUTO["新建 / 批量导入 / 追加 / 发布<br/>(仅古诗文诵读 & 英语诵读)"] --> MATCH["SharedTtsService.tryAutoMatchReadyAssetsBatch<br/>(单次批查：规范化正文 + 语言 + 默认标准音色)"]
+    MATCH -- "命中 READY" --> AUTOBIND["静默免费绑定 tts_audio_asset_id<br/>tts_status=READY · 批记 CACHE_HIT (0配额)"]
+    MATCH -- "未命中" --> STAYNONE["保持 tts_status=NONE<br/>(严禁自动发起外部 TTS)"]
+
+    MAN["任务管理页手动点击<br/>生成音频 / 重新生成 / 重试<br/>(草稿 & 已发布均支持)"] --> VOICE["弹窗查 GET /tts/voices<br/>选预置音色 + 展示剩余配额"]
+    VOICE --> SAME{"正文未变且音色与<br/>当前已绑定资产一致?"}
+    SAME -- 是 --> HINTSAME["409 TTS_AUDIO_ALREADY_CURRENT<br/>提示切换其他音色再生成"]
+    SAME -- 否 --> REQ["SharedTtsService.requestManualSynthesis<br/>(先惰性回收超时作业) SHA-256(locale+voice+text)"]
+    REQ -- "命中 READY (0配额/穿透熔断)" --> FASTBIND["<1s 绑定 tts_audio_asset_id<br/>tts_status=READY · tts_audio_stale=false"]
+    REQ -- "未命中/FAILED" --> GUARD{"原文非空 & 日配额<50<br/>& 单题小时<3 & 未全站熔断?"}
+    GUARD -- 否 --> REJECT["返回明确错误码<br/>(不阻塞发布与学习)"]
+    GUARD -- 是 --> ENQ["原子扣 1 次配额 · 守卫 UPSERT 资产 GENERATING<br/>步骤写 tts_pending_job_id (+180s租约)<br/>(保留既有 tts_audio_asset_id) → 投递 TaskRelay<br/>(投递失败立即补偿置 FAILED)"]
+    ENQ --> WK["vipaa-worker 消费<br/>百炼 TTS (透传 providerVoice) → 上传<br/>tts/shared/{content_hash}.mp3"]
+    WK -- 成功 --> DONE["资产转 READY · 作业 SUCCEEDED<br/>同事务 Hook CAS 回写步骤 (删题0行静默容错)<br/>更新 tts_audio_asset_id + READY + stale=false"]
+    WK -- 失败 --> FAIL["资产/作业转 FAILED · 返回 200 终止队列重试<br/>Hook 置步骤 FAILED + 清 pending_job_id<br/>(保留旧 tts_audio_asset_id 仍可试听)"]
 ```
 
 ---
@@ -122,19 +130,20 @@ flowchart LR
 | **创作管理** | `GET /api/v1/creator/task-groups` | 当前账号任务组列表 `{ groups }`（永久主管理员额外包含全部官方入门组；普通创作者仅返回本人创建组） |
 | | `POST /api/v1/creator/task-groups` | 表单建草稿或 JSON/YAML 批量导入（`mode: 'DRAFT' \| 'PUBLISH'`；支持 `Idempotency-Key` 防弱网双击；单事务 Multi-Row 批插；校验未删总组数 `≤50`（含 `DRAFT/PUBLISHED/TAKEDOWN`）、`≤300` 题、`≤2000` 字；`subject` **必填**且必须为受控清单 11 项 code 之一，否则 `400 TASK_GROUP_VALIDATION_FAILED` + `field_path: 'subject'`） |
 | | `PATCH /api/v1/creator/task-groups/:groupId` | 组级元信息局部更新（字段守卫矩阵：`subject` **仅 `DRAFT` 可改**，`PUBLISHED`/`TAKEDOWN` 返 `409 SUBJECT_LOCKED_AFTER_PUBLISH`；`title`、`min_review_rounds` 允许 `PUBLISHED` 热更新且 100% 保留订阅者进度；`category`/`sub_category`/`group_type`/`visibility` 一律拒改；非创建者 `403`） |
-| | `POST /api/v1/creator/task-groups/:groupId/publish` | 草稿正式发布（校验有效题 `≥1`、锁大类/小类/类型、普通用户强制 `PRIVATE`、触发 TTS 入队、写审计） |
+| | `POST /api/v1/creator/task-groups/:groupId/publish` | 草稿正式发布（校验有效题 `≥1`、锁大类/小类/类型/科目、普通用户强制 `PRIVATE`、对未绑定朗读题静默免费匹配 M0B 公用池已有音频且不自动发起外部 TTS、写审计） |
 | | `POST /api/v1/creator/task-groups/:groupId/takedown` | 创作者主动下架（停用全部 `ACTIVE` 码，保留已订阅者进度与历史） |
 | | `POST /api/v1/creator/task-groups/:groupId/republish` | 仅 `takedown_reason = 'CREATOR'` 允许重新上架 |
-| | `DELETE /api/v1/creator/task-groups/:groupId` | 物理删除（严格限定 `DRAFT` 或 `PUBLISHED` 且 `subscriptions` 历史总行数为 `0`（含创作者本人）；同事务锁行防并发订阅交错） |
-| **单题与追加** | `GET /api/v1/creator/task-groups/:groupId/tasks` | 题目管理清单（仅返回 `ACTIVE` 题，固定 `ORDER BY sort_order ASC, id ASC` 及各步 `tts_status`） |
-| | `POST /api/v1/creator/task-groups/:groupId/tasks` | 单题新增（支持 `Idempotency-Key` 防重；草稿/已发布通用，同步更新 `active_task_count`、`latest_task_added_at` 与 TTS 入队） |
-| | `POST /api/v1/creator/task-groups/:groupId/tasks/batch-append` | 已发布组 JSON/YAML 批量追加（单事务 Multi-Row 批插；支持 `dry_run` 预检返回 `duplicate_count` / `new_count`，去重后总数 `≤300`） |
-| | `PATCH /api/v1/creator/task-groups/:groupId/tasks/:taskId` | 单题编辑/热更新（已发布组正文变更 `>50%` 需 `confirm_large_diff: true`；同事务重算去重哈希、更新 `tts_text_hash` 并写审计快照） |
+| | `DELETE /api/v1/creator/task-groups/:groupId` | 物理删除（严格限定 `DRAFT` 或 `PUBLISHED` 且 `subscriptions` 历史总行数为 `0`（含创作者本人）；同事务锁行防并发订阅交错；**仅解除单题 `tts_audio_asset_id` 引用，严禁删除 M0B 共享音频资产**） |
+| **单题与追加** | `GET /api/v1/creator/task-groups/:groupId/tasks` | 题目管理清单（仅返回 `ACTIVE` 题，固定 `ORDER BY sort_order ASC, id ASC`；朗读类附 `tts_status`（`NONE`/`GENERATING`/`READY`/`FAILED`）、`has_audio`、`tts_voice_code`、`tts_audio_duration_ms`、`tts_audio_stale`） |
+| | `POST /api/v1/creator/task-groups/:groupId/tasks` | 单题新增（支持 `Idempotency-Key` 防重；草稿/已发布通用，同步更新 `active_task_count`、`latest_task_added_at`；朗读类静默免费匹配 M0B 公用池默认音色，未命中不自动合成） |
+| | `POST /api/v1/creator/task-groups/:groupId/tasks/batch-append` | 已发布组 JSON/YAML 批量追加（单事务 Multi-Row 批插；支持 `dry_run` 预检返回 `duplicate_count` / `new_count`，去重后总数 `≤300`；朗读类批量免费匹配 M0B 公用池，未命中不自动合成） |
+| | `PATCH /api/v1/creator/task-groups/:groupId/tasks/:taskId` | 单题编辑/热更新（已发布组正文变更 `>50%` 需 `confirm_large_diff: true`；同事务重算去重哈希并写审计快照；**改朗读正文不自动触发外部 TTS**，若已有绑定音频仅置 `tts_audio_stale = true`；改标题/题序/多音字不影响音频绑定） |
 | | `PUT /api/v1/creator/task-groups/:groupId/tasks/reorder` | 批量重排题序（传入有序 `task_ids[]`，单事务原子重写连续 `sort_order`，彻底杜绝序号碰撞） |
-| | `DELETE /api/v1/creator/task-groups/:groupId/tasks/:taskId` | 草稿物理删；已发布逻辑置 `REMOVED`（校验 `active_task_count > 1` 防删空、同步减计数、写审计） |
-| **示范音与预览** | `POST /api/v1/creator/tasks/:taskId/steps/:stepId/tts/generate` | 草稿预览沙盒按需点播单题示范音（计入创作者当日 50 题配额） |
-| | `POST /api/v1/creator/tasks/:taskId/steps/:stepId/tts/retry` | 仅 `FAILED` 态手动重试（校验北京时间 `tts_retry_hour` 每小时 `≤3` 次 + 当日配额） |
-| | `GET /api/v1/tasks/:taskId/steps/:stepId/tts-url` | 创作者本人或已订阅学习者按需签发 180 秒私有桶 GET URL（未就绪返回状态码允许前端直接跳过开练） |
+| | `DELETE /api/v1/creator/task-groups/:groupId/tasks/:taskId` | 草稿物理删（仅解除音频引用不删 M0B 共享资产）；已发布逻辑置 `REMOVED`（校验 `active_task_count > 1` 防删空、同步减计数、写审计） |
+| **示范音与预览** | `GET /api/v1/tts/voices` | 按 `locale`（`zh-CN` \| `en-US`）返回启用中的平台预置音色目录（含 `voice_code`、`is_default`）及当前账号当日真实合成配额摘要（`used_count` / `daily_limit` / `remaining_count`） |
+| | `GET /api/v1/creator/task-groups/:groupId/tasks/tts-status` | 轻量音频状态轮询端点（仅返回 `ACTIVE` 题的 `{ task_id, step_id, tts_status, has_audio, tts_voice_code, tts_audio_duration_ms, tts_audio_stale }`，不含 2,000 字正文，彻底避免 300 题大组 2MB 轮询流量风暴；读取前顺带惰性回收已超 180s 租约的僵死 `GENERATING` 作业） |
+| | `POST /api/v1/creator/tasks/:taskId/steps/:stepId/tts/generate` | 统一手动触发「生成音频 / 重新生成音频 / 重试生成」（Body: `{ voice_code }`；仅限朗读类组，草稿/已发布均支持；触发前先惰性回收超时作业；同配置返 `409 TTS_AUDIO_ALREADY_CURRENT`；未超时生成中返 `409 TTS_GENERATION_IN_PROGRESS`；命中公用池返 `200 { mode: 'CACHE_HIT', tts_status: 'READY', ... }` 免扣配额；未命中返 `202 { mode: 'SYNTHESIZING', job_id, tts_status: 'GENERATING' }`） |
+| | `GET /api/v1/tasks/:taskId/steps/:stepId/tts-url` | 创作者本人或已订阅学习者按需签发 180 秒私有桶 GET URL（指向绑定 `tts_audio_asset_id` 的 `tts/shared/{content_hash}.mp3`；未绑定时返回 `{ status, audio_url: null }` 允许前端直接跳过开练） |
 | **订阅码分发** | `GET /api/v1/creator/task-groups/:groupId/codes` | 查看该组订阅码列表与匿名已用次数（严禁返回任何学习者账号/昵称/成绩） |
 | | `POST /api/v1/creator/task-groups/:groupId/codes` | 生成 8 位订阅码（支持 `Idempotency-Key` 防重；校验组 `PUBLISHED` 且当前 `ACTIVE` 码 `< 20`） |
 | | `POST /api/v1/creator/task-groups/:groupId/codes/:codeId/revoke` | 手动作废订阅码（不影响已兑换学习者） |
@@ -178,12 +187,20 @@ flowchart LR
 - 创作者侧所有查询接口（任务组详情、订阅码列表）**严禁 JOIN `user_profiles` / `task_progress` / `attempt_records` 返回其他学习者的任何身份或成绩字段**，物理兑现纯 UGC 匿名统计红线。
 - **永久主管理员管理官方入门组**：`vipaa.user_profiles.is_permanent_root_admin = true` 账号（`db-schema/migration_v004_starter_admin.sql` 按 `tauth.users.email = superadmin@topee.top` 幂等锚定；`tauth.users` 不存在时安全跳过）的 `GET /creator/task-groups` 额外返回全部 `is_official_starter = true` 组；`TaskGroupService` 与 `SubscriptionCodeService` 对 `is_official_starter = true` 组的归属校验放行永久主管理员，其余账号越权仍返回 `403 TASK_GROUP_FORBIDDEN`。
 
-### 5.5 示范朗读 TTS 版本 CAS、分段合成与失败兜底
-- **版本哈希与 CAS 防乱序覆盖**：`vipaa.task_steps.tts_text_hash`（`CHAR(16)`）按规范化的「朗读正文 + 多音字覆写表（`polyphone_overrides`）」取 SHA-256 前 16 位；若热更新仅改标题/题序导致 `tts_text_hash` 未变则直接复用既有音频、不扣 TTS 配额；私有桶对象路径 `tts/{task_group_id}/{task_id}/{step_id}_{tts_text_hash}.mp3`；`vipaa-worker` 合成回写时强制带 **CAS 条件 `WHERE id = :stepId AND tts_text_hash = :expectedHash`**（若创作者中途再次改文导致哈希已变，静默丢弃过期音频并清理该临时对象，绝不发生旧音频覆盖新音频）；
-- **多副本定时补齐防重**：每日北京时间 `00:10` Worker 扫描 `DEFERRED_TOMORROW` 必须经 **`FOR UPDATE SKIP LOCKED`** 原子翻转为 `PENDING` 并先完成创作者配额校验，杜绝多副本重复投递与双倍扣配额；
-- **超长正文分段与配额兜底**：若单题正文（最高 2,000 字）超出百炼单次 TTS 字符上限，Worker 按句末标点自动分段合成并顺序拼接为单一音频文件；创作者当日配额默认 `50` 题（`vipaa.system_configs.creator_daily_tts_limit`），单题 `FAILED` 手动重试按北京时间小时键 `tts_retry_hour` 校验 `tts_retry_count < 3`；全站每日成本熔断生效时新触发 TTS 置 `DEFERRED_TOMORROW`，绝不阻塞发布与学习者直接背诵。
+### 5.5 示范朗读 TTS 绑定契约、就地试听与 M0B 公用池衔接
+- **小类与语言映射守卫**：仅 `sub_category IN ('ANCIENT_POETRY_RECITE', 'ENGLISH_RECITE')`（对应 `capability_key = 'voice_recite'`）的任务组允许调用音频生成与试听接口，自动映射 `locale` 为 `zh-CN` / `en-US`；非朗读类任务组前端隐藏音频图标与生成按钮，后端直接拒返 `400 TTS_UNSUPPORTED_SUBCATEGORY`。
+- **双指针分离保旧音频、防卡死租约与回写 CAS**：`vipaa.task_steps` 通过 `tts_audio_asset_id`（始终指向最近一次可用的 `READY` 共享音频）与 `tts_pending_job_id`（当前在途作业 ID）解耦：
+  - 发起「重新生成音频」进入 `GENERATING` 或回调 `FAILED` 时，**不清空既有 `tts_audio_asset_id`**，确保重生成期间及失败后任务卡与学习端仍可继续播放原可用音频（满足 `AC-M1-24`）；
+  - 借助 `SharedTtsService` 的投递失败即时补偿与 `tts_generation_jobs.expires_at (+180s)` 惰性超时回收，杜绝 TaskRelay 投递抖动或 Worker 崩溃导致步骤永卡 `GENERATING`；
+  - Worker 成功回写通过已注册的 M1 `TtsJobCompletionHook` 在同一短事务内带 **CAS 条件 `WHERE id = :stepId AND tts_pending_job_id = :jobId`** 原子更新 `tts_audio_asset_id = :assetId`、`tts_status = 'READY'`、`tts_pending_job_id = NULL`、`tts_audio_stale = FALSE`；若步骤在生成期间已被物理删除导致影响 0 行，Hook **静默返回、绝不抛错回滚**，确保已付费生成的共享资产正常沉淀；Worker 失败回调吞错后向 TaskRelay 返回 `200` 终止队列重试，由创作者按需手动重试。
+- **热更新陈旧标记（`tts_audio_stale`）**：热更新单题保存时，仅当规范化朗读正文（`normalizeTtsText`）发生实质变化且当前已存在 `tts_audio_asset_id` 时置 `tts_audio_stale = TRUE`（前端卡片展示“原文已更新，建议重新生成音频”），不自动触发外部 TTS；仅修改标题、题序或 `polyphone_overrides` 时不置位。
+- **前端任务管理页就地互斥试听与轻量轮询契约**：
+  - 任务管理页维护**单一页面级音频播放控制器**（全局仅 1 个激活 `HTMLAudioElement`）：仅 `has_audio === true` 的任务卡展示音频图标，点击按需请求 `GET /tasks/:taskId/steps/:stepId/tts-url`（客户端缓存未过期 180s 签名 URL）并就地切换播放/暂停；点击另一道任务的音频图标立即暂停前一条（满足 `AC-M1-22`），路由离开自动停止释放；若移动端 Safari/PWA 因异步拉取 URL 触发 `NotAllowedError` 自动播放限制，保留已缓存 URL 并轻提示“请再次点击图标播放”（二次点击同步瞬播）；
+  - 当页面列表存在任意 `tts_status === 'GENERATING'` 任务时，前端启动有界轻轮询（间隔 `3s`，仅调用轻量 **`GET /creator/task-groups/:groupId/tasks/tts-status`** 而绝不重拉完整 300 题列表；页面切后台、路由离开或全部脱离 `GENERATING` 态即自动停止）刷新卡片状态，使异步合成完成后音频图标自动显现；
+  - 音色选择弹窗复用 `components/ui/AppSheet`，拉取 `GET /tts/voices` 渲染启用音色与当日剩余配额；同配置命中 `409 TTS_AUDIO_ALREADY_CURRENT` 时就地提示切换其他音色，命中 `CACHE_HIT` 立即更新卡片并轻提示“已匹配到可用音频（不消耗今日额度）”。
+- **旧定时补齐任务退役**：随 PRD 改为「公用池免费自动匹配 + 未命中手动触发」，`DEFERRED_TOMORROW` 状态与 `vipaa-worker` 每日 `00:10` `ttsDeferredSweep.job.ts` 定时补齐任务在实施阶段同步下线移除，彻底消除多副本补齐积压风险；超长正文（最高 2,000 字）仍由 `vipaa-worker` 按句末标点自动分段合成拼接，私有对象路径统一迁移为 `tts/shared/{content_hash}.mp3`。
 
-> **已落地接线备注（2026-12-28）**：`vipaa-worker` 已按百炼官方 `qwen-audio-tts-client-events` WebSocket 双工事件协议（`run-task` → `task-started` → 分段 `continue-task` → `finish-task` → `task-finished`）实现 `DashScopeTtsSynthesizer`（默认模型 `qwen-audio-3.1-tts-flash`、默认音色 `longanhuan_v3.1`，支持 `DASHSCOPE_TTS_WS_URL` 与 `DASHSCOPE_WORKSPACE_ID`），并在 `workerRuntime.composition.ts` 中通过 `VipaaRuntime` 辅助方法挂载 `ttsGenerationHandler`（Worker 零 `*Mapper` 依赖）。
+> **已落地接线备注（2026-12-28 · 待随本轮 M0B 改造升级）**：`vipaa-worker` 已按百炼官方 `qwen-audio-tts-client-events` WebSocket 双工事件协议（`run-task` → `task-started` → 分段 `continue-task` → `finish-task` → `task-finished`）实现 `DashScopeTtsSynthesizer`（默认模型 `qwen-audio-3.1-tts-flash`、默认音色 `longanhuan_v3.1`，支持 `DASHSCOPE_TTS_WS_URL` 与 `DASHSCOPE_WORKSPACE_ID`）；本轮实施时将其 `synthesize(input)` 扩展接收 `voice`（由 `TTS_VOICE_CATALOG` 映射的 `providerVoice`），并改为回写 `SharedTtsService` 共享资产与步骤绑定回调（Worker 仍保持零 `*Mapper` 依赖）。
 
 ### 5.6 科目受控清单、存量兼容与筛选契约
 
@@ -219,8 +236,9 @@ flowchart LR
 | :--- | :---: | :---: | :--- |
 | 微信群多人秒抢单人/限额订阅码造成超卖 | 高 | 中 | 兑换短事务采用单条原子条件 `UPDATE ... WHERE status='ACTIVE' AND used_count < max_uses`；压测验证并发零超卖。 |
 | 创作者粘贴超大或畸形 YAML 导致后端事件循环阻塞 | 高 | 低 | 入口硬限粘贴文本 `≤ 512 KB`、单组 `≤ 300` 题；禁用 YAML 危险特性；所有解析经严格 Zod 校验。 |
-| 某创作者集中发布 300 题导致次日 `00:10` Worker TTS 队列积压或双副本重复扣配额 | 中 | 中 | `00:10` 定时任务采用 `FOR UPDATE SKIP LOCKED` 原子抢占；Worker 消费平滑限速，受单创作者日 50 题与全站 `¥50/日` 熔断双重封顶，且学习端不依赖 TTS 就绪即可直接背诵。 |
-| 创作者短时间连续热更新同一题导致旧 TTS 晚到覆盖新音频，或单题 2,000 字超百炼单次长度上限 | 高 | 中 | Worker 回写强制校验 `tts_text_hash` CAS 条件（不匹配即丢弃过期产物）；单题超百炼单次上限时 Worker 按句末标点自动分段合成拼接。 |
+| 预置音色未在百炼实测验收即开放，或公用池个别共享音频出现合成瑕疵 | 高 | 中 | 除默认 `longanhuan_v3.1` 外，新增预置音色须先通过百炼实测听感验证再置 `enabled = true`；发现瑕疵资产可由平台运维将 `tts_audio_assets.status` 置为 `ARCHIVED` 立即触发下次重建。 |
+| 300 题大组批量导入自动匹配产生 N+1 查询，或 3 秒轮询整组题干导致流量爆炸与卡顿 | 高 | 中 | 批量导入/追加/发布强制调用 `SharedTtsService.tryAutoMatchReadyAssetsBatch()`（最多 2 条 TTS SQL）；前端轮询仅打轻量 `GET .../tasks/tts-status`（不含正文），严禁轮询完整 `GET .../tasks`。 |
+| 创作者短时间对同一单题并发触发、投递/回调丢失永卡 `GENERATING`，或重生成失败丢失既有音频 | 高 | 低 | `task_steps` 拆分 `tts_audio_asset_id` 与 `tts_pending_job_id`：投递失败即时补偿 + 180s 租约惰性超时释放 + Worker 失败返 `200` 终止队列重试 + Hook 删题 0 行静默容错 + 失败绝不清空旧 `tts_audio_asset_id`；超长正文由 Worker 按句末标点分段拼接。 |
 | 过期订阅码未清理导致创作者无法生成新码（卡 20 个上限） | 中 | 低 | 生成前与列表查询时先将 `status = 'ACTIVE' AND expires_at <= NOW()` 惰性置为 `EXPIRED`，确保额度实时释放。 |
 | 已发布组热更新正文后 `content_dedupe_hash` 未同步导致去重失效 | 中 | 低 | 强制在同一短事务内更新 `task_steps.payload` 与 `tasks.content_dedupe_hash`，纳入 `TaskGroupService` 必测单测用例。 |
 | 前后端科目清单双份维护导致漂移（扩充只改一端） | 中 | 中 | `vipaa-core` 单一真源 + backend 单测断言 `z.enum` 与 `SUBJECT_CODES` 一致 + E2E 断言胶囊 11 项 / 抽屉 9 项；清单扩充纳入同版本发布检查单。 |
@@ -228,8 +246,8 @@ flowchart LR
 | 新增 `PATCH` 组元信息端点引入越权或绕过字段锁定 | 高 | 低 | Service 层强制 `creator_account_id` 归属校验（官方入门组沿用永久主管理员放行规则）；字段守卫矩阵单测覆盖 `subject`/`category`/`sub_category`/`group_type`/`visibility`。 |
 | 未执行迁移的环境上线新前端，导致合法科目被判为「其他」 | 中 | 低 | 发布顺序强制「先迁移后发前端」；前端对不在清单内的值兜底归 `OTHER`，不报错、不阻断学习。 |
 
-- **监控指标（`@topeetop/telemetry-core`）**：任务组发布成功率、JSON/YAML 校验错误分布、批量追加去重命中率、订阅码兑换成功率与并发冲突数、TTS 生成耗时与失败率、`DEFERRED_TOMORROW` 积压数、官方体验组 30 秒首练转化率、科目取值分布（`OTHER` 占比突增告警）与 `SUBJECT_LOCKED_AFTER_PUBLISH` / `INVALID_ENUM` 计数。
-- **回滚策略**：新增的 M1 路由与 TTS Worker 消费者均向后兼容 `tdd_00` Schema；若 TTS 上游异常可通过 `vipaa.system_configs` 开关暂停自动 TTS 入队（置 `DEFERRED_TOMORROW`），不影响内容发布、订阅与背诵主流程。科目受控清单与 `PATCH` 组元信息端点均为纯增量（无破坏性 Schema 变更）；异常时回退应用版本，必要时依 `compliance_audit_logs.previous_subject` 还原科目原值并 `DROP CONSTRAINT`。
+- **监控指标（`@topeetop/telemetry-core`）**：任务组发布成功率、JSON/YAML 校验错误分布、批量追加去重命中率、订阅码兑换成功率与并发冲突数、TTS 公用池缓存命中率（自动匹配 + 手动命中 `CACHE_HIT` 占比）、TTS 真实合成耗时与失败率、官方体验组 30 秒首练转化率、科目取值分布（`OTHER` 占比突增告警）与 `SUBJECT_LOCKED_AFTER_PUBLISH` / `INVALID_ENUM` 计数。
+- **回滚策略**：新增的 M1 TTS 端点与 M0B 公用资产表（`migration_v006`）均为前向增量兼容；若 TTS 上游异常可通过 `vipaa.system_configs.global_ai_circuit_breaker_manual = true` 秒级暂停新增外部合成（**已就绪共享音频的自动匹配与缓存命中复用仍继续生效**），不影响内容发布、订阅与背诵主流程。科目受控清单与 `PATCH` 组元信息端点均为纯增量（无破坏性 Schema 变更）；异常时回退应用版本，必要时依 `compliance_audit_logs.previous_subject` 还原科目原值并 `DROP CONSTRAINT`。
 
 ---
 
@@ -241,27 +259,28 @@ flowchart LR
   - 批量追加批内自去重 + 活性表去重测试；热更新 `>50%` 改动拦截与确认放行、哈希同步与 `task_progress` 零改动验证；
   - 逻辑删单题最后 1 题拦截、物理删组严格限定 `subscriptions` 历史总行数为 0（含创作者本人）验证、批量 `reorder` 与 `(sort_order ASC, id ASC)` 稳定排序验证；
   - 订阅码 8 位字符集（不含 `0/O/1/I`）、20 码上限惰性回收过期码、重复订阅不扣次数、兑换限流、移出后一键恢复保留进度；
-  - TTS `50 题/日` 配额超限置 `DEFERRED_TOMORROW`、文本与多音字未变跳过重生成、Worker 过期 `tts_text_hash` CAS 丢弃旧音频、单题每小时 `3` 次重试限流；
+  - TTS 与 M0B 公用去重池：300 题批量导入/追加/发布调用 `tryAutoMatchReadyAssetsBatch()`（断言 `≤ 2` 次 TTS SQL）自动免费匹配公用池 `READY` 默认音色音频（未命中保持 `NONE`、不触发外部合成）；手动选音色命中 `READY` 秒级绑定且不扣每日 `50` 次配额、穿透全站熔断；同配置（正文未变+同音色）拦截 `409 TTS_AUDIO_ALREADY_CURRENT`；非朗读类组拒返 `400 TTS_UNSUPPORTED_SUBCATEGORY`；`enqueueTtsJob` 抛错即时补偿释放、180s 超时惰性翻 `FAILED`；生成中删草稿单题后回调 0 行容错不回滚共享资产；热更新改正文置 `tts_audio_stale = true` 且保留旧 `tts_audio_asset_id`（改标题/题序/多音字不置位）；重生成失败保留旧可用音频；单题每小时真实触发 `≤ 3` 次限流；物理删草稿/0 订阅组仅解除引用不删 `tts_audio_assets`；
   - 科目受控清单：11 个合法 code 通过，缺失/空串/清单外取值分别命中 `REQUIRED` / `INVALID_ENUM` 且 `field_path = 'subject'`；`DRAFT` 改科目成功、`PUBLISHED`/`TAKEDOWN` 改科目返 `409 SUBJECT_LOCKED_AFTER_PUBLISH`；迁移映射纯函数（中文别名 → code、脏值 → `OTHER`）单测。
 - **集成与并发测试（`vipaa-backend` + `vipaa-worker`）**：
   - 10 并发同时兑换 `max_uses = 1` 单人码：严格仅 1 次成功、9 次 `409 SUBSCRIPTION_CODE_EXHAUSTED`；
   - IDOR 越权矩阵：非创建者改题/删题/看订阅码/作废码、非订阅者请求私密组题单或 TTS 签名 URL 全部返回 `403`；
   - 科目枚举守卫：`content.routes.ts` 的 `z.enum` 与 `vipaa-core` `SUBJECT_CODES` 完全一致（防漂移）；`PATCH /creator/task-groups/:groupId` 越权矩阵（非创建者 `403`、已发布改科目 `409`、改 `title`/`min_review_rounds` 保留订阅者进度）。
-- **前端与 E2E（`vipaa-frontend` + `e2e-live`）**：新建表单 11 个科目胶囊与未选拦截、任务库常驻 3 胶囊 + 「更多科目」抽屉单选与重置、选中科目落库 code 与书架筛选命中；`OTHER` 桶覆盖清单外取值。
+- **前端与 E2E（`vipaa-frontend` + `e2e-live`）**：新建表单 11 个科目胶囊与未选拦截、任务库常驻 3 胶囊 + 「更多科目」抽屉单选与重置、选中科目落库 code 与书架筛选命中；`OTHER` 桶覆盖清单外取值；任务管理页音频图标渲染与点击就地互斥播放/暂停、音色选择抽屉与同配置提示、四态按钮流转、非朗读类组隐藏音频入口及 `tts_audio_stale` 提示。
 
 ### 7.2 分阶段实施计划
-1. **Phase 1（`vipaa-core` 领域服务 · 3d）**：实现 `TaskGroupService`（含 JSON/YAML 安全解析与去重）、`SubscriptionCodeService`、`SubscriptionLibraryService`、`TtsGenerationService` 及全套 DI 单测。
-2. **Phase 2（`vipaa-backend` 路由与 `vipaa-worker` TTS · 2d）**：接入全部 `/api/v1` REST 路由、Zod 契约与权限守卫；在 `vipaa-worker` 实现 TTS 异步消费与每日 `00:10` `DEFERRED_TOMORROW` 补齐定时任务；落盘 1–2 套官方体验组幂等种子脚本。
+1. **Phase 1（`vipaa-core` 领域服务 · 3d）**：实现 `TaskGroupService`（含 JSON/YAML 安全解析与去重）、`SubscriptionCodeService`、`SubscriptionLibraryService` 及全套 DI 单测。
+2. **Phase 2（`vipaa-backend` 路由与 `vipaa-worker` 基础 · 2d）**：接入 `/api/v1` 内容/订阅码/任务库 REST 路由、Zod 契约与权限守卫；落盘 1–2 套官方体验组幂等种子脚本。
 3. **Phase 3（前端「创作」与「任务库」页面联调 · 3d）**：基于 `tdd_01` 外壳与 `components/ui/` 实现创作列表、双模式新建/批量追加、单题编辑抽屉（接入 PWA L1 脏表单锁）、预览沙盒、8 位码管理、冷启动推荐卡与任务库书架（含「已移出」折叠区）；通过 `audit:ui` 与全流程回归。
 4. **Phase 4（科目受控清单与任务库筛选 · 2d）**：`vipaa-core` 导出 `SUBJECT_CODES` + 校验与 `DRAFT`-only 守卫；落盘 `db-schema/migration_v005_subject_codes.sql`（快照 + 归一化 + `NOT NULL`/`CHECK`）并修正 v003 种子；backend `z.enum` 校验与 `PATCH` 组元信息端点；前端新建胶囊、任务库「3 胶囊 + 更多科目抽屉」与 i18n；补齐单测/E2E 并跑 `db:check-migrations`、`audit:conventions`、`audit:ui`。
+5. **Phase 5（M0B 公用 TTS 去重底座 & 任务管理页音频试听/选音色生成 · 3d）**：落盘 `db-schema/migration_v006_shared_tts_audio.sql`（过渡期扩展 `CHECK` 保回滚安全）；在 `vipaa-core/src/modules/tts/` 实现 `TtsAudioAssetMapper`、`TtsGenerationJobMapper`、`TTS_VOICE_CATALOG` 与 `SharedTtsService`（含 `tryAutoMatchReadyAssetsBatch`、`TtsJobCompletionHook`、投递补偿与 180s 租约超时回收）；在 `content` 模块实现 `TaskAudioService` 并注册为 M1 Hook，接入导入/发布批量静默自动匹配与热更新 `tts_audio_stale`；改造 `vipaa-worker` `ttsGeneration.job.ts` 透传音色、上传 `tts/shared/{content_hash}.mp3`、失败返 `200` 终止队列重试并移除旧 `ttsDeferredSweep.job.ts`；在 `vipaa-backend` 开放 `GET /tts/voices`、`GET .../tasks/tts-status`、`POST .../tts/generate`、`GET .../tts-url` 与更新任务列表返回字段；在 `vipaa-frontend` 任务管理页落地音频图标互斥试听（含 iOS `NotAllowedError` 降级）、四态按钮、音色选择抽屉与轻量 `tts-status` 3s 轮询；补齐单测、集成测试、E2E 与 `audit:ui` / `audit:conventions`。
 
 ---
 
 ## 8. 安全设计强制检查清单 (Security Checklist — 对齐 `TDD_STANDARDS.md §3`)
 
-- [x] **1. 防越权 (IDOR)**：创作侧所有写/查接口严格校验 `task_groups.creator_account_id === current_account_id`；学习侧题单与 TTS 播放接口严格校验存在有效订阅或为创建者本人；私密组严禁公开无鉴权访问；创作者侧严格匿名统计，零暴露他人学习明细；新增 `PATCH /creator/task-groups/:groupId` 同样在 Service 层强制归属校验与字段锁定守卫，科目枚举校验不依赖前端（绕过前端同样被拒）。
+- [x] **1. 防越权 (IDOR)**：创作侧所有写/查接口严格校验 `task_groups.creator_account_id === current_account_id`（官方入门组放行永久主管理员）；学习侧题单与 `GET /tasks/:taskId/steps/:stepId/tts-url` 严格校验存在有效订阅或为创建者本人；严禁按 `content_hash` 或 `asset_id` 匿名枚举公用音频；私密组严禁公开无鉴权访问；创作者侧严格匿名统计，零暴露他人学习明细；`PATCH /creator/task-groups/:groupId` 强制归属校验与字段锁定守卫，科目枚举校验不依赖前端。
 - [x] **2. OpenAPI 安全**：一期仅开放用户态 `/api/v1/*` JWT 接口，不开放 `/openapi/v1/*`（二期再独立引入哈希 Key、限流与审计）。
-- [x] **3. AI 成本熔断**：草稿态禁止自动全量生成 TTS；普通创作者严格实施 `50 题/日` TTS 配额与单题 `3 次/小时` 手动重试限制，并与 `daily_global_ai_costs` 全站日成本熔断（默认 `¥50/日`）联动，超限顺延次日不阻断业务；预览沙盒零付费 ASR/VLM 调用。
-- [x] **4. 媒体隐私**：所有示范朗读 TTS 音频存入私有对象存储桶，仅向已授权创作者或有效订阅者按需签发 180 秒短期 GET URL，杜绝私密课程内容公开枚举。
-- [x] **5. 日志脱敏**：统一经 `@topeetop/telemetry-core` 输出结构化日志，不打印私有签名 URL 查询串、完整 JSON/YAML 大报文或敏感凭据；关键内容变更（发布、热更新前快照、删题、作废码）仅写入前端不可见的 `vipaa.compliance_audit_logs`。
-- [x] **6. 数据一致性**：订阅码兑换采用单短事务原子条件更新杜绝并发超卖并叠加账号限流；建组/单题新增/发码支持 `Idempotency-Key` 防弱网双击，批量导入强制单事务 Multi-Row 批插；TTS 回写以 `tts_text_hash` CAS 杜绝乱序覆盖、`00:10` 补齐以 `SKIP LOCKED` 防双副本重扣；热更新同步重算 `content_dedupe_hash` 且 100% 保留 `task_progress`；物理删组锁行严格校验历史订阅总数为 `0`，守护打卡历史与恢复闭环零孤儿。
+- [x] **3. AI 成本熔断**：导入/新增/发布仅做零成本公用池只读匹配，未命中绝不自动发起外部 TTS；仅真实外部合成扣减普通创作者 `50 次/日` 配额与单题 `3 次/小时` 频控并受 `daily_global_ai_costs` 全站日成本熔断（默认 `¥50/日`）约束；自动匹配与手动命中 `READY` 共享资产免配额且不受熔断误伤；预览沙盒零付费 ASR/VLM/TTS 调用。
+- [x] **4. 媒体隐私**：所有公用示范朗读 TTS 音频按内容寻址存入私有对象存储桶（`tts/shared/{content_hash}.mp3`），剥离一切创作者与任务组归属元信息，仅向已授权创作者或有效订阅者按需签发 180 秒短期 GET URL，杜绝公开枚举。
+- [x] **5. 日志脱敏**：统一经 `@topeetop/telemetry-core` 输出结构化日志，不打印私有签名 URL 查询串、完整 JSON/YAML 大报文或敏感凭据；关键内容变更（发布、热更新前快照、删题、作废码）仅写入前端不可见的 `vipaa.compliance_audit_logs`；TTS 生成与命中流水记入 `vipaa.tts_generation_jobs` 供后台审计。
+- [x] **6. 数据一致性**：订阅码兑换采用单短事务原子条件更新杜绝并发超卖并叠加账号限流；建组/单题新增/发码支持 `Idempotency-Key` 防弱网双击，批量导入强制单事务 Multi-Row 批插；TTS 资产经 `UNIQUE (content_hash)` 幂等收敛，步骤回写经 `tts_pending_job_id` CAS 防乱序、失败保留既有 `tts_audio_asset_id`；删题/物理删组仅解除引用，外键 `ON DELETE RESTRICT` 物理守护共享音频不被误删；热更新同步重算 `content_dedupe_hash` 且 100% 保留 `task_progress`；物理删组锁行严格校验历史订阅总数为 `0`，守护打卡历史与恢复闭环零孤儿。

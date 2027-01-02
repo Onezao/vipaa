@@ -7,17 +7,18 @@ import {
 
 describe('ttsGeneration.job', () => {
   const sampleJob: TtsJobPayload = {
-    taskGroupId: 'grp123456789',
-    taskId: 'tsk123456789',
-    stepId: 'stp123456789',
-    ttsTextHash: 'abc123def456',
+    jobId: 'job123456789',
+    assetId: 'ast123456789',
+    contentHash: 'abc123def456',
     text: 'Hello world',
-    voiceLocale: 'en-US',
+    locale: 'en-US',
+    voiceCode: 'EN_FEMALE_STANDARD',
+    providerVoice: 'bella_v3.1',
+    providerModel: 'qwen-audio-3.1-tts-flash',
   };
-  const expectedAudioKey =
-    'tts/grp123456789/tsk123456789/stp123456789_abc123def456.mp3';
+  const expectedAudioKey = 'tts/shared/abc123def456.mp3';
 
-  it('returns READY and records global cost on happy path', async () => {
+  it('uploads to shared path, passes voice/model overrides, and calls completeSharedTtsJob', async () => {
     const audioBuffer = Buffer.from('mp3-bytes');
     const synthesize = jest.fn(async () => ({
       audioBuffer,
@@ -25,18 +26,14 @@ describe('ttsGeneration.job', () => {
       estimatedCostFen: 2,
     }));
     const uploadObject = jest.fn(async () => undefined);
-    const deleteObject = jest.fn(async () => undefined);
-    const completeIfHashMatches = jest.fn(async () => true);
-    const markFailed = jest.fn(async () => undefined);
-    const recordGlobalCost = jest.fn(async () => undefined);
+    const completeSharedTtsJob = jest.fn(async () => undefined);
+    const failSharedTtsJob = jest.fn(async () => undefined);
 
     const handler = createTtsGenerationHandler({
       synthesizer: { synthesize },
       uploadObject,
-      deleteObject,
-      completeIfHashMatches,
-      markFailed,
-      recordGlobalCost,
+      completeSharedTtsJob,
+      failSharedTtsJob,
     });
 
     const result = await handler(sampleJob);
@@ -48,58 +45,22 @@ describe('ttsGeneration.job', () => {
     expect(synthesize).toHaveBeenCalledWith({
       text: 'Hello world',
       locale: 'en-US',
+      voice: 'bella_v3.1',
+      model: 'qwen-audio-3.1-tts-flash',
     });
     expect(uploadObject).toHaveBeenCalledWith(expectedAudioKey, audioBuffer);
-    expect(completeIfHashMatches).toHaveBeenCalledWith({
-      stepId: sampleJob.stepId,
-      ttsTextHash: sampleJob.ttsTextHash,
+    expect(completeSharedTtsJob).toHaveBeenCalledWith({
+      jobId: sampleJob.jobId,
+      assetId: sampleJob.assetId,
       audioKey: expectedAudioKey,
-    });
-    expect(deleteObject).not.toHaveBeenCalled();
-    expect(markFailed).not.toHaveBeenCalled();
-    expect(recordGlobalCost).toHaveBeenCalledWith({
+      audioDurationMs: null,
+      estimatedCostFen: 2,
       ttsUsedCharsDelta: 11,
-      estimatedCostFenDelta: 2,
     });
+    expect(failSharedTtsJob).not.toHaveBeenCalled();
   });
 
-  it('returns STALE_DISCARDED, deletes orphan object, and still records cost when CAS fails', async () => {
-    const audioBuffer = Buffer.from('stale-mp3-bytes');
-    const synthesize = jest.fn(async () => ({
-      audioBuffer,
-      charCount: 11,
-      estimatedCostFen: 3,
-    }));
-    const uploadObject = jest.fn(async () => undefined);
-    const deleteObject = jest.fn(async () => undefined);
-    const completeIfHashMatches = jest.fn(async () => false);
-    const markFailed = jest.fn(async () => undefined);
-    const recordGlobalCost = jest.fn(async () => undefined);
-
-    const handler = createTtsGenerationHandler({
-      synthesizer: { synthesize },
-      uploadObject,
-      deleteObject,
-      completeIfHashMatches,
-      markFailed,
-      recordGlobalCost,
-    });
-
-    const result = await handler(sampleJob);
-
-    expect(result).toEqual({
-      status: 'STALE_DISCARDED',
-      audioKey: expectedAudioKey,
-    });
-    expect(deleteObject).toHaveBeenCalledWith(expectedAudioKey);
-    expect(markFailed).not.toHaveBeenCalled();
-    expect(recordGlobalCost).toHaveBeenCalledWith({
-      ttsUsedCharsDelta: 11,
-      estimatedCostFenDelta: 3,
-    });
-  });
-
-  it('returns FAILED and calls markFailed without recording cost on synthesis error', async () => {
+  it('returns FAILED and calls failSharedTtsJob on synthesis error', async () => {
     const synthesisError = Object.assign(new Error('TTS timeout'), {
       code: 'TTS_TIMEOUT',
     });
@@ -107,18 +68,14 @@ describe('ttsGeneration.job', () => {
       throw synthesisError;
     });
     const uploadObject = jest.fn(async () => undefined);
-    const deleteObject = jest.fn(async () => undefined);
-    const completeIfHashMatches = jest.fn(async () => true);
-    const markFailed = jest.fn(async () => undefined);
-    const recordGlobalCost = jest.fn(async () => undefined);
+    const completeSharedTtsJob = jest.fn(async () => undefined);
+    const failSharedTtsJob = jest.fn(async () => undefined);
 
     const handler = createTtsGenerationHandler({
       synthesizer: { synthesize },
       uploadObject,
-      deleteObject,
-      completeIfHashMatches,
-      markFailed,
-      recordGlobalCost,
+      completeSharedTtsJob,
+      failSharedTtsJob,
     });
 
     const result = await handler(sampleJob);
@@ -128,12 +85,12 @@ describe('ttsGeneration.job', () => {
       errorCode: 'TTS_TIMEOUT',
     });
     expect(uploadObject).not.toHaveBeenCalled();
-    expect(completeIfHashMatches).not.toHaveBeenCalled();
-    expect(markFailed).toHaveBeenCalledWith({
-      stepId: sampleJob.stepId,
-      ttsTextHash: sampleJob.ttsTextHash,
+    expect(completeSharedTtsJob).not.toHaveBeenCalled();
+    expect(failSharedTtsJob).toHaveBeenCalledWith({
+      jobId: sampleJob.jobId,
+      assetId: sampleJob.assetId,
+      errorCode: 'TTS_TIMEOUT',
     });
-    expect(recordGlobalCost).not.toHaveBeenCalled();
   });
 
   it('returns FAILED and preserves ApiError.errorCode before code', async () => {
@@ -141,6 +98,7 @@ describe('ttsGeneration.job', () => {
       errorCode: 'TTS_PROVIDER_ERROR',
       code: 'IGNORED_CODE',
     });
+    const failSharedTtsJob = jest.fn(async () => undefined);
     const handler = createTtsGenerationHandler({
       synthesizer: {
         synthesize: jest.fn(async () => {
@@ -148,10 +106,8 @@ describe('ttsGeneration.job', () => {
         }),
       },
       uploadObject: jest.fn(async () => undefined),
-      deleteObject: jest.fn(async () => undefined),
-      completeIfHashMatches: jest.fn(async () => true),
-      markFailed: jest.fn(async () => undefined),
-      recordGlobalCost: jest.fn(async () => undefined),
+      completeSharedTtsJob: jest.fn(async () => undefined),
+      failSharedTtsJob,
     });
 
     const result = await handler(sampleJob);
@@ -160,9 +116,14 @@ describe('ttsGeneration.job', () => {
       status: 'FAILED',
       errorCode: 'TTS_PROVIDER_ERROR',
     });
+    expect(failSharedTtsJob).toHaveBeenCalledWith({
+      jobId: sampleJob.jobId,
+      assetId: sampleJob.assetId,
+      errorCode: 'TTS_PROVIDER_ERROR',
+    });
   });
 
-  it('returns FAILED, calls markFailed, and records cost on upload error after synthesis', async () => {
+  it('returns FAILED and calls failSharedTtsJob on upload error after synthesis', async () => {
     const synthesize = jest.fn(async () => ({
       audioBuffer: Buffer.from('mp3-bytes'),
       charCount: 11,
@@ -171,18 +132,14 @@ describe('ttsGeneration.job', () => {
     const uploadObject = jest.fn(async () => {
       throw new Error('Object storage unavailable');
     });
-    const deleteObject = jest.fn(async () => undefined);
-    const completeIfHashMatches = jest.fn(async () => true);
-    const markFailed = jest.fn(async () => undefined);
-    const recordGlobalCost = jest.fn(async () => undefined);
+    const completeSharedTtsJob = jest.fn(async () => undefined);
+    const failSharedTtsJob = jest.fn(async () => undefined);
 
     const handler = createTtsGenerationHandler({
       synthesizer: { synthesize },
       uploadObject,
-      deleteObject,
-      completeIfHashMatches,
-      markFailed,
-      recordGlobalCost,
+      completeSharedTtsJob,
+      failSharedTtsJob,
     });
 
     const result = await handler(sampleJob);
@@ -191,14 +148,11 @@ describe('ttsGeneration.job', () => {
       status: 'FAILED',
       errorCode: 'TTS_GENERATION_FAILED',
     });
-    expect(completeIfHashMatches).not.toHaveBeenCalled();
-    expect(markFailed).toHaveBeenCalledWith({
-      stepId: sampleJob.stepId,
-      ttsTextHash: sampleJob.ttsTextHash,
-    });
-    expect(recordGlobalCost).toHaveBeenCalledWith({
-      ttsUsedCharsDelta: 11,
-      estimatedCostFenDelta: 2,
+    expect(completeSharedTtsJob).not.toHaveBeenCalled();
+    expect(failSharedTtsJob).toHaveBeenCalledWith({
+      jobId: sampleJob.jobId,
+      assetId: sampleJob.assetId,
+      errorCode: 'TTS_GENERATION_FAILED',
     });
   });
 });

@@ -7,6 +7,7 @@ import {
   validatorCompiler,
 } from 'fastify-type-provider-zod';
 import { VIPAA_SCHEMA } from '@topeetop/vipaa-core';
+import { createTtsJobEnqueuerAdapter } from './adapters/taskRelay.adapter.js';
 import {
   buildBackendDepsFromRuntime,
   createBackendRuntimeFromEnv,
@@ -31,6 +32,7 @@ import { registerLibraryRoutes } from './routes/library.routes.js';
 import { registerMediaRoutes } from './routes/media.routes.js';
 import { registerStatsRoutes } from './routes/stats.routes.js';
 import { registerStudyRoutes } from './routes/study.routes.js';
+import { registerTtsRoutes } from './routes/tts.routes.js';
 
 export { buildBackendDepsFromRuntime };
 
@@ -80,6 +82,7 @@ export async function buildApp(deps: BackendDeps = {}): Promise<FastifyInstance>
   await registerStudyRoutes(app, deps, authGuard);
   await registerContentRoutes(app, deps, authGuard);
   await registerLibraryRoutes(app, deps, authGuard);
+  await registerTtsRoutes(app, deps, authGuard);
 
   return app;
 }
@@ -87,12 +90,15 @@ export async function buildApp(deps: BackendDeps = {}): Promise<FastifyInstance>
 const isDirectRun = require.main === module;
 if (isDirectRun) {
   const env = loadBackendEnv();
-  const runtime = createBackendRuntimeFromEnv(env);
+  const ttsTaskEnqueuer = createTtsTaskEnqueuerFromEnv(env);
+  const ttsJobEnqueuer = ttsTaskEnqueuer
+    ? createTtsJobEnqueuerAdapter(ttsTaskEnqueuer)
+    : undefined;
+  const runtime = createBackendRuntimeFromEnv(env, { ttsJobEnqueuer });
   const jwtProvider = createJwtProviderFromConfig(env);
   const verifyAccessToken = jwtProvider
     ? createAccessTokenVerifier(jwtProvider)
     : undefined;
-  const ttsTaskEnqueuer = createTtsTaskEnqueuerFromEnv(env);
   const deps: BackendDeps = runtime
     ? buildBackendDepsFromRuntime(runtime, {
         verifyAccessToken,

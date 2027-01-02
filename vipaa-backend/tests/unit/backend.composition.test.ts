@@ -305,6 +305,7 @@ describe('backend.composition', () => {
       mediaService: { kind: 'media' },
       gradingOrchestratorService: { kind: 'grading' },
       accountLifecycleService: { kind: 'account' },
+      taskAudioService: { kind: 'taskAudio' },
       taskGroupService: { kind: 'taskGroup' },
       subscriptionCodeService: { kind: 'subCode' },
       subscriptionLibraryService: { kind: 'subLibrary' },
@@ -329,6 +330,7 @@ describe('backend.composition', () => {
       fakeRuntime.gradingOrchestratorService,
     );
     expect(deps.accountLifecycleService).toBe(fakeRuntime.accountLifecycleService);
+    expect(deps.taskAudioService).toBe(fakeRuntime.taskAudioService);
     expect(deps.taskGroupService).toBe(fakeRuntime.taskGroupService);
     expect(deps.subscriptionCodeService).toBe(fakeRuntime.subscriptionCodeService);
     expect(deps.subscriptionLibraryService).toBe(

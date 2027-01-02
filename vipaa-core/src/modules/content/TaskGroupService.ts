@@ -19,8 +19,15 @@ import type {
   TaskRow,
   TaskStepRow,
 } from '../../types/index.js';
+import type { SharedTtsService } from '../tts/SharedTtsService.js';
+import { normalizeTtsText } from '../tts/ttsHash.utils.js';
 import { isActivePermanentRootAdmin } from './contentPermissions.utils.js';
 import { isValidSubjectCode, type SubjectCode } from './subjectCatalog.utils.js';
+import {
+  TTS_SOURCE_MODULE_M1,
+  extractTtsReferenceText,
+  resolveTtsLocaleBySubCategory,
+} from './TaskAudioService.js';
 
 export const MAX_NON_DELETED_GROUPS = 50;
 export const MAX_TASKS_PER_GROUP = 300;
@@ -121,6 +128,7 @@ export interface TaskGroupServiceDeps {
   subscriptionCodeMapper: SubscriptionCodeMapper;
   complianceAuditLogMapper: ComplianceAuditLogMapper;
   userProfileMapper?: UserProfileMapper;
+  sharedTtsService?: Pick<SharedTtsService, 'tryAutoMatchReadyAssetsBatch'>;
 }
 
 export interface TaskInputItem {
@@ -236,6 +244,10 @@ export class TaskGroupService {
   private readonly subscriptionCodeMapper: SubscriptionCodeMapper;
   private readonly complianceAuditLogMapper: ComplianceAuditLogMapper;
   private readonly userProfileMapper?: UserProfileMapper;
+  private readonly sharedTtsService?: Pick<
+    SharedTtsService,
+    'tryAutoMatchReadyAssetsBatch'
+  >;
 
   constructor(deps: TaskGroupServiceDeps) {
     this.db = deps.db;
@@ -247,6 +259,51 @@ export class TaskGroupService {
     this.subscriptionCodeMapper = deps.subscriptionCodeMapper;
     this.complianceAuditLogMapper = deps.complianceAuditLogMapper;
     this.userProfileMapper = deps.userProfileMapper;
+    this.sharedTtsService = deps.sharedTtsService;
+  }
+
+  private async autoMatchAndBindSteps(
+    group: TaskGroupRow,
+    steps: TaskStepRow[],
+    triggeredByAccountId: string,
+    client: DbClient,
+  ): Promise<void> {
+    if (!this.sharedTtsService || steps.length === 0) {
+      return;
+    }
+    const locale = resolveTtsLocaleBySubCategory(group.sub_category);
+    if (!locale) {
+      return;
+    }
+
+    const items = steps
+      .filter((step) => step.capability_key === 'voice_recite' && !step.tts_audio_asset_id)
+      .map((step) => ({
+        sourceModule: TTS_SOURCE_MODULE_M1,
+        sourceObjectId: step.id,
+        triggeredByAccountId,
+        text: extractTtsReferenceText(step.payload),
+        locale,
+      }))
+      .filter((item) => normalizeTtsText(item.text).length > 0);
+
+    if (items.length === 0) {
+      return;
+    }
+
+    const matches = await this.sharedTtsService.tryAutoMatchReadyAssetsBatch(
+      items,
+      undefined,
+      client,
+    );
+    for (const [stepId, match] of matches.entries()) {
+      await this.taskStepMapper.bindReadyAsset(
+        stepId,
+        match.assetId,
+        { clearStale: true },
+        client,
+      );
+    }
   }
 
   private async assertGroupOwnershipForUpdate(
@@ -386,11 +443,20 @@ export class TaskGroupService {
               capabilityKey === 'voice_recite'
                 ? computeTtsTextHash(primaryText, item.polyphoneOverrides)
                 : null,
-            ttsStatus: input.publishImmediately ? ('PENDING' as const) : ('DRAFT_ON_DEMAND' as const),
+            ttsStatus: 'NONE' as const,
           };
         });
 
-        await this.taskStepMapper.createBatch(stepCreateInputs, client);
+        const createdSteps = await this.taskStepMapper.createBatch(
+          stepCreateInputs,
+          client,
+        );
+        await this.autoMatchAndBindSteps(
+          createdGroup,
+          createdSteps,
+          input.creatorAccountId,
+          client,
+        );
 
         const updatedGroup = await this.taskGroupMapper.incrementActiveTaskCount(
           createdGroup.id,
@@ -451,6 +517,22 @@ export class TaskGroupService {
       );
       if (!updated) {
         throw new ApiError('Task group not found', 404, 'TASK_GROUP_NOT_FOUND');
+      }
+
+      if (this.sharedTtsService && resolveTtsLocaleBySubCategory(group.sub_category)) {
+        const activeTasks = await this.taskMapper.listActiveByGroup(group.id, client);
+        if (activeTasks.length > 0) {
+          const steps = await this.taskStepMapper.listByTaskIds(
+            activeTasks.map((task) => task.id),
+            client,
+          );
+          await this.autoMatchAndBindSteps(
+            updated,
+            steps,
+            input.creatorAccountId,
+            client,
+          );
+        }
       }
 
       await this.complianceAuditLogMapper.insert(
@@ -589,6 +671,7 @@ export class TaskGroupService {
         }
 
         await this.taskProgressMapper.deleteByGroup(group.id, client);
+        await this.taskStepMapper.clearAudioBindingsByGroupId(group.id, client);
         await this.taskStepMapper.deleteByTaskGroup(group.id, client);
         await this.taskMapper.deleteByGroup(group.id, client);
         await this.subscriptionCodeMapper.deleteByGroup(group.id, client);
@@ -690,14 +773,20 @@ export class TaskGroupService {
             capabilityKey === 'voice_recite'
               ? computeTtsTextHash(entry.primaryText, entry.item.polyphoneOverrides)
               : null,
-          ttsStatus:
-            group.status === 'PUBLISHED'
-              ? ('PENDING' as const)
-              : ('DRAFT_ON_DEMAND' as const),
+          ttsStatus: 'NONE' as const,
         };
       });
 
-      await this.taskStepMapper.createBatch(stepCreateInputs, client);
+      const createdSteps = await this.taskStepMapper.createBatch(
+        stepCreateInputs,
+        client,
+      );
+      await this.autoMatchAndBindSteps(
+        group,
+        createdSteps,
+        input.creatorAccountId,
+        client,
+      );
 
       await this.taskGroupMapper.incrementActiveTaskCount(
         group.id,
@@ -780,20 +869,23 @@ export class TaskGroupService {
           ? computeTtsTextHash(newText, input.polyphoneOverrides)
           : step.tts_text_hash;
       const ttsTextChanged = newTtsTextHash !== step.tts_text_hash;
+      const normalizedTextChanged =
+        step.capability_key === 'voice_recite' &&
+        normalizeTtsText(oldText) !== normalizeTtsText(newText);
+      const shouldMarkStale =
+        normalizedTextChanged && step.tts_audio_asset_id !== null;
 
       const updatedStep = await this.taskStepMapper.updatePayloadAndTtsHash(
         step.id,
         {
           payload: input.payload,
           ttsTextHash: newTtsTextHash,
-          ttsStatus: ttsTextChanged
-            ? group.status === 'PUBLISHED'
-              ? 'PENDING'
-              : 'DRAFT_ON_DEMAND'
-            : step.tts_status,
-          ttsAudioKey: ttsTextChanged ? null : step.tts_audio_key,
-          ttsRetryHour: ttsTextChanged ? null : step.tts_retry_hour,
-          ttsRetryCount: ttsTextChanged ? 0 : step.tts_retry_count,
+          ttsStatus: step.tts_status,
+          ttsAudioKey: step.tts_audio_key,
+          ttsAudioAssetId: step.tts_audio_asset_id,
+          ttsAudioStale: shouldMarkStale ? true : step.tts_audio_stale,
+          ttsRetryHour: step.tts_retry_hour,
+          ttsRetryCount: step.tts_retry_count,
         },
         client,
       );
@@ -857,6 +949,7 @@ export class TaskGroupService {
       }
 
       if (group.status === 'DRAFT') {
+        await this.taskStepMapper.clearAudioBindingsByTaskId(task.id, client);
         await this.taskMapper.deleteById(task.id, group.id, client);
         await this.taskGroupMapper.incrementActiveTaskCount(group.id, -1, null, client);
         return { taskId: task.id, removedMode: 'HARD' };

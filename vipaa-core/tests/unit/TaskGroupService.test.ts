@@ -10,6 +10,7 @@ import type { TaskMapper } from '../../src/db/TaskMapper.js';
 import type { TaskProgressMapper } from '../../src/db/TaskProgressMapper.js';
 import type { TaskStepMapper } from '../../src/db/TaskStepMapper.js';
 import type { UserProfileMapper } from '../../src/db/UserProfileMapper.js';
+import type { SharedTtsService } from '../../src/modules/tts/SharedTtsService.js';
 import {
   MAX_NON_DELETED_GROUPS,
   MAX_REFERENCE_TEXT_LENGTH,
@@ -91,6 +92,9 @@ function makeStep(overrides: Partial<TaskStepRow> = {}): TaskStepRow {
     payload: { reference_text: 'Moonlight before my bed' },
     tts_audio_key: 'tts/grp/tsk/stp_old.mp3',
     tts_text_hash: computeTtsTextHash('Moonlight before my bed'),
+    tts_audio_asset_id: null,
+    tts_pending_job_id: null,
+    tts_audio_stale: false,
     tts_status: 'READY',
     tts_retry_hour: null,
     tts_retry_count: 0,
@@ -138,7 +142,12 @@ async function expectApiError(
 }
 
 describe('TaskGroupService', () => {
-  function setup(options: { omitUserProfileMapper?: boolean } = {}) {
+  function setup(
+    options: {
+      omitUserProfileMapper?: boolean;
+      sharedTtsService?: Pick<SharedTtsService, 'tryAutoMatchReadyAssetsBatch'>;
+    } = {},
+  ) {
     const { db, mockClient } = createMockDb();
     const taskGroupMapper = {
       findById: jest.fn(),
@@ -171,6 +180,9 @@ describe('TaskGroupService', () => {
       listByTaskIds: jest.fn().mockResolvedValue([]),
       createBatch: jest.fn().mockResolvedValue([]),
       updatePayloadAndTtsHash: jest.fn(),
+      bindReadyAsset: jest.fn().mockResolvedValue(makeStep({ tts_status: 'READY' })),
+      clearAudioBindingsByTaskId: jest.fn().mockResolvedValue(0),
+      clearAudioBindingsByGroupId: jest.fn().mockResolvedValue(0),
       deleteByTaskGroup: jest.fn().mockResolvedValue(0),
     } as unknown as jest.Mocked<TaskStepMapper>;
     const subscriptionMapper = {
@@ -197,6 +209,7 @@ describe('TaskGroupService', () => {
       subscriptionCodeMapper,
       complianceAuditLogMapper,
       ...(options.omitUserProfileMapper ? {} : { userProfileMapper }),
+      ...(options.sharedTtsService ? { sharedTtsService: options.sharedTtsService } : {}),
     });
 
     return {
@@ -322,7 +335,10 @@ describe('TaskGroupService', () => {
       step.id,
       expect.objectContaining({
         ttsTextHash: computeTtsTextHash(newText),
-        ttsStatus: 'PENDING',
+        ttsStatus: step.tts_status,
+        ttsAudioKey: step.tts_audio_key,
+        ttsAudioAssetId: step.tts_audio_asset_id,
+        ttsAudioStale: false,
       }),
       expect.anything(),
     );
@@ -404,6 +420,10 @@ describe('TaskGroupService', () => {
       callOrder.push('taskProgress');
       return 1;
     });
+    taskStepMapper.clearAudioBindingsByGroupId.mockImplementationOnce(async () => {
+      callOrder.push('clearAudioBindings');
+      return 2;
+    });
     taskStepMapper.deleteByTaskGroup.mockImplementationOnce(async () => {
       callOrder.push('taskSteps');
       return 2;
@@ -429,12 +449,17 @@ describe('TaskGroupService', () => {
     expect(result).toEqual({ deleted: true, taskGroupId: 'grp123456789' });
     expect(callOrder).toEqual([
       'taskProgress',
+      'clearAudioBindings',
       'taskSteps',
       'tasks',
       'subscriptionCodes',
       'taskGroup',
     ]);
     expect(taskProgressMapper.deleteByGroup).toHaveBeenCalledWith('grp123456789', mockClient);
+    expect(taskStepMapper.clearAudioBindingsByGroupId).toHaveBeenCalledWith(
+      'grp123456789',
+      mockClient,
+    );
     expect(taskStepMapper.deleteByTaskGroup).toHaveBeenCalledWith('grp123456789', mockClient);
     expect(taskMapper.deleteByGroup).toHaveBeenCalledWith('grp123456789', mockClient);
     expect(subscriptionCodeMapper.deleteByGroup).toHaveBeenCalledWith('grp123456789', mockClient);
@@ -552,7 +577,7 @@ describe('TaskGroupService', () => {
     expect(created.tasks).toHaveLength(2);
     expect(taskGroupMapper.create.mock.calls[0][0].visibility).toBe('PUBLIC');
     expect(taskStepMapper.createBatch.mock.calls[0][0][0].ttsTextHash).toBeNull();
-    expect(taskStepMapper.createBatch.mock.calls[0][0][0].ttsStatus).toBe('PENDING');
+    expect(taskStepMapper.createBatch.mock.calls[0][0][0].ttsStatus).toBe('NONE');
     expect(complianceAuditLogMapper.insert).toHaveBeenCalledWith(
       expect.objectContaining({ eventType: 'TASK_GROUP_PUBLISHED' }),
       expect.anything(),
@@ -1440,6 +1465,244 @@ describe('TaskGroupService', () => {
       expect(taskGroupMapper.deleteByIdAndCreator).toHaveBeenCalledWith(
         STARTER_GROUP_ID,
         STARTER_CREATOR,
+        mockClient,
+      );
+    });
+  });
+
+  describe('shared TTS integration', () => {
+    it('auto-matches ready shared audio assets on createTaskGroup and leaves misses as NONE', async () => {
+      const sharedTtsService = {
+        tryAutoMatchReadyAssetsBatch: jest.fn().mockResolvedValue(
+          new Map([
+            [
+              'stp_match_01',
+              {
+                sourceObjectId: 'stp_match_01',
+                assetId: 'ast_ready_01',
+                jobId: 'job_hit_0001',
+                contentHash: 'h'.repeat(64),
+                locale: 'zh-CN',
+                voiceCode: 'ZH_FEMALE_STANDARD',
+                audioKey: 'tts/shared/' + 'h'.repeat(64) + '.mp3',
+                audioDurationMs: 2500,
+              },
+            ],
+          ]),
+        ),
+      } as unknown as jest.Mocked<Pick<SharedTtsService, 'tryAutoMatchReadyAssetsBatch'>>;
+      const { service, taskGroupMapper, taskMapper, taskStepMapper } = setup({
+        sharedTtsService,
+      });
+
+      taskGroupMapper.create.mockResolvedValueOnce(
+        makeGroup({ sub_category: 'ANCIENT_POETRY_RECITE', status: 'DRAFT' }),
+      );
+      taskMapper.createBatch.mockResolvedValueOnce([
+        makeTask({ id: 'tsk_1' }),
+        makeTask({ id: 'tsk_2' }),
+      ]);
+      taskStepMapper.createBatch.mockResolvedValueOnce([
+        makeStep({ id: 'stp_match_01', task_id: 'tsk_1', payload: { reference_text: 'Poem 1' } }),
+        makeStep({ id: 'stp_miss_002', task_id: 'tsk_2', payload: { reference_text: 'Poem 2' } }),
+      ]);
+
+      await service.createTaskGroup({
+        creatorAccountId: 'cre123456789',
+        title: 'Recite Group',
+        category: 'SPACED_REPETITION',
+        subCategory: 'ANCIENT_POETRY_RECITE',
+        subject: 'CHINESE',
+        tasks: [
+          { title: 'T1', payload: { reference_text: 'Poem 1' }, capabilityKey: 'voice_recite' },
+          { title: 'T2', payload: { reference_text: 'Poem 2' }, capabilityKey: 'voice_recite' },
+        ],
+      });
+
+      expect(sharedTtsService.tryAutoMatchReadyAssetsBatch).toHaveBeenCalledTimes(1);
+      expect(taskStepMapper.bindReadyAsset).toHaveBeenCalledTimes(1);
+      expect(taskStepMapper.bindReadyAsset).toHaveBeenCalledWith(
+        'stp_match_01',
+        'ast_ready_01',
+        { clearStale: true },
+        expect.anything(),
+      );
+      expect(taskStepMapper.createBatch.mock.calls[0][0][1].ttsStatus).toBe('NONE');
+    });
+
+    it('auto-matches ready shared audio assets on publishTaskGroup and batchAppendTasks', async () => {
+      const sharedTtsService = {
+        tryAutoMatchReadyAssetsBatch: jest.fn().mockResolvedValue(
+          new Map([
+            [
+              'stp_pub_0001',
+              {
+                sourceObjectId: 'stp_pub_0001',
+                assetId: 'ast_pub_0001',
+                jobId: 'job_pub_0001',
+                contentHash: 'p'.repeat(64),
+                locale: 'en-US',
+                voiceCode: 'EN_FEMALE_STANDARD',
+                audioKey: 'tts/shared/' + 'p'.repeat(64) + '.mp3',
+                audioDurationMs: 1800,
+              },
+            ],
+          ]),
+        ),
+      } as unknown as jest.Mocked<Pick<SharedTtsService, 'tryAutoMatchReadyAssetsBatch'>>;
+      const { service, taskGroupMapper, taskMapper, taskStepMapper } = setup({
+        sharedTtsService,
+      });
+
+      const draft = makeGroup({
+        sub_category: 'ENGLISH_RECITE',
+        status: 'DRAFT',
+        active_task_count: 1,
+      });
+      taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(draft);
+      taskGroupMapper.updateStatus.mockResolvedValueOnce(
+        makeGroup({ ...draft, status: 'PUBLISHED' }),
+      );
+      taskMapper.listActiveByGroup.mockResolvedValueOnce([makeTask({ id: 'tsk_pub_1' })]);
+      taskStepMapper.listByTaskIds.mockResolvedValueOnce([
+        makeStep({
+          id: 'stp_pub_0001',
+          task_id: 'tsk_pub_1',
+          tts_audio_asset_id: null,
+          payload: { reference_text: 'Hello world' },
+        }),
+      ]);
+
+      await service.publishTaskGroup({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: draft.id,
+      });
+
+      expect(sharedTtsService.tryAutoMatchReadyAssetsBatch).toHaveBeenCalledTimes(1);
+      expect(taskStepMapper.bindReadyAsset).toHaveBeenCalledWith(
+        'stp_pub_0001',
+        'ast_pub_0001',
+        { clearStale: true },
+        expect.anything(),
+      );
+
+      // batchAppendTasks
+      taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(
+        makeGroup({ sub_category: 'ENGLISH_RECITE', status: 'PUBLISHED', active_task_count: 1 }),
+      );
+      taskMapper.findActiveDedupeHashesByGroup.mockResolvedValueOnce([]);
+      taskMapper.listActiveByGroup.mockResolvedValueOnce([makeTask({ sort_order: 0 })]);
+      taskMapper.createBatch.mockResolvedValueOnce([makeTask({ id: 'tsk_app_1' })]);
+      taskStepMapper.createBatch.mockResolvedValueOnce([
+        makeStep({
+          id: 'stp_app_0001',
+          task_id: 'tsk_app_1',
+          tts_audio_asset_id: null,
+          payload: { reference_text: 'Good morning' },
+        }),
+      ]);
+
+      await service.batchAppendTasks({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: 'grp123456789',
+        tasks: [{ title: 'Morning', payload: { reference_text: 'Good morning' } }],
+      });
+
+      expect(sharedTtsService.tryAutoMatchReadyAssetsBatch).toHaveBeenCalledTimes(2);
+    });
+
+    it('marks tts_audio_stale ONLY when normalized text changes and asset is bound', async () => {
+      const { service, taskGroupMapper, taskMapper, taskStepMapper } = setup();
+      const group = makeGroup({ status: 'PUBLISHED' });
+      const task = makeTask();
+      const boundStep = makeStep({
+        tts_audio_asset_id: 'ast_bound_01',
+        tts_status: 'READY',
+        tts_audio_stale: false,
+        payload: { reference_text: 'Moonlight before my bed' },
+      });
+
+      // 1) Title + polyphone override change only -> NOT stale, keeps asset
+      taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(group);
+      taskMapper.findByIdAndGroup.mockResolvedValueOnce(task);
+      taskStepMapper.findById.mockResolvedValueOnce(boundStep);
+      taskStepMapper.updatePayloadAndTtsHash.mockResolvedValueOnce(boundStep);
+      taskMapper.updateContentAndHash.mockResolvedValueOnce(task);
+
+      await service.hotUpdateTask({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: group.id,
+        taskId: task.id,
+        stepId: boundStep.id,
+        title: 'Renamed Title',
+        payload: { reference_text: '  Moonlight   before my bed ' },
+        polyphoneOverrides: { bed: 'bed1' },
+      });
+
+      expect(taskStepMapper.updatePayloadAndTtsHash).toHaveBeenLastCalledWith(
+        boundStep.id,
+        expect.objectContaining({
+          ttsAudioAssetId: 'ast_bound_01',
+          ttsAudioStale: false,
+          ttsStatus: 'READY',
+        }),
+        expect.anything(),
+      );
+
+      // 2) Substantive text change -> stale = true, keeps asset & READY status
+      taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(group);
+      taskMapper.findByIdAndGroup.mockResolvedValueOnce(task);
+      taskStepMapper.findById.mockResolvedValueOnce(boundStep);
+      taskStepMapper.updatePayloadAndTtsHash.mockResolvedValueOnce({
+        ...boundStep,
+        tts_audio_stale: true,
+      });
+      taskMapper.updateContentAndHash.mockResolvedValueOnce(task);
+
+      await service.hotUpdateTask({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: group.id,
+        taskId: task.id,
+        stepId: boundStep.id,
+        title: 'Renamed Title',
+        payload: { reference_text: 'Moonlight before my window' },
+      });
+
+      expect(taskStepMapper.updatePayloadAndTtsHash).toHaveBeenLastCalledWith(
+        boundStep.id,
+        expect.objectContaining({
+          ttsAudioAssetId: 'ast_bound_01',
+          ttsAudioStale: true,
+          ttsStatus: 'READY',
+        }),
+        expect.anything(),
+      );
+    });
+
+    it('clears single-task audio bindings before hard deleting a draft task', async () => {
+      const { service, taskGroupMapper, taskMapper, taskStepMapper, mockClient } = setup();
+      const order: string[] = [];
+      taskGroupMapper.findByIdForUpdate.mockResolvedValueOnce(makeGroup({ status: 'DRAFT' }));
+      taskMapper.findByIdAndGroup.mockResolvedValueOnce(makeTask({ id: 'tsk_draft_99' }));
+      taskStepMapper.clearAudioBindingsByTaskId.mockImplementationOnce(async () => {
+        order.push('clearAudioBindings');
+        return 1;
+      });
+      taskMapper.deleteById.mockImplementationOnce(async () => {
+        order.push('deleteTask');
+        return true;
+      });
+
+      const result = await service.removeTask({
+        creatorAccountId: 'cre123456789',
+        taskGroupId: 'grp123456789',
+        taskId: 'tsk_draft_99',
+      });
+
+      expect(result).toEqual({ taskId: 'tsk_draft_99', removedMode: 'HARD' });
+      expect(order).toEqual(['clearAudioBindings', 'deleteTask']);
+      expect(taskStepMapper.clearAudioBindingsByTaskId).toHaveBeenCalledWith(
+        'tsk_draft_99',
         mockClient,
       );
     });

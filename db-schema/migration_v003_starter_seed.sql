@@ -83,7 +83,7 @@ VALUES
     'LEARN',
     'voice_recite',
     '{"reference_text": "日照香炉生紫烟，遥看瀑布挂前川。飞流直下三千尺，疑是银河落九天。", "language": "zh"}'::jsonb,
-    'DRAFT_ON_DEMAND'
+    'NONE'
   ),
   (
     'STPSTRTCN002',
@@ -92,7 +92,7 @@ VALUES
     'LEARN',
     'voice_recite',
     '{"reference_text": "床前明月光，疑是地上霜。举头望明月，低头思故乡。", "language": "zh"}'::jsonb,
-    'DRAFT_ON_DEMAND'
+    'NONE'
   ),
   (
     'STPSTRTCN003',
@@ -101,7 +101,7 @@ VALUES
     'LEARN',
     'voice_recite',
     '{"reference_text": "春眠不觉晓，处处闻啼鸟。夜来风雨声，花落知多少。", "language": "zh"}'::jsonb,
-    'DRAFT_ON_DEMAND'
+    'NONE'
   ),
   (
     'STPSTRTEN001',
@@ -110,7 +110,7 @@ VALUES
     'LEARN',
     'vision_dictation',
     '{"reference_text": "weather, sunshine, rainbow, mountain, river, forest"}'::jsonb,
-    'DRAFT_ON_DEMAND'
+    'NONE'
   ),
   (
     'STPSTRTEN002',
@@ -119,6 +119,6 @@ VALUES
     'LEARN',
     'vision_dictation',
     '{"reference_text": "library, science, notebook, pencil, classroom, homework"}'::jsonb,
-    'DRAFT_ON_DEMAND'
+    'NONE'
   )
 ON CONFLICT DO NOTHING;

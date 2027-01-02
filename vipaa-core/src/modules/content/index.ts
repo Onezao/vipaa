@@ -30,3 +30,20 @@ export {
   normalizeSubscriptionCode,
 } from './SubscriptionCodeService.js';
 export { SubscriptionLibraryService } from './SubscriptionLibraryService.js';
+export {
+  TaskAudioService,
+  TTS_SOURCE_MODULE_M1,
+  assertTtsLocaleBySubCategory,
+  extractTtsReferenceText,
+  resolveTtsLocaleBySubCategory,
+  type CreatorTaskWithAudio,
+  type ListCreatorGroupTasksWithAudioResult,
+  type ListVoicesWithQuotaResult,
+  type RequestTaskStepAudioInput,
+  type RequestTaskStepAudioResult,
+  type TaskAudioServiceDeps,
+  type TaskStepPlaybackUrlResult,
+  type TaskStepTtsStatusItem,
+  type TaskStepWithAudioMeta,
+  type TtsQuotaSummary,
+} from './TaskAudioService.js';

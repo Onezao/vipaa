@@ -12,6 +12,7 @@ jest.mock('@topeetop/task-relay-client', () => ({
 }));
 
 import {
+  createTtsJobEnqueuerAdapter,
   createTtsTaskEnqueuer,
   type TtsJobEnqueuePayload,
 } from '../../src/adapters/taskRelay.adapter.js';
@@ -33,7 +34,7 @@ describe('taskRelay.adapter', () => {
     ).toThrow(/requires non-empty/);
   });
 
-  it('enqueues TTS jobs with deterministic idempotencyKey and without x-task-relay-token', async () => {
+  it('enqueues shared TTS jobs with tts-job idempotencyKey and without x-task-relay-token', async () => {
     const enqueuer = createTtsTaskEnqueuer({
       endpoint: 'https://relay.example.com',
       psk: 'tenant-psk-value',
@@ -42,12 +43,14 @@ describe('taskRelay.adapter', () => {
     });
 
     const job: TtsJobEnqueuePayload = {
-      taskGroupId: 'grp123456789',
-      taskId: 'tsk123456789',
-      stepId: 'stp123456789',
-      ttsTextHash: 'sha256_abc123',
+      jobId: 'job123456789',
+      assetId: 'ast123456789',
+      contentHash: 'sha256_abc123',
       text: 'Hello world',
-      voiceLocale: 'en-US',
+      locale: 'en-US',
+      voiceCode: 'EN_FEMALE_STANDARD',
+      providerVoice: 'bella_v3.1',
+      providerModel: 'qwen-audio-3.1-tts-flash',
     };
 
     await enqueuer.enqueueTtsJob(job);
@@ -63,7 +66,7 @@ describe('taskRelay.adapter', () => {
     expect(requestArg).toEqual({
       parent: 'queues/vipaa-tts',
       task: {
-        idempotencyKey: 'tts:stp123456789:sha256_abc123',
+        idempotencyKey: 'tts-job:job123456789',
         httpRequest: {
           url: 'https://worker.example.com/api/v1/internal/tasks/tts',
           httpMethod: 'POST',
@@ -75,5 +78,35 @@ describe('taskRelay.adapter', () => {
       },
     });
     expect(requestArg.task.httpRequest.headers['x-task-relay-token']).toBeUndefined();
+  });
+
+  it('adapts SharedTtsService TtsEnqueuePayload to TtsTaskEnqueuer', async () => {
+    const enqueueTtsJob = jest.fn().mockResolvedValue(undefined);
+    const adapter = createTtsJobEnqueuerAdapter({ enqueueTtsJob });
+
+    await adapter({
+      idempotencyKey: 'tts-job:job123456789',
+      jobId: 'job123456789',
+      assetId: 'ast123456789',
+      contentHash: 'sha256_abc123',
+      sourceModule: 'M1_CONTENT',
+      sourceObjectId: 'stp123456789',
+      locale: 'zh-CN',
+      voiceCode: 'ZH_FEMALE_STANDARD',
+      providerModel: 'qwen-audio-3.1-tts-flash',
+      providerVoice: 'longanhuan_v3.1',
+      normalizedText: '床前明月光',
+    });
+
+    expect(enqueueTtsJob).toHaveBeenCalledWith({
+      jobId: 'job123456789',
+      assetId: 'ast123456789',
+      contentHash: 'sha256_abc123',
+      text: '床前明月光',
+      locale: 'zh-CN',
+      voiceCode: 'ZH_FEMALE_STANDARD',
+      providerVoice: 'longanhuan_v3.1',
+      providerModel: 'qwen-audio-3.1-tts-flash',
+    });
   });
 });

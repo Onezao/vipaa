@@ -19,3 +19,14 @@ export { DailyStudyStatMapper } from './DailyStudyStatMapper.js';
 export { SystemConfigMapper } from './SystemConfigMapper.js';
 export { DailyGlobalAiCostMapper } from './DailyGlobalAiCostMapper.js';
 export { GradingIdempotencyRecordMapper } from './GradingIdempotencyRecordMapper.js';
+export {
+  TtsAudioAssetMapper,
+  type UpsertGeneratingPlaceholderInput,
+} from './TtsAudioAssetMapper.js';
+export {
+  TtsGenerationJobMapper,
+  type CreateCacheHitJobInput,
+  type CreateSynthesizingJobInput,
+  type MarkJobSucceededInput,
+  type MarkJobFailedInput,
+} from './TtsGenerationJobMapper.js';

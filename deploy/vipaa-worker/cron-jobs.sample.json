@@ -33,23 +33,6 @@
           "limit": 50
         }
       }
-    },
-    {
-      "name": "vipaa-tts-deferred-sweep",
-      "cronExpression": "10 0 * * *",
-      "timezone": "Asia/Shanghai",
-      "queue": "default",
-      "enabled": true,
-      "httpRequest": {
-        "url": "https://vipaa-worker.internal/api/v1/internal/jobs/tts-deferred-sweep",
-        "httpMethod": "POST",
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "body": {
-          "limit": 50
-        }
-      }
     }
   ]
 }

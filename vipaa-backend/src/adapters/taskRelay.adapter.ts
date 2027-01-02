@@ -1,14 +1,17 @@
 /** (c) 2024-2026 Topee (https://topee.top). All rights reserved. Proprietary and confidential. */
 
 import { TaskRelayClient } from '@topeetop/task-relay-client';
+import type { TtsEnqueuePayload, TtsJobEnqueuer } from '@topeetop/vipaa-core';
 
 export interface TtsJobEnqueuePayload {
-  taskGroupId: string;
-  taskId: string;
-  stepId: string;
-  ttsTextHash: string;
+  jobId: string;
+  assetId: string;
+  contentHash: string;
   text: string;
-  voiceLocale: string;
+  locale: string;
+  voiceCode: string;
+  providerVoice: string;
+  providerModel: string;
 }
 
 export interface TaskRelayEnqueuerConfig {
@@ -20,6 +23,23 @@ export interface TaskRelayEnqueuerConfig {
 
 export interface TtsTaskEnqueuer {
   enqueueTtsJob(job: TtsJobEnqueuePayload): Promise<void>;
+}
+
+export function createTtsJobEnqueuerAdapter(
+  enqueuer: TtsTaskEnqueuer,
+): TtsJobEnqueuer {
+  return async (payload: TtsEnqueuePayload): Promise<void> => {
+    await enqueuer.enqueueTtsJob({
+      jobId: payload.jobId,
+      assetId: payload.assetId,
+      contentHash: payload.contentHash,
+      text: payload.normalizedText,
+      locale: payload.locale,
+      voiceCode: payload.voiceCode,
+      providerVoice: payload.providerVoice,
+      providerModel: payload.providerModel,
+    });
+  };
 }
 
 export function createTtsTaskEnqueuer(
@@ -40,7 +60,7 @@ export function createTtsTaskEnqueuer(
 
   return {
     async enqueueTtsJob(job: TtsJobEnqueuePayload): Promise<void> {
-      const idempotencyKey = `tts:${job.stepId}:${job.ttsTextHash}`;
+      const idempotencyKey = `tts-job:${job.jobId}`;
       await client.createTask({
         parent: client.queuePath(queueName),
         task: {
@@ -52,12 +72,14 @@ export function createTtsTaskEnqueuer(
               'content-type': 'application/json',
             },
             body: {
-              taskGroupId: job.taskGroupId,
-              taskId: job.taskId,
-              stepId: job.stepId,
-              ttsTextHash: job.ttsTextHash,
+              jobId: job.jobId,
+              assetId: job.assetId,
+              contentHash: job.contentHash,
               text: job.text,
-              voiceLocale: job.voiceLocale,
+              locale: job.locale,
+              voiceCode: job.voiceCode,
+              providerVoice: job.providerVoice,
+              providerModel: job.providerModel,
             },
           },
         },

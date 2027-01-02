@@ -413,5 +413,62 @@ describe('content.routes (/api/vipaa/v1/creator/task-groups/*)', () => {
 
       await app.close();
     });
+
+    it('uses taskAudioService.listCreatorGroupTasksWithAudio when wired and preserves response shape', async () => {
+      const expectedPayload = {
+        taskGroup: { id: 'grp123456789', title: 'Unit 1' },
+        tasks: [
+          {
+            id: 'tsk123456789',
+            title: 'Lesson 1',
+            tts_status: 'READY',
+            has_audio: true,
+            tts_voice_code: 'ZH_FEMALE_STANDARD',
+            tts_audio_duration_ms: 4200,
+            tts_audio_stale: false,
+            steps: [
+              {
+                id: 'stp123456789',
+                payload: { reference_text: 'Hi' },
+                tts_status: 'READY',
+                has_audio: true,
+                tts_voice_code: 'ZH_FEMALE_STANDARD',
+                tts_audio_duration_ms: 4200,
+                tts_audio_stale: false,
+              },
+            ],
+          },
+        ],
+      };
+      const listCreatorGroupTasksWithAudio = jest
+        .fn()
+        .mockResolvedValue(expectedPayload);
+      const deps = makeBaseDeps({
+        taskAudioService: {
+          listVoicesWithQuota: jest.fn(),
+          listGroupTasksTtsStatus: jest.fn(),
+          listCreatorGroupTasksWithAudio,
+          requestTaskStepAudio: jest.fn(),
+          getTaskStepPlaybackUrl: jest.fn(),
+        },
+      });
+      const app = await buildApp(deps);
+
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/vipaa/v1/creator/task-groups/grp123456789/tasks',
+        headers: AUTH_HEADERS,
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(listCreatorGroupTasksWithAudio).toHaveBeenCalledWith(
+        'acc123456789',
+        'grp123456789',
+      );
+      expect(deps.taskGroupService?.listGroupTasks).not.toHaveBeenCalled();
+      expect(res.json()).toEqual(expectedPayload);
+
+      await app.close();
+    });
   });
 });

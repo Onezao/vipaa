@@ -317,5 +317,41 @@ describe('dashscopeTts.adapter (WebSocket client-events)', () => {
         /API key is required/,
       );
     });
+
+    it('overrides model and voice per synthesis request when provided', async () => {
+      const socket = new MockWebSocket();
+      const synthesizer = new DashScopeTtsSynthesizer({
+        apiKey: 'ws-key',
+        model: 'default-model',
+        voice: 'default-voice',
+        wsFactory: () => socket,
+      });
+
+      const promise = synthesizer.synthesize({
+        text: 'Hello.',
+        locale: 'en-US',
+        model: 'qwen-audio-3.1-tts-custom',
+        voice: 'bella_v3.1',
+      });
+
+      socket.emit('open');
+      expect(socket.sentFrames[0].payload).toMatchObject({
+        model: 'qwen-audio-3.1-tts-custom',
+        parameters: {
+          voice: 'bella_v3.1',
+          format: 'mp3',
+          sample_rate: 24000,
+        },
+      });
+
+      socket.emitJson({ header: { event: 'task-started' } });
+      socket.emitBinary(Buffer.from('ok'));
+      socket.emitJson({
+        header: { event: 'task-finished' },
+        payload: { usage: { characters: 6 } },
+      });
+
+      await expect(promise).resolves.toMatchObject({ charCount: 6 });
+    });
   });
 });

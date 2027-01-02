@@ -3,6 +3,7 @@
 import { ref } from 'vue';
 import { defineStore } from 'pinia';
 import { getVipaaApiClient } from './apiClient';
+import type { TaskStepTtsStatusItem, TtsStatus } from '@/api/tts';
 import type { SubjectCode } from '@/utils/subject';
 
 export type TaskGroupCategory = 'SPACED_REPETITION' | 'ONE_TIME';
@@ -87,6 +88,11 @@ export interface CreatorTaskItem {
   updated_at: string | Date;
   step_id?: string | null;
   payload?: Record<string, unknown> | null;
+  tts_status?: TtsStatus;
+  has_audio?: boolean;
+  tts_voice_code?: string | null;
+  tts_audio_duration_ms?: number | null;
+  tts_audio_stale?: boolean;
 }
 
 export interface CreatorTaskStepRow {
@@ -94,6 +100,11 @@ export interface CreatorTaskStepRow {
   step_order?: number;
   capability_key?: CapabilityKey;
   payload?: Record<string, unknown> | null;
+  tts_status?: TtsStatus;
+  has_audio?: boolean;
+  tts_voice_code?: string | null;
+  tts_audio_duration_ms?: number | null;
+  tts_audio_stale?: boolean;
 }
 
 export interface CreatorTaskWithSteps extends CreatorTaskItem {
@@ -286,6 +297,12 @@ export const useCreatorStore = defineStore('creator', () => {
           updated_at: task.updated_at,
           step_id: primaryStep?.id ?? task.step_id ?? null,
           payload: primaryStep?.payload ?? task.payload ?? null,
+          tts_status: primaryStep?.tts_status ?? task.tts_status ?? 'NONE',
+          has_audio: primaryStep?.has_audio ?? task.has_audio ?? false,
+          tts_voice_code: primaryStep?.tts_voice_code ?? task.tts_voice_code ?? null,
+          tts_audio_duration_ms:
+            primaryStep?.tts_audio_duration_ms ?? task.tts_audio_duration_ms ?? null,
+          tts_audio_stale: primaryStep?.tts_audio_stale ?? task.tts_audio_stale ?? false,
         };
       });
       activeGroupTasks.value = mapped;
@@ -443,6 +460,30 @@ export const useCreatorStore = defineStore('creator', () => {
     }
   }
 
+  function patchTasksTtsStatus(items: TaskStepTtsStatusItem[]): void {
+    if (items.length === 0) {
+      return;
+    }
+    const statusByTaskId = new Map(items.map((item) => [item.task_id, item]));
+    activeGroupTasks.value = activeGroupTasks.value.map((task) => {
+      const next = statusByTaskId.get(task.id);
+      if (!next) {
+        return task;
+      }
+      if (task.step_id && next.step_id && task.step_id !== next.step_id) {
+        return task;
+      }
+      return {
+        ...task,
+        tts_status: next.tts_status,
+        has_audio: next.has_audio,
+        tts_voice_code: next.tts_voice_code,
+        tts_audio_duration_ms: next.tts_audio_duration_ms,
+        tts_audio_stale: next.tts_audio_stale,
+      };
+    });
+  }
+
   return {
     groups,
     activeGroupTasks,
@@ -456,6 +497,7 @@ export const useCreatorStore = defineStore('creator', () => {
     deleteGroup,
     fetchGroups,
     fetchGroupTasks,
+    patchTasksTtsStatus,
     batchAppendTasks,
     updateTask,
     reorderTasks,

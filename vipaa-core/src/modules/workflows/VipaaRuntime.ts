@@ -16,6 +16,8 @@ import { TaskGroupMapper } from '../../db/TaskGroupMapper.js';
 import { TaskMapper } from '../../db/TaskMapper.js';
 import { TaskProgressMapper } from '../../db/TaskProgressMapper.js';
 import { TaskStepMapper } from '../../db/TaskStepMapper.js';
+import { TtsAudioAssetMapper } from '../../db/TtsAudioAssetMapper.js';
+import { TtsGenerationJobMapper } from '../../db/TtsGenerationJobMapper.js';
 import {
   UserProfileMapper,
   type UpdateUserProfileInput,
@@ -47,7 +49,14 @@ import { StudyRecordQueryService } from '../stats/StudyRecordQueryService.js';
 import { StudyStatsService } from '../stats/StudyStatsService.js';
 import { SubscriptionCodeService } from '../content/SubscriptionCodeService.js';
 import { SubscriptionLibraryService } from '../content/SubscriptionLibraryService.js';
+import { TTS_SOURCE_MODULE_M1, TaskAudioService } from '../content/TaskAudioService.js';
 import { TaskGroupService } from '../content/TaskGroupService.js';
+import {
+  SharedTtsService,
+  type CompleteSynthesisJobInput,
+  type FailSynthesisJobInput,
+  type TtsJobEnqueuer,
+} from '../tts/SharedTtsService.js';
 import {
   TaskProgressService,
   computeHeatmapLevel,
@@ -62,6 +71,7 @@ export interface VipaaRuntimeConfig {
   s3SecretAccessKey?: string;
   authDeactivator?: AuthAccountDeactivator;
   capabilityHandlers?: CapabilityHandler[];
+  ttsJobEnqueuer?: TtsJobEnqueuer;
 }
 
 export interface GradingStepContextInput {
@@ -98,6 +108,8 @@ export interface VipaaRuntime {
   mediaService: MediaService;
   gradingOrchestratorService: GradingOrchestratorService;
   accountLifecycleService: AccountLifecycleService;
+  sharedTtsService: SharedTtsService;
+  taskAudioService: TaskAudioService;
   taskGroupService: TaskGroupService;
   subscriptionCodeService: SubscriptionCodeService;
   subscriptionLibraryService: SubscriptionLibraryService;
@@ -110,6 +122,12 @@ export interface VipaaRuntime {
   claimDeferredTtsSteps(limit?: number): Promise<TaskStepRow[]>;
   uploadObject(objectKey: string, body: Buffer, contentType?: string): Promise<void>;
   deleteObject(objectKey: string): Promise<void>;
+  completeSharedTtsJob(
+    input: CompleteSynthesisJobInput,
+  ): ReturnType<SharedTtsService['completeSynthesisJob']>;
+  failSharedTtsJob(
+    input: FailSynthesisJobInput,
+  ): ReturnType<SharedTtsService['failSynthesisJob']>;
   completeTtsIfHashMatches(input: {
     stepId: string;
     ttsTextHash: string;
@@ -157,6 +175,14 @@ const unconfiguredAuthDeactivator: AuthAccountDeactivator = {
   async deactivateAndReleasePhone(): Promise<void> {
     throw new Error('AUTH_DEACTIVATOR_NOT_CONFIGURED');
   },
+};
+
+const unconfiguredTtsJobEnqueuer: TtsJobEnqueuer = async () => {
+  throw new ApiError(
+    'TTS job enqueuer is not configured',
+    503,
+    'TTS_ENQUEUER_NOT_CONFIGURED',
+  );
 };
 
 export interface AttemptCompletedHookDeps {
@@ -271,6 +297,8 @@ export function createVipaaRuntime(config: VipaaRuntimeConfig): VipaaRuntime {
   const systemConfigMapper = new SystemConfigMapper(db);
   const dailyGlobalAiCostMapper = new DailyGlobalAiCostMapper(db);
   const gradingIdempotencyMapper = new GradingIdempotencyRecordMapper(db);
+  const ttsAudioAssetMapper = new TtsAudioAssetMapper(db);
+  const ttsGenerationJobMapper = new TtsGenerationJobMapper(db);
 
   const s3Client = new S3Client({
     region: config.s3Region ?? 'cn-shanghai',
@@ -345,6 +373,30 @@ export function createVipaaRuntime(config: VipaaRuntimeConfig): VipaaRuntime {
     subscriptionCodeMapper,
     authDeactivator: config.authDeactivator ?? unconfiguredAuthDeactivator,
   });
+  const sharedTtsService = new SharedTtsService({
+    db,
+    ttsAudioAssetMapper,
+    ttsGenerationJobMapper,
+    dailyAiQuotaMapper,
+    quotaAndBreakerService,
+    mediaService,
+    enqueuer: config.ttsJobEnqueuer ?? unconfiguredTtsJobEnqueuer,
+  });
+  const taskAudioService = new TaskAudioService({
+    taskGroupMapper,
+    taskMapper,
+    taskStepMapper,
+    subscriptionMapper,
+    ttsAudioAssetMapper,
+    dailyAiQuotaMapper,
+    quotaAndBreakerService,
+    sharedTtsService,
+    userProfileMapper,
+  });
+  sharedTtsService.registerCompletionHook(
+    TTS_SOURCE_MODULE_M1,
+    taskAudioService.createCompletionHook(),
+  );
   const taskGroupService = new TaskGroupService({
     db,
     taskGroupMapper,
@@ -355,6 +407,7 @@ export function createVipaaRuntime(config: VipaaRuntimeConfig): VipaaRuntime {
     subscriptionCodeMapper,
     userProfileMapper,
     complianceAuditLogMapper,
+    sharedTtsService,
   });
   const subscriptionCodeService = new SubscriptionCodeService({
     db,
@@ -414,6 +467,8 @@ export function createVipaaRuntime(config: VipaaRuntimeConfig): VipaaRuntime {
     mediaService,
     gradingOrchestratorService,
     accountLifecycleService,
+    sharedTtsService,
+    taskAudioService,
     taskGroupService,
     subscriptionCodeService,
     subscriptionLibraryService,
@@ -445,6 +500,16 @@ export function createVipaaRuntime(config: VipaaRuntimeConfig): VipaaRuntime {
           Key: objectKey,
         }),
       );
+    },
+    async completeSharedTtsJob(
+      input: CompleteSynthesisJobInput,
+    ): ReturnType<SharedTtsService['completeSynthesisJob']> {
+      return sharedTtsService.completeSynthesisJob(input);
+    },
+    async failSharedTtsJob(
+      input: FailSynthesisJobInput,
+    ): ReturnType<SharedTtsService['failSynthesisJob']> {
+      return sharedTtsService.failSynthesisJob(input);
     },
     async completeTtsIfHashMatches(input: {
       stepId: string;
